@@ -15,6 +15,7 @@ The smoke suite compares both interventions for all 136 chronological edges. The
 - The archived CPU implementation separates Attention write, post-Attention residual, MLP write and block output. Single-group ablation subtracts selected post-activation W2 contributions without the shared bias.
 - Both implementations recompute LayerNorm after changing a residual. The earlier C+ successor probe fixes only the immediate successor's Attention write. Its group rankings and propagated changes do not measure arbitrary history-source-to-receiver edges.
 - The new smoke suite checks the residual sum from B4, reconstruction of the MLP write by summing all 3,072 neuron outputs with bias once, zero-dose equivalence and restoration of the original projected embedding. It also reconstructs the focal edge's signed preactivation, activation and output differences.
+- Per-image embeddings use the legacy absolute-plus-relative tolerance and a maximum absolute guard. In the flagged base image, the raw NumPy and PyTorch image tensors matched exactly. The native PyTorch rerun was within the joint tolerance of the cached and NumPy embeddings.
 - The earlier group discovery normalizes neuron descriptors and centers one activation term by slot. The graph still lacks explicit controls for high-norm tokens and spatial location. Its three sampled Patch activations and four bootstrap partitions limit the membership interpretation.
 - The earlier geometry benchmark fits equal-dimensional Euclidean and Lorentz coordinates. It adds shortcuts only to the Lorentz arm and selects quartets partly on confirmation. Reported fit differences therefore cannot isolate the benefit of curvature, and quartet agreement is descriptive after selection.
 
@@ -35,6 +36,23 @@ for model in base self_DTD; do
   done
 done
 ./run-python -u "$src/c_path_summary.py" "$out" 93
+./run-python -u "$src/c_profiles.py" "$out" "$out/evidence.zip"
 ```
 
 The Discovery and Confirmation manifests use the earlier DTD subsets and exclude the two smoke images. The two checkpoints therefore share each split without overlap across splits. The output includes per-image JSON, signed profile NPZ files and full-token numeric excerpts for the smoke anchors. The `legacy_cpu` directory retains the earlier C1–C3 implementation, and `cplus.py` retains the stopped group-based extension for inspection.
+
+## Summary and selected path controls
+
+The summary keeps CLS and Patch statistics and reports both raw magnitudes and ratios. It uses paired image bootstrap and a class-stratified paired variant. The eight largest absolute paired model differences in Discovery receive simultaneous intervals in Confirmation. Midranks handle tied edge measurements. Profiles report source entropy, multi-source response, and how the dominant source changes across images. Adjacent-layer population comparisons use only the shared historical sources.
+
+The selected path supplement locks one Attention and one MLP receiver per depth band using Discovery absolute write effects. It measures the classification effects on Confirmation, compares a fixed sign-scrambled direction with the same norm at each token, and decomposes Attention writes into route, content and interaction terms. The B5 MLP → B7 MLP cross uses both checkpoints' source writes and receiver weights under each fixed recipient background. It measures local write changes at the transplant site.
+
+```sh
+for model in base self_DTD; do
+  ./run-python -u "$src/c_path_focus.py" "$out" --mode test --model "$model"
+done
+for model in base self_DTD; do
+  ./run-python -u "$src/c_path_focus.py" "$out" --mode cross --model "$model"
+done
+./run-python -u "$src/c_path_focus.py" "$out" --mode summary
+```

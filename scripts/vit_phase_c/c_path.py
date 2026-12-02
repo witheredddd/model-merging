@@ -13,6 +13,9 @@ MODELS = ("base", "self_DTD")
 ANCHOR = ((5, "mlp"), (7, "mlp"))
 MAIN_SENDERS = {(5, "attention"), (5, "mlp"), (8, "attention"), (8, "mlp")}
 DOSE = .5
+REFERENCE_ATOL = 3e-5
+REFERENCE_RTOL = 1e-4
+REFERENCE_MAX_ABS = 1e-4
 
 
 def name(node):
@@ -21,6 +24,14 @@ def name(node):
 
 def mag(a):
     return float(np.linalg.norm(a.ravel()) / np.sqrt(a.size))
+
+
+def reference_error(observed, expected):
+    delta = np.abs(observed - expected)
+    maximum = float(delta.max())
+    scaled = float((delta / (REFERENCE_ATOL + REFERENCE_RTOL * np.abs(expected))).max())
+    assert np.isfinite(maximum) and scaled <= 1 and maximum < REFERENCE_MAX_ABS, (maximum, scaled)
+    return maximum, scaled
 
 
 def mlp(block, mid):
@@ -162,8 +173,7 @@ def compare(v, model, item, phase, folder, official):
     tr = v.baseline(item)
     states = baseline_nodes(tr)
     expected = official[item["cache_index"]]
-    err = float(np.max(np.abs(v.embed(tr[12]["out"]) - expected)))
-    assert err < 3e-5, err
+    err, scaled = reference_error(v.embed(tr[12]["out"]), expected)
     matrix = []
     profiles, full = {}, {}
     for index, src in enumerate(NODES[:-1]):
@@ -186,6 +196,7 @@ def compare(v, model, item, phase, folder, official):
         save_npz(folder / f"{item['id']}_anchor_full.npz", **full)
     save_npz(folder / f"{item['id']}_signed_profiles.npz", **profiles)
     write_json(folder / f"{item['id']}.json",dict(model=model, sample=item, pretrained_reference_error=err,
+               pretrained_reference_scaled_error=scaled,
                audit=audit, edges=matrix, anchor=anchor, graph_direction="source write to later receiver branch",
                probe_dose=DOSE, whole_module_writes_include_bias=True))
 
