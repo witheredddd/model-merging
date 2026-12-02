@@ -68,9 +68,9 @@ def verify(z):
     return summary, groups
 
 
-def signed(x):
+def signed(x, precision=".3f"):
     lo,hi=x["ci95"]
-    return f"{x['mean']:+.3f} [{lo:+.3f}, {hi:+.3f}]"
+    return f"{x['mean']:+{precision}} [{lo:+{precision}}, {hi:+{precision}}]"
 
 
 def report(summary, profiles):
@@ -202,8 +202,8 @@ def focus_report(focus):
             "以下是固定接收背景下的 Patch 写入 RMS 差异。两个背景分别置于底座和 DTD 的原始输入。"]
     for m,label in (("base","底座背景"),("self_DTD","DTD 背景")):
         a=focus["crossing"][m]["patch"]
-        lines.append(f"• {label}。发送端主效应 {signed(a['sender_main'])}，"
-                     f"接收端主效应 {signed(a['receiver_main'])}，交互 {signed(a['interaction'])}。")
+        lines.append(f"• {label}。发送端主效应 {signed(a['sender_main'],'.2e')}，"
+                     f"接收端主效应 {signed(a['receiver_main'],'.2e')}，交互 {signed(a['interaction'],'.2e')}。")
     return "\n".join(lines)+"\n"
 
 
@@ -227,6 +227,14 @@ def bundle(evidence, previous, dest, focus_archive=None):
                 for m in MODELS:
                     r=[json.loads(line) for line in f.read(f"{m}_confirmation.jsonl").splitlines()]
                     assert len(focus["models"][m])==6 and {x["sample"]["id"] for x in r}==set(focus["plan"]["confirmation_ids"])
+                    for j, edge in enumerate(focus["models"][m]):
+                        pairs=[row["paths"][j] for row in r]
+                        assert all((p["source"],p["receiver"]) == (edge["source"],edge["receiver"]) for p in pairs)
+                        for metric in ("margin","ce","accuracy"):
+                            readouts=[p["path_patch"][metric]-p["direction_control"][metric] for p in pairs]
+                            assert np.isclose(np.mean(readouts),edge["effects"]["path_minus_direction"][metric]["mean"],atol=1e-12)
+                        if edge["attention"]:
+                            assert max(max(p["activity"]["closure"].values()) for p in pairs) < 4e-4
             summary+=focus_report(focus)
         plot_file=dest.with_name("Phase_C_接收端路径图.png")
         plot(s,plot_file)
