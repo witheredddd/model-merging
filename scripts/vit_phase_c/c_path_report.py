@@ -1,11 +1,14 @@
 """Verify the Phase C evidence and produce its desktop results archive."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import numpy as np
+
+from c_path_summary import interval, resample
 
 
 MODELS = ("base","self_DTD")
@@ -19,6 +22,7 @@ def load(bundle, name):
 def verify(z):
     assert z.testzip() is None
     summary=load(z,"summary.json")
+    summary["paired_anchor"]={}
     groups=load(z,"signed_profile_summary.json")["layers"]
     for phase in PHASES:
         cohort=summary["samples"][phase]
@@ -36,6 +40,22 @@ def verify(z):
             assert np.isclose(np.mean(runs["self_DTD"]-runs["base"]),
                               e["paired_dtd_minus_base"]["mean"],atol=1e-12)
         assert len(summary["edges"][phase])==136
+        ids=sorted(cohort["ids"])
+        labels=[paired["base"][i]["sample"]["label"] for i in ids]
+        assert labels==[paired["self_DTD"][i]["sample"]["label"] for i in ids]
+        draws,strata=resample(labels)
+        anchor=[]
+        for dose_id,dose in enumerate((0.,.25,.5,1.)):
+            vals={}
+            for model in MODELS:
+                a=[paired[model][i]["anchor"][dose_id] for i in ids]
+                vals[model]={arm:np.asarray([r[arm]["margin"]-r["baseline"]["margin"] for r in a])
+                             for arm in ("receiver_patch_then_replay","propagated")}
+            anchor.append(dict(dose=dose,
+               dtd_minus_base={a:interval(vals["self_DTD"][a]-vals["base"][a],draws,strata) for a in vals["base"]},
+               propagated_minus_receiver={m:interval(vals[m]["propagated"]-vals[m]["receiver_patch_then_replay"],draws,strata)
+                                          for m in MODELS}))
+        summary["paired_anchor"][phase]=anchor
     assert set(summary["samples"]["discovery"]["ids"]).isdisjoint(summary["samples"]["confirmation"]["ids"])
     for m in MODELS:
         r=[json.loads(line) for line in z.read(f"data/{m}/smoke.jsonl").splitlines()]
@@ -69,7 +89,7 @@ def report(summary, profiles):
         "Phase C｜ViT 历史写入与接收端直接读取",
         "",
         "两套模型在相同的 93 张 DTD Discovery 和 93 张 Confirmation 图片上计算。"
-        "另用 2 张互不重叠的闭合性图片，每套模型均独立验证。全部计算使用 197 个 Token。",
+        "沿用既有 DTD 划分。另用 2 张互不重叠的闭合性图片，每套模型均独立验证。全部计算使用 197 个 Token。",
         f"Discovery 覆盖 {summary['samples']['discovery']['classes']} 类，"
         f"Confirmation 覆盖 {summary['samples']['confirmation']['classes']} 类。每张正式图检查 136 条直接边。"
         "B5、B8 的 Attention 和 MLP 四个来源另走完整传播，重点 B5 MLP → B7 MLP 扫描 0、0.25、0.5 和 1。",
@@ -97,6 +117,8 @@ def report(summary, profiles):
                      f"仅让 B7 的写入变化继续传播，正确类 margin 变化 "
                      f"{signed(a['receiver_patch_then_replay_delta_margin'])}。"
                      f"从 B5 源头干预后的 margin 变化 {signed(a['propagated_delta_margin'])}。")
+    contrast=summary["paired_anchor"]["confirmation"][2]["dtd_minus_base"]["receiver_patch_then_replay"]
+    lines.append(f"• 在同一批 93 张图片上配对比较，接收端干预的 DTD 专家减底座 margin 差异为 {signed(contrast)}。")
     lines+=["", "路径复现与微调差异", "",
             f"按输出变化与注入扰动的 RMS 比值排序，Discovery 和 Confirmation 的 136 条边排名相关为 "
             f"底座 {rank['base_direct']:.3f}、自训 DTD {rank['dtd_direct']:.3f}。"
@@ -156,14 +178,15 @@ def plot(s, path):
         ax.set(title=title,xlabel="Source write",ylabel="Receiver branch")
         cb=fig.colorbar(color,ax=ax,fraction=.055,pad=.04)
         cb.set_label("log₁₀ response per injected RMS" if i < 2 else "Difference in response per RMS",fontsize=8)
-    fig.suptitle("Direct receiver sensitivity on Confirmation  ·  93 paired DTD images",fontsize=15,fontweight="bold")
+    n=s["samples"]["confirmation"]["n"]
+    fig.suptitle(f"Direct receiver sensitivity on Confirmation  ·  {n} paired DTD images",fontsize=15,fontweight="bold")
     fig.tight_layout(rect=(0,0,1,.95),w_pad=1.5)
     fig.savefig(path,dpi=160,facecolor="white",bbox_inches="tight")
     plt.close(fig)
 
 
 def focus_report(focus):
-    lines=["", "预选路径的分类效应与 Attention 拆分", ""]
+    lines=["", "预选路径的分类效应与 Attention 拆分", "", "以下为逐路径的探索性配对区间。"]
     for m,label in (("base","底座"),("self_DTD","自训 DTD")):
         for r in focus["models"][m]:
             e=r["effects"]
@@ -188,6 +211,13 @@ def bundle(evidence, previous, dest, focus_archive=None):
     with ZipFile(evidence) as z:
         s,p=verify(z)
         summary=report(s,p)
+        lockfiles=[evidence.with_name(n) for n in ("discovery_nomination.json","focus_plan.json")]
+        if all(f.exists() for f in lockfiles):
+            locked=json.loads(lockfiles[0].read_bytes())
+            assert hashlib.sha256(lockfiles[1].read_bytes()).hexdigest()==locked["focus_plan_sha256"]
+            assert [[r["source"],r["receiver"]] for r in s["discovery_selected_confirmation_family"]]==locked["confirmation_simultaneous_family"]
+        else:
+            lockfiles=[]
         if focus_archive:
             with ZipFile(focus_archive) as f:
                 assert f.testzip() is None
@@ -214,6 +244,9 @@ def bundle(evidence, previous, dest, focus_archive=None):
             ).encode("utf-8-sig"))
             for f in z.infolist():
                 out.writestr(f.filename,z.read(f),compress_type=ZIP_STORED if f.filename.endswith(".npz") else ZIP_DEFLATED)
+            out.writestr("data/anchor_paired_comparison.json",json.dumps(s["paired_anchor"],indent=2))
+            for lock in lockfiles:
+                out.write(lock,"data/"+lock.name)
             if focus_archive:
                 out.write(focus_archive,"补充路径逐图证据.zip",compress_type=ZIP_STORED)
             out.write(previous,"previous_C1_C3_evidence.zip",compress_type=ZIP_STORED)
