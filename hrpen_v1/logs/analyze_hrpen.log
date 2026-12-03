@@ -1,0 +1,20 @@
+
+================ Analyzing joint4_hrpen_lor (lorentz) ================
+  [Depth S=1] mean=80.67% | DTD:58.51% MNIST:94.44% SVHN:76.54% EuroSAT:93.19%
+  [Depth S=2] mean=90.12% | DTD:74.20% MNIST:98.96% SVHN:89.82% EuroSAT:97.48%
+  [Depth S=3] mean=91.46% | DTD:76.86% MNIST:99.22% SVHN:91.80% EuroSAT:97.96%
+  [Disp R cos] MNIST-SVHN: 0.8561 DTD-EuroSAT: 0.2819
+  [Jaccard R ] MNIST-SVHN: 0.9237 DTD-EuroSAT: 0.8414
+  [dW cos    ] MNIST-SVHN: 0.8571 DTD-EuroSAT: 0.2817
+  [Func Psi  ] MNIST-SVHN: 0.8542 DTD-EuroSAT: 0.4189
+
+================ Analyzing joint4_hrpen_euc (euclidean) ================
+  [Depth S=1] mean=79.95% | DTD:55.32% MNIST:95.36% SVHN:77.18% EuroSAT:91.93%
+  [Depth S=2] mean=90.59% | DTD:76.60% MNIST:98.94% SVHN:89.64% EuroSAT:97.17%
+  [Depth S=3] mean=92.12% | DTD:78.99% MNIST:99.14% SVHN:92.22% EuroSAT:98.13%
+  [Disp R cos] MNIST-SVHN: 0.9693 DTD-EuroSAT: 0.3584
+  [Jaccard R ] MNIST-SVHN: 0.941 DTD-EuroSAT: 0.7825
+  [dW cos    ] MNIST-SVHN: 0.9686 DTD-EuroSAT: 0.3734
+  [Func Psi  ] MNIST-SVHN: 0.9298 DTD-EuroSAT: 0.4326
+
+Saved results/hrpen_organization_analysis.json

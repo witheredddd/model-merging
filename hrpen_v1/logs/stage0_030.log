@@ -1,0 +1,18 @@
+=== GATE 1: Lorentz dist_sq, Log, Exp, PT, Busemann FP64 gradcheck & FP32 audit ===
+  FP64 gradcheck -> dist_sq=True, logmap_to_o=True, exp_from_o=True, busemann=True
+  FP32 vs FP64 max_abs_err -> dist_sq=1.19e-07, logmap=2.86e-05, exp=3.81e-06, busemann=5.96e-08, roundtrip_err=1.45e-10
+=== GATE 2: Bound(0) == 0 and D Bound(0) == I ===
+  Bound(0) max=0.00e+00, ||D Bound(0) - I||_max=0.00e+00, gradcheck=True
+=== GATES 3..9: HRPEN v1.1 Architecture, Gradient, Isolation, Determinism & GPU Profiling ===
+  Gate 9 Param count -> Lorentz=531,780, Euclidean=531,780
+  Gate 9 Initial radius mean -> Lorentz=0.9500, Euclidean=0.9500
+  Gate 3 (z_t=0) max|dW|=0.00e+00, max|ViT_out_err|=0.00e+00
+  Gate 5 (ablate_cross_unit=True, z_t!=0) max|dW|=0.00e+00
+  Gate 6 Softplus zero_err=0.00e+00, cross-neuron std(sigma(b)) R=0.2292, W=0.2296, mean_cos(sigma(b_i),sigma(b_j))=0.8298
+  Gate 7 deterministic export err=0.00e+00, split vs merged FP32 max_abs_err=7.15e-06 (rel=1.03e-06)
+  Gate 8 initial eta_layer (B5..B12): [0.002103, 0.002104, 0.001974, 0.001953, 0.001873, 0.00185, 0.001701, 0.001817]
+  Gate 8 DTD Val ZeroShot=43.62% (CE=2.0809) vs Init HRPEN=43.88% (CE=2.0865)
+  Gate 8 init evo telemetry -> D_P_R=[0.00031, 0.00031, 0.00031], D_K_R=[0.03682, 0.03413], PR_R=[30.68, 30.68, 30.68]
+  Gate 8 GPU Profile (batch=64) -> single kNN=121.0 ms, 3-step gen_fwd=442.6 ms, full fwd+bwd step=1144.3 ms, peak VRAM=7.39 GB
+  Gate 4 Gradient check PASSED for all 16 R/W/shared components: {'enc_trunk': 0.2007, 'anchor_head': 0.2207, 'self_ref_net': 0.02843, 'xi_base_head': 0.02829, 'xi_task_net': 0.20426, 'raw_tau_d': 0.0006, 'raw_tau_B': 0.00352, 'value_net': 0.10499, 'res_net': 0.25092, 'cond_R': 0.00211, 'cond_W': 0.0142, 'P_R': 0.00333, 'P_W': 0.04878, 's_R': 0.00126, 's_W': 0.009, 'task_conds.0': 0.03865}
+  ALL 9 HRPEN v1.1 STAGE 0 GATES PASSED!
