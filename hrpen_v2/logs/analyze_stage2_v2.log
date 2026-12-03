@@ -1,0 +1,20 @@
+
+=== Analyzing Stage 2: joint4_v2_lor ===
+  [Depth S=1] mean=89.13% | DTD:74.20% MNIST:98.44% SVHN:88.34% EuroSAT:95.54%
+  [Depth S=2] mean=93.22% | DTD:81.65% MNIST:99.52% SVHN:93.38% EuroSAT:98.31%
+  [Depth S=3] mean=93.30% | DTD:80.85% MNIST:99.58% SVHN:94.18% EuroSAT:98.57%
+  [SVHN Probes] B6_Patch=85.96%, B7_CLS=81.38%
+  [Align MNIST-SVHN] gR=0.6492, hS=0.7943, dW=0.8948, Psi=0.9354
+  [Align DTD-SVHN  ] gR=0.6061, hS=0.8133, dW=0.9081, Psi=0.9328
+  [EC 2pt MNIST+SVHN] rel_nonadd=0.3147 | MNIST=99.22%, SVHN=93.64%
+
+=== Analyzing Stage 2: joint4_v2_euc ===
+  [Depth S=1] mean=86.90% | DTD:67.82% MNIST:97.76% SVHN:85.68% EuroSAT:96.33%
+  [Depth S=2] mean=93.44% | DTD:82.71% MNIST:99.34% SVHN:93.18% EuroSAT:98.52%
+  [Depth S=3] mean=93.78% | DTD:82.45% MNIST:99.52% SVHN:94.38% EuroSAT:98.76%
+  [SVHN Probes] B6_Patch=86.00%, B7_CLS=87.08%
+  [Align MNIST-SVHN] gR=0.2783, hS=0.5157, dW=0.6159, Psi=0.9127
+  [Align DTD-SVHN  ] gR=0.1596, hS=0.2299, dW=0.2660, Psi=0.5292
+  [EC 2pt MNIST+SVHN] rel_nonadd=0.1286 | MNIST=99.02%, SVHN=92.14%
+
+Saved results/stage2_v2_analysis.json

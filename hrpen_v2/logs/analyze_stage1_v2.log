@@ -1,0 +1,26 @@
+
+=== Analyzing Stage 1: stage1_svhn_lor_full ===
+  [Depth S=1] Acc=87.00%, CE=0.4993
+  [Depth S=2] Acc=92.46%, CE=0.2896
+  [Depth S=3] Acc=92.98%, CE=0.2657
+  [Causal] {'restore_B5_B8_keep_B9_B12': (50.74, -42.24), 'restore_B9_B12_keep_B5_B8': (91.66, -1.32)}
+  [Single] {'B5': -10.92, 'B6': -0.76, 'B7': -1.36, 'B8': -0.56, 'B9': -0.12, 'B10': -0.28, 'B11': -0.16, 'B12': 0.02}
+  [Probes] B6_Patch=84.56%, B7_CLS=85.08%, final512=92.74%
+
+=== Analyzing Stage 1: stage1_svhn_lor_nonative ===
+  [Depth S=1] Acc=86.72%, CE=0.4899
+  [Depth S=2] Acc=92.44%, CE=0.2944
+  [Depth S=3] Acc=92.66%, CE=0.2694
+  [Causal] {'restore_B5_B8_keep_B9_B12': (51.52, -41.14), 'restore_B9_B12_keep_B5_B8': (92.08, -0.58)}
+  [Single] {'B5': -10.6, 'B6': -0.44, 'B7': -1.12, 'B8': -0.1, 'B9': -0.04, 'B10': 0.04, 'B11': -0.02, 'B12': -0.08}
+  [Probes] B6_Patch=84.56%, B7_CLS=84.88%, final512=92.60%
+
+=== Analyzing Stage 1: stage1_svhn_lor_natbal ===
+  [Depth S=1] Acc=87.62%, CE=0.4741
+  [Depth S=2] Acc=92.38%, CE=0.2886
+  [Depth S=3] Acc=92.90%, CE=0.2600
+  [Causal] {'restore_B5_B8_keep_B9_B12': (56.28, -36.62), 'restore_B9_B12_keep_B5_B8': (92.12, -0.78)}
+  [Single] {'B5': -10.86, 'B6': -0.74, 'B7': -1.2, 'B8': -0.5, 'B9': -0.12, 'B10': 0.06, 'B11': -0.06, 'B12': 0.06}
+  [Probes] B6_Patch=84.22%, B7_CLS=85.62%, final512=92.98%
+
+Saved results/stage1_v2_analysis.json

@@ -1,0 +1,24 @@
+=== GATE 1: Lorentz/Euc Geometric Ops & Field Response g_{i,m}(z) Gradcheck + g(o)==0 ===
+  FP64 gradcheck PASSED (Lorentz & Euclidean) | g(o) max_abs: lor=0.00e+00, euc=0.00e+00
+
+=== GATE 8a: Param Parity -> Lor=4,395,458, Euc=4,395,458, NoNative=4,395,457 ===
+  Initial anchor radius mean -> Lor=0.9500, Euc=0.9500
+=== GATE 2 [Lorentz] Zero-Origin -> max|dW|=0.00e+00, max|ViT_out_err|=0.00e+00 ===
+=== GATE 2 [Euclidean] Zero-Origin -> max|dW|=0.00e+00, max|ViT_out_err|=0.00e+00 ===
+=== GATE 2 [NoNative] Zero-Origin -> max|dW|=0.00e+00, max|ViT_out_err|=0.00e+00 ===
+
+=== GATE 3: Factorized vs Explicit Pairwise Aggregation max_abs_err = 5.960e-07 ===
+=== GATE 4: ablate_messages=True (z!=0) -> max|dW| = 0.00e+00 ===
+=== GATE 5 [Lorentz-Full] All 29 param groups finite non-zero grads ===
+  norms: {'raw_tau_d': 0.00773, 'raw_tau_B': 0.00107, 'log_nat_scale': 1e-05, 'log_rel_scale': 0.00161, 'A_R_logits': 0.00018, 'A_W_logits': 0.00016, 'gamma_R': 0.00377, 'gamma_W': 0.02288, 'layer_emb': 0.00045, 'role_emb': 0.00017, 'enc_trunk': 0.27767, 'anchor_head': 0.02226, 'xi_net': 0.00918, 'task_v': 0.00395, 'V_R': 0.06129, 'V_W': 0.05854, 'U_R': 0.00401, 'U_W': 0.0038, 'rel_R_net': 0.11229, 'rel_W_net': 0.10969, 'res_msg_in': 0.10551, 'res_ctx_gate': 0.16901, 'res_out': 0.11146, 'phi_h': 0.07671, 'phi_gate': 0.01137, 'dec_layer_emb': 0.0004, 'dec_f': 0.02852, 'dec_h': 0.07352, 'dec_out': 0.15017}
+=== GATE 5 [NoNative] All 28 param groups finite non-zero grads ===
+  norms: {'raw_tau_d': 0.00323, 'raw_tau_B': 0.00082, 'log_rel_scale': 0.00136, 'A_R_logits': 0.0001, 'A_W_logits': 0.00011, 'gamma_R': 0.00691, 'gamma_W': 0.02376, 'layer_emb': 0.00031, 'role_emb': 9e-05, 'enc_trunk': 0.20015, 'anchor_head': 0.01382, 'xi_net': 0.01057, 'task_v': 0.00218, 'V_R': 0.03188, 'V_W': 0.02704, 'U_R': 0.00208, 'U_W': 0.00186, 'rel_R_net': 0.11209, 'rel_W_net': 0.09822, 'res_msg_in': 0.05128, 'res_ctx_gate': 0.0971, 'res_out': 0.05642, 'phi_h': 0.04092, 'phi_gate': 0.00627, 'dec_layer_emb': 0.00027, 'dec_f': 0.01831, 'dec_h': 0.04114, 'dec_out': 0.08398}
+
+=== GATE 6: EC Multi-Point API -> K=1 err=0.00e+00, K=2 ||G(z1,z2)-G(z1)-G(z2)||_F=0.01776 ===
+=== GATE 7: deterministic err=0.00e+00, split vs merged FP32 max_abs=4.77e-06 (rel=5.38e-07) ===
+=== GATE 8b: Init & Budget ===
+  init eta_layer (B5..B12): [0.003324, 0.003063, 0.00303, 0.003084, 0.002898, 0.002717, 0.002597, 0.00292]
+  SVHN Val ZeroShot=44.56% (CE=1.8345) vs Init HCF=44.40% (CE=1.8321)
+  init diag: dh_norms=[0.104, 0.1037, 0.1039], dh_step_cos=[0.998, 0.998], nat_frac_R=0.0344
+  GPU Profile (bs=64): single-task fwd+bwd=318.1 ms | peak VRAM=11.60 GB
+  ALL 8 HRPEN v2 STAGE 0 GATES PASSED!

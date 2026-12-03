@@ -1,0 +1,35 @@
+=== Start stage1_svhn_lor_natbal (mode=single_svhn, geom=lorentz, native=True, steps=1000) ===
+  [Init FP32] SVHN    : Val Acc=44.70%, Val CE=1.8331
+step   20/1000 [FP32] 481ms | CE SVHN:0.991 | gn=5.550 | z_r SVHN:1.47 | |h| SVHN:1.38 | nat/rel=(10.00/1.00)
+step   50/1000 [BF16] 347ms | CE SVHN:0.888 | gn=3.751 | z_r SVHN:1.53 | |h| SVHN:0.94 | nat/rel=(10.01/1.00)
+step  100/1000 [BF16] 348ms | CE SVHN:0.398 | gn=3.456 | z_r SVHN:1.58 | |h| SVHN:0.73 | nat/rel=(10.01/1.00)
+step  150/1000 [BF16] 349ms | CE SVHN:0.602 | gn=2.903 | z_r SVHN:1.65 | |h| SVHN:0.45 | nat/rel=(10.02/1.00)
+step  200/1000 [BF16] 349ms | CE SVHN:0.629 | gn=2.067 | z_r SVHN:1.70 | |h| SVHN:0.52 | nat/rel=(10.02/1.00)
+  >> [DIAG step  200] SVHN dh_norms=[0.2062, 0.1798, 0.1682], step_cos=[0.9795, 0.9847], nat_frac_R=0.1698, eta=[0.03069, 0.01837, 0.03084, 0.02969, 0.02745, 0.03384, 0.03186, 0.0204]
+  >> [EVAL FP32 step  200] mean=86.60% | SVHN:86.60%(0.506)
+step  250/1000 [BF16] 349ms | CE SVHN:0.374 | gn=2.209 | z_r SVHN:1.73 | |h| SVHN:0.73 | nat/rel=(10.02/1.00)
+step  300/1000 [BF16] 348ms | CE SVHN:0.468 | gn=1.799 | z_r SVHN:1.78 | |h| SVHN:0.70 | nat/rel=(10.02/1.00)
+step  350/1000 [BF16] 359ms | CE SVHN:0.515 | gn=1.592 | z_r SVHN:1.80 | |h| SVHN:0.85 | nat/rel=(10.02/1.00)
+step  400/1000 [BF16] 348ms | CE SVHN:0.380 | gn=2.639 | z_r SVHN:1.84 | |h| SVHN:0.69 | nat/rel=(10.02/1.00)
+  >> [DIAG step  400] SVHN dh_norms=[0.2604, 0.2409, 0.2309], step_cos=[0.9895, 0.9917], nat_frac_R=0.1678, eta=[0.05198, 0.03152, 0.0568, 0.04869, 0.04573, 0.05499, 0.06082, 0.04913]
+  >> [EVAL FP32 step  400] mean=90.52% | SVHN:90.52%(0.368)
+step  450/1000 [BF16] 346ms | CE SVHN:0.365 | gn=1.295 | z_r SVHN:1.87 | |h| SVHN:0.87 | nat/rel=(10.02/1.00)
+step  500/1000 [BF16] 348ms | CE SVHN:0.822 | gn=1.624 | z_r SVHN:1.88 | |h| SVHN:0.87 | nat/rel=(10.02/1.00)
+step  550/1000 [BF16] 365ms | CE SVHN:0.135 | gn=0.716 | z_r SVHN:1.87 | |h| SVHN:1.00 | nat/rel=(10.02/1.00)
+step  600/1000 [BF16] 349ms | CE SVHN:0.287 | gn=1.398 | z_r SVHN:1.88 | |h| SVHN:1.04 | nat/rel=(10.02/1.00)
+  >> [DIAG step  600] SVHN dh_norms=[0.3578, 0.338, 0.3303], step_cos=[0.985, 0.9887], nat_frac_R=0.1393, eta=[0.06663, 0.04404, 0.06934, 0.06113, 0.06502, 0.07403, 0.08665, 0.06017]
+  >> [EVAL FP32 step  600] mean=91.22% | SVHN:91.22%(0.330)
+step  650/1000 [BF16] 348ms | CE SVHN:0.298 | gn=2.908 | z_r SVHN:1.87 | |h| SVHN:1.13 | nat/rel=(10.02/1.00)
+step  700/1000 [BF16] 347ms | CE SVHN:0.199 | gn=2.154 | z_r SVHN:1.87 | |h| SVHN:1.22 | nat/rel=(10.02/1.00)
+step  750/1000 [BF16] 348ms | CE SVHN:0.341 | gn=2.036 | z_r SVHN:1.87 | |h| SVHN:1.24 | nat/rel=(10.02/1.00)
+step  800/1000 [BF16] 350ms | CE SVHN:0.299 | gn=1.857 | z_r SVHN:1.87 | |h| SVHN:1.37 | nat/rel=(10.02/1.00)
+  >> [DIAG step  800] SVHN dh_norms=[0.467, 0.4548, 0.4507], step_cos=[0.9864, 0.9892], nat_frac_R=0.1334, eta=[0.08607, 0.05775, 0.08478, 0.07534, 0.07904, 0.08991, 0.10735, 0.09072]
+  >> [EVAL FP32 step  800] mean=92.54% | SVHN:92.54%(0.278)
+step  850/1000 [BF16] 347ms | CE SVHN:0.383 | gn=2.151 | z_r SVHN:1.86 | |h| SVHN:1.44 | nat/rel=(10.02/1.00)
+step  900/1000 [BF16] 359ms | CE SVHN:0.535 | gn=2.590 | z_r SVHN:1.87 | |h| SVHN:1.44 | nat/rel=(10.02/1.00)
+step  950/1000 [BF16] 355ms | CE SVHN:0.456 | gn=1.940 | z_r SVHN:1.86 | |h| SVHN:1.50 | nat/rel=(10.02/1.00)
+step 1000/1000 [BF16] 351ms | CE SVHN:0.200 | gn=1.874 | z_r SVHN:1.86 | |h| SVHN:1.52 | nat/rel=(10.02/1.00)
+  >> [DIAG step 1000] SVHN dh_norms=[0.5119, 0.5067, 0.5069], step_cos=[0.9861, 0.9884], nat_frac_R=0.1257, eta=[0.09024, 0.06192, 0.08679, 0.07533, 0.08024, 0.09038, 0.11026, 0.09635]
+  >> [EVAL FP32 step 1000] mean=92.90% | SVHN:92.90%(0.260)
+=== Finished stage1_svhn_lor_natbal in 429.3s (peak VRAM 10.80 GB) ===
+  Final FP32 Eval: SVHN:92.90%
