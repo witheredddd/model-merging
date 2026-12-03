@@ -1,0 +1,51 @@
+
+--- [Exp B] Running frozen_lor_d32_lr3e3 (params=1,572,864, lr_delta=0.003) ---
+  [frozen_lor_d32_lr3e3] step  200/1000: FP32 Val Acc=53.68%, CE=1.3153 (trainCE=1.221, |dR|=0.178, |dW|=0.145)
+  [frozen_lor_d32_lr3e3] step  400/1000: FP32 Val Acc=79.76%, CE=0.6718 (trainCE=0.568, |dR|=0.245, |dW|=0.197)
+  [frozen_lor_d32_lr3e3] step  600/1000: FP32 Val Acc=86.44%, CE=0.4618 (trainCE=0.400, |dR|=0.266, |dW|=0.212)
+  [frozen_lor_d32_lr3e3] step  800/1000: FP32 Val Acc=90.68%, CE=0.3381 (trainCE=0.229, |dR|=0.271, |dW|=0.216)
+  [frozen_lor_d32_lr3e3] step 1000/1000: FP32 Val Acc=91.08%, CE=0.3137 (trainCE=0.163, |dR|=0.271, |dW|=0.216)
+
+--- [Exp B] Running frozen_lor_d32_lr1e2 (params=1,572,864, lr_delta=0.01) ---
+  [frozen_lor_d32_lr1e2] step  200/1000: FP32 Val Acc=18.36%, CE=2.2462 (trainCE=2.212, |dR|=0.320, |dW|=0.374)
+  [frozen_lor_d32_lr1e2] step  400/1000: FP32 Val Acc=18.36%, CE=2.2399 (trainCE=2.274, |dR|=0.332, |dW|=0.387)
+  [frozen_lor_d32_lr1e2] step  600/1000: FP32 Val Acc=30.58%, CE=1.9921 (trainCE=1.992, |dR|=0.427, |dW|=0.422)
+  [frozen_lor_d32_lr1e2] step  800/1000: FP32 Val Acc=60.24%, CE=1.1743 (trainCE=0.903, |dR|=0.519, |dW|=0.462)
+  [frozen_lor_d32_lr1e2] step 1000/1000: FP32 Val Acc=70.66%, CE=0.9005 (trainCE=1.011, |dR|=0.524, |dW|=0.464)
+
+--- [Exp B] Running frozen_euc_d32_lr3e3 (params=1,572,864, lr_delta=0.003) ---
+  [frozen_euc_d32_lr3e3] step  200/1000: FP32 Val Acc=50.90%, CE=1.4030 (trainCE=1.385, |dR|=0.173, |dW|=0.140)
+  [frozen_euc_d32_lr3e3] step  400/1000: FP32 Val Acc=85.62%, CE=0.5110 (trainCE=0.494, |dR|=0.249, |dW|=0.195)
+  [frozen_euc_d32_lr3e3] step  600/1000: FP32 Val Acc=88.26%, CE=0.4052 (trainCE=0.330, |dR|=0.270, |dW|=0.211)
+  [frozen_euc_d32_lr3e3] step  800/1000: FP32 Val Acc=91.42%, CE=0.3048 (trainCE=0.210, |dR|=0.274, |dW|=0.214)
+  [frozen_euc_d32_lr3e3] step 1000/1000: FP32 Val Acc=92.12%, CE=0.2814 (trainCE=0.157, |dR|=0.275, |dW|=0.214)
+
+--- [Exp B] Running train_shared_d32 (params=1,622,032, lr_delta=0.003) ---
+  [train_shared_d32] step  200/1000: FP32 Val Acc=82.84%, CE=0.6148 (trainCE=0.610, |dR|=0.202, |dW|=0.140)
+  [train_shared_d32] step  400/1000: FP32 Val Acc=91.80%, CE=0.2992 (trainCE=0.283, |dR|=0.265, |dW|=0.177)
+  [train_shared_d32] step  600/1000: FP32 Val Acc=92.76%, CE=0.2633 (trainCE=0.181, |dR|=0.282, |dW|=0.188)
+  [train_shared_d32] step  800/1000: FP32 Val Acc=94.26%, CE=0.2074 (trainCE=0.149, |dR|=0.286, |dW|=0.190)
+  [train_shared_d32] step 1000/1000: FP32 Val Acc=94.36%, CE=0.1998 (trainCE=0.061, |dR|=0.286, |dW|=0.190)
+
+--- [Exp B] Running train_shared_d64 (params=3,244,048, lr_delta=0.003) ---
+  [train_shared_d64] step  200/1000: FP32 Val Acc=43.90%, CE=1.6231 (trainCE=1.608, |dR|=0.232, |dW|=0.180)
+  [train_shared_d64] step  400/1000: FP32 Val Acc=82.18%, CE=0.6359 (trainCE=0.521, |dR|=0.349, |dW|=0.246)
+  [train_shared_d64] step  600/1000: FP32 Val Acc=87.52%, CE=0.4389 (trainCE=0.361, |dR|=0.386, |dW|=0.269)
+  [train_shared_d64] step  800/1000: FP32 Val Acc=90.52%, CE=0.3265 (trainCE=0.192, |dR|=0.397, |dW|=0.275)
+  [train_shared_d64] step 1000/1000: FP32 Val Acc=91.52%, CE=0.2989 (trainCE=0.203, |dR|=0.398, |dW|=0.275)
+
+--- [Exp B] Running train_shared_d128 (params=6,488,080, lr_delta=0.003) ---
+  [train_shared_d128] step  200/1000: FP32 Val Acc=29.34%, CE=1.9253 (trainCE=1.660, |dR|=0.282, |dW|=0.224)
+  [train_shared_d128] step  400/1000: FP32 Val Acc=82.06%, CE=0.6002 (trainCE=0.540, |dR|=0.452, |dW|=0.314)
+  [train_shared_d128] step  600/1000: FP32 Val Acc=88.86%, CE=0.3838 (trainCE=0.364, |dR|=0.504, |dW|=0.344)
+  [train_shared_d128] step  800/1000: FP32 Val Acc=91.48%, CE=0.3099 (trainCE=0.223, |dR|=0.517, |dW|=0.351)
+  [train_shared_d128] step 1000/1000: FP32 Val Acc=91.60%, CE=0.2900 (trainCE=0.157, |dR|=0.518, |dW|=0.351)
+
+--- [Exp B] Running train_perlayer_d32 (params=1,966,096, lr_delta=0.003) ---
+  [train_perlayer_d32] step  200/1000: FP32 Val Acc=74.02%, CE=0.8186 (trainCE=0.770, |dR|=0.171, |dW|=0.135)
+  [train_perlayer_d32] step  400/1000: FP32 Val Acc=87.12%, CE=0.4592 (trainCE=0.407, |dR|=0.226, |dW|=0.169)
+  [train_perlayer_d32] step  600/1000: FP32 Val Acc=91.66%, CE=0.3066 (trainCE=0.283, |dR|=0.248, |dW|=0.183)
+  [train_perlayer_d32] step  800/1000: FP32 Val Acc=93.60%, CE=0.2261 (trainCE=0.146, |dR|=0.254, |dW|=0.186)
+  [train_perlayer_d32] step 1000/1000: FP32 Val Acc=93.80%, CE=0.2160 (trainCE=0.089, |dR|=0.254, |dW|=0.186)
+
+Saved results/diag_expB_oracle.json
