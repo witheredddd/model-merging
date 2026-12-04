@@ -1,0 +1,43 @@
+=== GATE 1: FP64 Gradcheck & Zero-Condition Identity ===
+  FP64 gradcheck PASSED (Lorentz & Euclidean: origin, coincidence, inside & outside support)
+  Zero-identity [Lorentz       ]: z=o max|dW|=0.00e+00 max|out|=0.00e+00 | alpha=0 max|dW|=0.00e+00
+  Zero-identity [Euclidean     ]: z=o max|dW|=0.00e+00 max|out|=0.00e+00 | alpha=0 max|dW|=0.00e+00
+  Zero-identity [Lor-1pt       ]: z=o max|dW|=0.00e+00 max|out|=0.00e+00 | alpha=0 max|dW|=0.00e+00
+  Zero-identity [Lor-NoContrast]: z=o max|dW|=0.00e+00 max|out|=0.00e+00 | alpha=0 max|dW|=0.00e+00
+
+=== GATE 2: Constant-Field Nullspace ===
+  [Lorentz       ] const_b max|dW|=0.00e+00 | const_b+k max|dW|=0.00e+00 (expected_zero=True)
+  [Euclidean     ] const_b max|dW|=0.00e+00 | const_b+k max|dW|=0.00e+00 (expected_zero=True)
+  [Lor-NoContrast] const_b max|dW|=9.94e-03 | const_b+k max|dW|=1.31e-02 (expected_zero=False)
+
+=== GATE 3: Strict Geometric Locality ===
+  uncovered=5638/24576, covered=18938/24576 | max|M_uncov|=0.00e+00, max|dW_uncov|=0.00e+00, max|dW_cov|=4.00e-04
+
+=== GATE 4: Bilateral Operator Factorization Equivalence (P=4) ===
+  Factorized vs Explicit T_m(z_p) (l=0, P=4) max_abs_err = 4.470e-07
+
+=== GATE 5: Set Permutation & Measure Split Invariance ===
+  Permutation max_abs_err=2.259e-09 | Weighted-measure split max_abs_err=0.000e+00
+
+=== GATE 6: Capability Interaction (Overlap vs 0-Overlap) ===
+  Overlapping ||G(A,B)-G(A)-G(B)||_F=0.01600 | Disjoint (activeA=1, activeB=1, overlap=0) max|err|=0.000e+00
+
+=== GATE 7: Gradient Flow & Initial Receptive-Field Coverage ===
+  [Lorentz       ] 30 param groups finite!=0 | pt_cov=[1.0, 1.0, 1.0, 1.0] | pt_v_grad=[0.00233, 0.00617, 0.00515, 0.00972] | pt_a_grad=[6e-05, 0.00011, 0.00057, 0.0006]
+    raw_rho_grad=0.00392, raw_tau_s_grad=0.00058, log_nat_grad=0.00135
+  [Euclidean     ] 30 param groups finite!=0 | pt_cov=[1.0, 1.0, 1.0, 1.0] | pt_v_grad=[0.00434, 0.00957, 0.00804, 0.00241] | pt_a_grad=[0.00048, 0.00104, 0.00116, 0.00024]
+    raw_rho_grad=0.00567, raw_tau_s_grad=0.00066, log_nat_grad=0.00055
+  [Lor-NoContrast] 30 param groups finite!=0 | pt_cov=[1.0, 1.0, 1.0, 1.0] | pt_v_grad=[0.00286, 0.00824, 0.00616, 0.00215] | pt_a_grad=[0.00023, 0.00105, 0.00017, 0.00028]
+    raw_rho_grad=0.00387, raw_tau_s_grad=0.00049, log_nat_grad=2e-05
+
+=== GATE 8: Fair Geometry Parity -> Lor=4,395,858 == Euc=4,395,858 params ===
+  Lor init: ancR/W=(0.95,0.9473), z_rad=1.0, cov_R=[1.0, 1.0, 1.0, 1.0], rho_R=[2.1045, 2.2423, 2.2034, 2.3188], c_rms=[0.00693, 0.00904, 0.01009, 0.01052], dh=[0.0381, 0.0381, 0.0381], natR=0.4883, eta0=[0.00208, 0.00205, 0.00202]
+  Euc init: ancR/W=(0.95,0.9785), z_rad=1.0, cov_R=[1.0, 1.0, 1.0, 1.0], rho_R=[1.992, 2.1588, 2.0388, 2.1406], c_rms=[0.00867, 0.01584, 0.01165, 0.00381], dh=[0.0231, 0.0231, 0.0231], natR=0.4444, eta0=[0.00219, 0.00217, 0.00201]
+
+=== GATE 9: Export Consistency & 4080S Speed/VRAM Profile (bs=64, P=4) ===
+  deterministic err=0.00e+00 | split vs merged FP32 max_abs=4.83e-06
+  SVHN Val ZeroShot=44.56% (CE=1.8345) vs Init HLOF=44.56% (CE=1.8353)
+  GPU Profile [use_checkpoint=True ]: single-task fwd+bwd=556.6 ms | peak VRAM=10.60 GB
+  GPU Profile [use_checkpoint=False]: single-task fwd+bwd=427.9 ms | peak VRAM=17.25 GB
+
+ALL 9 HRPEN v2.1 (HLOF) STAGE 0 GATES PASSED!

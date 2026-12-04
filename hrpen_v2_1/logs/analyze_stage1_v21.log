@@ -1,0 +1,30 @@
+
+=== Analyzing Stage 1: s1_svhn_v21_lor ===
+  [Depth S=1] Acc=87.90%, CE=0.4495
+  [Depth S=2] Acc=92.72%, CE=0.2686
+  [Depth S=3] Acc=93.28%, CE=0.2530
+  [Probes] B6_Patch=85.30%, B7_CLS=86.52%, fin512=93.34%
+  [Causal] B5_B8=-38.78pp, B5=-8.96pp
+
+=== Analyzing Stage 1: s1_svhn_v21_euc ===
+  [Depth S=1] Acc=87.04%, CE=0.5033
+  [Depth S=2] Acc=92.90%, CE=0.2808
+  [Depth S=3] Acc=93.32%, CE=0.2592
+  [Probes] B6_Patch=84.80%, B7_CLS=86.12%, fin512=92.96%
+  [Causal] B5_B8=-41.82pp, B5=-9.88pp
+
+=== Analyzing Stage 1: s1_svhn_v21_lor_1pt ===
+  [Depth S=1] Acc=85.86%, CE=0.5173
+  [Depth S=2] Acc=92.24%, CE=0.2868
+  [Depth S=3] Acc=93.00%, CE=0.2628
+  [Probes] B6_Patch=84.44%, B7_CLS=84.70%, fin512=92.86%
+  [Causal] B5_B8=-39.84pp, B5=-9.42pp
+
+=== Analyzing Stage 1: s1_svhn_v21_lor_nocontrast ===
+  [Depth S=1] Acc=89.60%, CE=0.3819
+  [Depth S=2] Acc=92.76%, CE=0.2737
+  [Depth S=3] Acc=93.40%, CE=0.2583
+  [Probes] B6_Patch=85.18%, B7_CLS=85.28%, fin512=93.18%
+  [Causal] B5_B8=-39.56pp, B5=-9.82pp
+
+Saved results/stage1_v21_analysis.json

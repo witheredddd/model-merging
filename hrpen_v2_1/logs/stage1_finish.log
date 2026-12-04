@@ -1,0 +1,63 @@
+=== Start s1_svhn_v21_lor_1pt (mode=single_svhn, geom=lorentz, P=1, contrast=True, ckpt=False, steps=1000) ===
+  [Init FP32] SVHN    : Val Acc=44.54%, Val CE=1.8343
+step   20/1000 [FP32] 474ms | CE SVHN:1.370 | gn=7.432 | z_r SVHN:1.00 | rho=2.20 | |h| SVHN:1.13
+step   50/1000 [BF16] 348ms | CE SVHN:0.640 | gn=7.011 | z_r SVHN:1.03 | rho=2.20 | |h| SVHN:0.83
+step  100/1000 [BF16] 350ms | CE SVHN:0.562 | gn=3.335 | z_r SVHN:1.08 | rho=2.21 | |h| SVHN:0.66
+step  150/1000 [BF16] 351ms | CE SVHN:0.728 | gn=6.843 | z_r SVHN:1.09 | rho=2.20 | |h| SVHN:0.30
+step  200/1000 [BF16] 355ms | CE SVHN:0.408 | gn=2.442 | z_r SVHN:1.14 | rho=2.20 | |h| SVHN:0.28
+step  250/1000 [BF16] 355ms | CE SVHN:0.323 | gn=1.563 | z_r SVHN:1.17 | rho=2.20 | |h| SVHN:0.65
+  >> [DIAG step  250] SVHN cov=[1.0], alphas=[0.9735], c_rms=[0.01267], step_cos=[0.8561, 0.752], nat_R=0.3203
+  >> [EVAL FP32 step  250] mean=88.52% | SVHN:88.52%(0.439)
+step  300/1000 [BF16] 356ms | CE SVHN:0.681 | gn=1.556 | z_r SVHN:1.16 | rho=2.21 | |h| SVHN:0.32
+step  350/1000 [BF16] 360ms | CE SVHN:0.267 | gn=2.037 | z_r SVHN:1.16 | rho=2.21 | |h| SVHN:0.52
+step  400/1000 [BF16] 351ms | CE SVHN:0.361 | gn=3.598 | z_r SVHN:1.17 | rho=2.21 | |h| SVHN:0.56
+step  450/1000 [BF16] 357ms | CE SVHN:0.501 | gn=2.353 | z_r SVHN:1.16 | rho=2.21 | |h| SVHN:0.53
+step  500/1000 [BF16] 353ms | CE SVHN:0.305 | gn=1.013 | z_r SVHN:1.17 | rho=2.21 | |h| SVHN:0.36
+  >> [DIAG step  500] SVHN cov=[1.0], alphas=[0.9685], c_rms=[0.00746], step_cos=[0.9485, 0.9607], nat_R=0.2175
+  >> [EVAL FP32 step  500] mean=90.12% | SVHN:90.12%(0.379)
+step  550/1000 [BF16] 353ms | CE SVHN:0.269 | gn=1.113 | z_r SVHN:1.19 | rho=2.21 | |h| SVHN:0.53
+step  600/1000 [BF16] 353ms | CE SVHN:0.305 | gn=1.863 | z_r SVHN:1.17 | rho=2.22 | |h| SVHN:0.61
+step  650/1000 [BF16] 358ms | CE SVHN:0.264 | gn=1.633 | z_r SVHN:1.17 | rho=2.22 | |h| SVHN:0.66
+step  700/1000 [BF16] 353ms | CE SVHN:0.402 | gn=2.471 | z_r SVHN:1.17 | rho=2.22 | |h| SVHN:0.78
+step  750/1000 [BF16] 354ms | CE SVHN:0.294 | gn=2.621 | z_r SVHN:1.16 | rho=2.22 | |h| SVHN:0.76
+  >> [DIAG step  750] SVHN cov=[1.0], alphas=[0.9679], c_rms=[0.01085], step_cos=[0.9277, 0.8919], nat_R=0.2068
+  >> [EVAL FP32 step  750] mean=92.68% | SVHN:92.68%(0.277)
+step  800/1000 [BF16] 365ms | CE SVHN:0.224 | gn=1.216 | z_r SVHN:1.17 | rho=2.22 | |h| SVHN:0.74
+step  850/1000 [BF16] 352ms | CE SVHN:0.424 | gn=1.565 | z_r SVHN:1.18 | rho=2.22 | |h| SVHN:0.74
+step  900/1000 [BF16] 352ms | CE SVHN:0.349 | gn=1.999 | z_r SVHN:1.18 | rho=2.22 | |h| SVHN:0.80
+step  950/1000 [BF16] 360ms | CE SVHN:0.444 | gn=2.853 | z_r SVHN:1.18 | rho=2.22 | |h| SVHN:0.77
+step 1000/1000 [BF16] 356ms | CE SVHN:0.157 | gn=1.501 | z_r SVHN:1.17 | rho=2.22 | |h| SVHN:0.81
+  >> [DIAG step 1000] SVHN cov=[1.0], alphas=[0.9682], c_rms=[0.01167], step_cos=[0.9331, 0.894], nat_R=0.1949
+  >> [EVAL FP32 step 1000] mean=93.00% | SVHN:93.00%(0.263)
+=== Finished s1_svhn_v21_lor_1pt in 418.1s (peak VRAM 11.22 GB) ===
+  Final FP32 Eval: SVHN:93.00%
+
+=== Analyzing Stage 1: s1_svhn_v21_lor ===
+  [Depth S=1] Acc=87.90%, CE=0.4495
+  [Depth S=2] Acc=92.72%, CE=0.2686
+  [Depth S=3] Acc=93.28%, CE=0.2530
+  [Probes] B6_Patch=85.30%, B7_CLS=86.52%, fin512=93.34%
+  [Causal] B5_B8=-38.78pp, B5=-8.96pp
+
+=== Analyzing Stage 1: s1_svhn_v21_euc ===
+  [Depth S=1] Acc=87.04%, CE=0.5033
+  [Depth S=2] Acc=92.90%, CE=0.2808
+  [Depth S=3] Acc=93.32%, CE=0.2592
+  [Probes] B6_Patch=84.80%, B7_CLS=86.12%, fin512=92.96%
+  [Causal] B5_B8=-41.82pp, B5=-9.88pp
+
+=== Analyzing Stage 1: s1_svhn_v21_lor_1pt ===
+  [Depth S=1] Acc=85.86%, CE=0.5173
+  [Depth S=2] Acc=92.24%, CE=0.2868
+  [Depth S=3] Acc=93.00%, CE=0.2628
+  [Probes] B6_Patch=84.44%, B7_CLS=84.70%, fin512=92.86%
+  [Causal] B5_B8=-39.84pp, B5=-9.42pp
+
+=== Analyzing Stage 1: s1_svhn_v21_lor_nocontrast ===
+  [Depth S=1] Acc=89.60%, CE=0.3819
+  [Depth S=2] Acc=92.76%, CE=0.2737
+  [Depth S=3] Acc=93.40%, CE=0.2583
+  [Probes] B6_Patch=85.18%, B7_CLS=85.28%, fin512=93.18%
+  [Causal] B5_B8=-39.56pp, B5=-9.82pp
+
+Saved results/stage1_v21_analysis.json
