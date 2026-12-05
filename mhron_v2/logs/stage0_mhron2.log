@@ -1,0 +1,50 @@
+
+[Gate 1] FP64 gradcheck & zero-diagonal smooth distance...
+  PASSED: FP64 gradcheck & d(x,x)==0 verified for Lor & Euc.
+
+[Gate 2] Shadow Cone directed asymmetry & multi-parent synthesis...
+  [Lorentz  ] Ent(p1->ch)=+0.0103, Ent(ch->p1)=-1.9996 | Ent(p2->ch)=+0.0104, Ent(ch->p2)=-1.9996
+  [Euclidean] Ent(p1->ch)=+0.0116, Ent(ch->p1)=-1.9994 | Ent(p2->ch)=+0.0116, Ent(ch->p2)=-1.9994
+  PASSED: Shadow Cone is strictly directed/asymmetric and supports multi-parent DAG.
+
+[Gate 3] Tri-path exact zero-identity (z_p=o, s=0, D(h=0)-D(0))...
+  [Lor_Full  ] dec(0)=0.00e+00 | z=o dW=0.00e+00, out=0.00e+00 | s=0 dW=0.00e+00, out=0.00e+00
+  [Euc_Full  ] dec(0)=0.00e+00 | z=o dW=0.00e+00, out=0.00e+00 | s=0 dW=0.00e+00, out=0.00e+00
+  [Lor_NoCone] dec(0)=0.00e+00 | z=o dW=0.00e+00, out=0.00e+00 | s=0 dW=0.00e+00, out=0.00e+00
+  [Lor_NoQK  ] dec(0)=0.00e+00 | z=o dW=0.00e+00, out=0.00e+00 | s=0 dW=0.00e+00, out=0.00e+00
+  [Lor_NoOV  ] dec(0)=0.00e+00 | z=o dW=0.00e+00, out=0.00e+00 | s=0 dW=0.00e+00, out=0.00e+00
+  [Lor_NoRes ] dec(0)=0.00e+00 | z=o dW=0.00e+00, out=0.00e+00 | s=0 dW=0.00e+00, out=0.00e+00
+  PASSED: Exact zero-identity verified across all variants.
+
+[Gate 4a/4b/4c] CLIP Native QK/OV decomposition, LN1 Jacobian & real-token MHA equivalence...
+  [Bias Audit] {'B5': {'qkv_bias_norm': 15.4341, 'out_bias_norm': 1.5924, 'ln1_bias_norm': 7.0652}, 'B6': {'qkv_bias_norm': 15.1513, 'out_bias_norm': 1.8971, 'ln1_bias_norm': 6.0874}, 'B7': {'qkv_bias_norm': 14.5622, 'out_bias_norm': 2.3669, 'ln1_bias_norm': 5.8091}, 'B8': {'qkv_bias_norm': 14.8012, 'out_bias_norm': 3.137, 'ln1_bias_norm': 4.4455}, 'B9': {'qkv_bias_norm': 16.0278, 'out_bias_norm': 1.2828, 'ln1_bias_norm': 4.5641}, 'B10': {'qkv_bias_norm': 15.9049, 'out_bias_norm': 2.9349, 'ln1_bias_norm': 4.4886}, 'B11': {'qkv_bias_norm': 18.9785, 'out_bias_norm': 2.4316, 'ln1_bias_norm': 5.9706}, 'B12': {'qkv_bias_norm': 8.5972, 'out_bias_norm': 8.3607, 'ln1_bias_norm': 5.625}}
+  [LN1 Jacobian check] max_abs_err=4.441e-16
+  [Gate 4a QK explicit vs factorized] max_abs_err=3.371e-07
+  [Gate 4b OV compat/apply vs explicit] chi_err=6.612e-08, y_err=7.153e-07
+  [Gate 4c real-token MHA vs OpenCLIP] max_abs_err=8.106e-06
+  PASSED: Gate 4a/4b/4c verified.
+
+[Gate 5] Dual normalization invariants & Gaussian tail gradient...
+  norm_errs=(1.79e-07,1.79e-07,7.15e-07) | far-region inside_wendland=0.0000, grad_dir0=2.348e-07, grad_rad0=1.254e-08
+  PASSED: Dual normalizations & smooth positioning gradient verified.
+
+[Gate 6] Residual causal mask (l' <= l) & zero static contamination...
+  upper_attn_leak=0.00e+00 | B5-B11 leak from B12=0.00e+00 | B12 act=2.184e-03
+  PASSED: Causal Residual routing & zero static contamination verified.
+
+[Gate 7] HLOF compact support locality & 32 regions alive...
+  uncovered_R=24571/24576, leak_hR=0.00e+00, leak_hW=0.00e+00 | Lor C_eff in [0.0877, 0.7258] | Euc C_eff in [0.1069, 0.7209]
+  PASSED: Gate 7 verified.
+
+[Gate 8 & 9] L_hier / L_cov / L_stab + parameter gradient audit (Lor & Euc)...
+  [Lorentz  ] loss_ce=1.7994, l_hier=3.8690, l_cov=0.0000, ema_diff=4.434e-04, zero_grads=[]
+  [Euclidean] loss_ce=1.7955, l_hier=3.4972, l_cov=0.0000, ema_diff=6.311e-04, zero_grads=[]
+  PASSED: Gate 8 & Gate 9 verified.
+
+[Gate 10 & 11] Param parity, init calibration, FP32 equivalence & GPU budget...
+  Params: Lor=4,991,481 == Euc=4,991,481 | SVHN init msg_shares={'hlof_frac': 0.9413, 'ov_frac': 0.03, 'res_frac': 0.0287} | cone_asym=0.0875
+  SVHN ZeroShot=44.56% vs Init MHRON2=44.60% | eta0=[0.00251, 0.00226, 0.00225] | split_vs_merged=3.99e-06
+  4-task fwd+bwd+aux (use_ckpt=False): 4448.0 ms | peak VRAM=17.22 GB
+  PASSED: Gate 10 & 11 verified.
+
+ALL 11 MHRON 2.0 STAGE 0 GATES PASSED!
