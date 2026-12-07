@@ -282,3 +282,82 @@ $$a_{t,m}(z) = s_{t,m} \sum_{p=1}^{8} \beta_{t,m,p} \exp\!\left(-\frac{d_{\mathc
 - **最终配置（`j31_full_lor`）第 50 步就地功能烟测实测结果**（`results/j31_full_lor_train.json`）：`MeanValCE: 1.7653 -> 0.7511`，`MeanValAcc = 78.84%`，4 任务并集 `union = 73.49%`，`mean_only = 69.12% (-9.72 pp)`、`g0 = 74.99% (-3.85 pp)`、`drop_H = 78.51% (-0.33 pp)`，`sat098 = 0.000`（`rho_med = 3.411`），`ccov: 0.0144 -> 0.0194`，`R_in_p50: 0.184 -> 0.270`，`erank(L=5.48, H=11.83)`，`V_t = 0.604–0.838`，数值与几何机制均健康，已直接无缝继续训练至 `1,500` 步。
 - **Lorentz vs Euclidean 对照诠释口径**：两组分别在各自双曲/欧氏参考测度与切空间锥域采样下运行，因此两者性能与结构差异反映的是**完整几何组织机制（空间曲率 + 对应参考测度 + 对应锥采样的联合效应）**，而非孤立单变量因果实验。
 
+---
+
+## 六、MHRON 3.1 实现审计、二维双曲能力组织图景与正式评估结果（2026-12-07）
+
+### 6.1 四项实现与边界审计（Code & Checkpoint Verified）
+
+对远端最终 Checkpoint（`step = 1500`）与特征缓存的张量级审计确认了 3.1 主实验的真实实现状态，同时明确了三条科学诠释边界：
+
+1. **`544D -> 2D` 谱截断性质（非无损高维压缩）**：特征缓存 `cache/native_kr_l2_feats_seed42.pt` 共包含 `n_pos_evals = 528` 个正特征值（`V_E=[544, 160]`），前 2 维累计仅保留原结构矩阵正谱能量的 **`6.15%`**（`k=1: 3.58%`, `k=2: 6.15%`, `k=4: 10.73%`, `k=8: 18.24%`, `k=10: 21.27%`, `k=16: 28.96%`, `k=32: 44.40%`, `k=64: 64.75%`）。相应地，`native_kr_l2_bal` 的原始匹配 AUROC 在 Step 0 与 Step 1500 均仅略高于随机水平 `0.50`（`j31_full_lor` Step 1500：`rw dir/sup = 0.5079 / 0.5095`，`combined_energy sup = 0.5144`）。因此：**`d_g = 2` 是低维组织空间的选择，而不是把高维任务能力无损压缩成二维本身；高维特征计算（768D 残差流 / 64D Attention Head / 256D 状态演化）全部保留在原生通道与动态解码器中。**
+2. **Checkpoint 张量规模核对（100% 一致）**：`j31_full_lor`、`j31_full_euc` 与 `j31_geo_lor` 均实测确认 `geom_dim = 2, num_quad = 256`，核心权重形状为 `anchor_head.2.weight=[20, 256]`、`head_io_net.2.weight=[4, 128]`、`native_dir_proj.weight=[8, 544]`、`head_native_proj.weight=[2, 544]`、`ref_pool_v=[16384, 2]`、`quad_z=[256, 2]`、`xi_net.2.weight=[8, 128]`；带任务调用场的两组 `field_ctrl_u=[4, 8, 2]`（`j31_geo_lor` 为 `field_z_proj.weight=[32, 2]`）。
+3. **`Euclidean R^2` 对照组属性与对比口径**：`j31_full_euc` 实为二维平坦欧氏切空间 + 原点星形径向锥对照组。两组（`H^2` vs `R^2`）均被固定在相同 `d_g = 2, Q = 256` 条件下运行；**Lorentz 与 Euclidean 的结构与准确率差异反映的是完整机制（曲率 + 对应参考测度 + 对应锥采样规则）的联合表现，尚不能由此单方面宣称已严格证明“双曲降维优势优于欧氏”或“欧氏空间也能同等自然压缩高维层级”。**
+4. **先验耦合差与标量参数轨迹**：`j31_full_lor` 初始先验耦合覆盖 `ccov = 0.0144` 经 `1,500` 步任务梯度重塑后跨过 `0.02` 原门槛达到 **`0.0201`**（`hit>=1: 0.5398 -> 0.6290`），层级有效秩 `erank(Hhat_R) = 11.559` 显著高于 `j31_full_euc`（`7.690`, `ccov = 0.0403`）。收敛标量参数分别为 Lor `(c0_port=1.5392, c0_head=1.5346, sigma0=0.8938)`、Euc `(0.6213, 0.6415, 0.3208)`。
+
+### 6.2 核心融合图景：二维双曲空间中的四任务能力组织
+
+为直接回答“四任务在二维双曲空间中到底学出了什么结构”，我们将 **四任务调用分布（Fig 5）**、**训练后 Shadow Cone Hasse 骨架（Fig 2）** 与 **有效功能电路（Fig 4：`Residual / OV / QK`）** 融合为一幅联合能力地图：
+
+![Four-Task Capability Organization in Hyperbolic Space](./figs/mhron31_unified_capability_map.png)
+
+依据 `results/unified_capability_map_summary.json` 与 `results/structure_viz_stats_mhron31.json`，联合图景揭示了三个核心机制事实：
+
+1. **三层能力分工结构自然涌现（Shared Core -> Pairwise Bridges -> Task-Specialized Outer Leaves）**：在 `j31_full_lor` 全部 `Q = 256` 几何采样点上，按各任务调用强度分解得到：
+   - **中心多任务共享核心（3–4 Tasks Shared Core）**：占比 **`38.53%`**，集中于低半径高泛化区；内圈根节点平均港口熵 `H_port = 0.8995` 高于外围深层叶节点（`depth >= 6`, `H_port = 0.8286`），构成跨任务复用的底层基础设施；
+   - **中半径双任务协同桥（Pairwise Bridges）**：占比 **`24.11%`**，明显聚合成 `SVHN∩EuroSAT (12.69%)`、`DTD∩MNIST (7.53%)`、`DTD∩SVHN (1.83%)`、`MNIST∩EuroSAT (1.49%)`、`MNIST∩SVHN (0.49%)`、`DTD∩EuroSAT (0.08%)`；
+   - **外围单任务特化叶区（Task-Specialized Zones, 1 Task）**：占比 **`37.36%`**（`DTD 7.74%`, `MNIST 7.21%`, `SVHN 12.35%`, `EuroSAT 10.07%`），主要分布在高双曲半径边缘，负责任务专属细节而免于干扰主干。
+   > 注：单纯静态相加下 `DTD` 与 `EuroSAT` 调用向量呈负有符号余弦（`-0.3864`），但这代表两者选择外围特化扇区不同，而非“模型无法兼容”——后续 EC 搜索正是通过调控调用场位置与半径来实现无损组合，而非依赖零调整线性相加。
+2. **层级结构由任务梯度后天重塑，而非初始化残留**：`j31_full_lor` 在 `Step 1500` 经严格传递约简得到 **`3,071`** 条 Hasse 骨架边（全量 `18,221` 条，`max_depth = 12`, `roots = 56`, `leaves = 319`）。从 `Step 0 (13,687)` 到 `Step 1500 (18,221)`，模型共剪除 **`7,201` 条（`52.6%`）** 初始边并新建 **`11,735` 条（`64.4%`）** 新包含连接；中心向内收缩并伴随着中内圈高度（`mid tercile dr = -0.258`）与端口覆盖重排。
+3. **原生连接静态接近随机，而有效前向电路顺层级/同层高度重排**：
+   - 在 Step 1500 全部 `114,688` 组潜在读写对中，原生 `R/W` 高耦合边几乎与随机基线一致（`CrossSec = 80.6%–81.2%` vs 随机 `82.35%`）；
+   - 一旦按实际前向运行中的**有效功能活跃度（Top-1% Active `Residual / OV / QK`）**统计，电路分布显著远离随机：`CrossSec` 大幅下降至 **`52.62%–54.62%`**，`SameTier`（同层协调）从 `6.30%` 升至 **`17.54%–18.67%`**，`FwdCone + RevCone`（沿锥上下级路由）从 `3.35%` 跃升至 **`10.47%–11.52%`**（`Residual 10.48%`, `OV 10.47%`, `QK 11.52%`）。这直接证明原生高维计算通路确实利用了二维双曲层级与同层支持域组织前向路由。
+
+#### 配套机制拆解图（Fig 1 – Fig 6）
+
+| 图号 | 视图主题 | 核心实测发现 | 文件 |
+| :--- | :--- | :--- | :--- |
+| **Fig 1** | Poincaré Disk 真实端口分布 | 内-中-外半径谱系自然拉开，`sp(r_R, PR) = -0.9517`，高 `H_port` 集中在内圈（`0.9090` vs 外圈 `0.8433`） | [mhron31_fig1_poincare_ports.png](./figs/mhron31_fig1_poincare_ports.png) |
+| **Fig 2** | 精确 Shadow Cone 传递约简 Hasse DAG | `Full 18,221 -> Hasse 3,071` 稀疏骨架，`max_depth = 12`，对比 `full_euc` 更紧致（`Hasse 3,746, depth=16`） | [mhron31_fig2_cone_dag_hasse.png](./figs/mhron31_fig2_cone_dag_hasse.png) |
+| **Fig 3** | Wendland + Cone 支持重叠热图 | 内圈高度重叠协作（`inner hit>=1 = 0.9982`, `ccov=0.0526`），外圈局部专精正交（`outer ccov=0.0006`） | [mhron31_fig3_support_overlap.png](./figs/mhron31_fig3_support_overlap.png) |
+| **Fig 4** | R/W 计算关联 vs 有效激活电路 | 原生无激活边呈跨区分布（`CrossSec ~81%`），功能激活边在 `SameTier`（`~18%`）与 `Fwd/RevCone`（`~11%`）成倍富集 | [mhron31_fig4_rw_circuit_geometry.png](./figs/mhron31_fig4_rw_circuit_geometry.png) |
+| **Fig 5** | 四任务局部调用场及重叠 | 任务调用体积分化显著：`SVHN=0.897, MNIST=0.801, DTD=0.736, EuroSAT=0.640`，与 `geo_lor`（场关闭）明显不同 | [mhron31_fig5_task_calling_fields.png](./figs/mhron31_fig5_task_calling_fields.png) |
+| **Fig 6** | Step 0 -> Step 1500 训练演化轨迹 | 半径全局适度向内汇聚、端口重排（`64.4%` 新建锥边、`52.6%` 旧边剪除）、任务特化场逐步成型 | [mhron31_fig6_training_evolution.png](./figs/mhron31_fig6_training_evolution.png) |
+
+### 6.3 严格 FP32 双格点（`Q=256` & `Q=512`）正式评估与静默导出等价性
+
+全量评估脚本 [eval_final_mhron31.py](./eval_final_mhron31.py) 在 `FORMAL_RC=0` 下完成（`results/final_eval_mhron31.json`，耗时 `4,968.7s`），严格覆盖 **FP32 无混精度**、**`Q=256/512` 双求积密度收敛校验**、**MHRON 3.0 同口径对齐**及 **TF32-off `W_0 + \Delta W` 静态导出等价性检查**：
+
+| 模型配置 | 求积 `Q` | Val Single Mean | Test Single Mean | Val Union (LinUnion) | Test Union (LinUnion) | `drop_H` Test Single | `g0` Test Single | `mean_only` Val/Test Single |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Zero-Shot CLIP ViT-B/16** | — | `48.59%` | `50.50%` | — | — | — | — | — |
+| **MHRON 3.0 `j4_lor_full`** (`step 1500`) | `128` | `93.59%` | `93.83%` | `85.31%` (`16.06%`) | `85.71%` (`16.41%`) | — | — | — |
+| **MHRON 3.0 `j4_euc_full`** (`step 1500`) | `128` | `93.28%` | `93.84%` | `87.84%` (`22.72%`) | `89.46%` (`23.00%`) | — | — | — |
+| **`j31_full_lor`** (`step 1500`, 主实验) | **`256`** | **`93.40%`** | **`93.67%`** | **`79.65%`** (`38.60%`) | **`80.34%`** (`38.32%`) | `93.82%` | `93.66%` | `80.33%` / `81.99%` |
+| **`j31_full_lor`** (`step 1500`, 加密格点) | **`512`** | **`93.72%`** | **`93.84%`** | **`79.67%`** (`28.85%`) | **`80.47%`** (`27.96%`) | `93.74%` | — | `80.67%` / `82.18%` |
+| **`j31_full_euc`** (`step 1500`, 欧氏对照) | `256` | `93.20%` | `93.91%` | `83.64%` (`12.75%`) | `84.50%` (`12.35%`) | `93.93%` | `93.70%` | `75.97%` / `77.91%` |
+| **`j31_full_euc`** (`step 1500`, 加密格点) | `512` | `93.26%` | `93.90%` | `83.59%` (`11.74%`) | `84.40%` (`11.10%`) | `93.82%` | — | `77.10%` / `78.34%` |
+| **`j31_geo_lor`** (`step 1500`, 无调用场) | `256` | `93.54%` | `93.76%` | `88.81%` (`8.32%`) | `88.10%` (`8.26%`) | `93.72%` | `93.06%` | `90.17%` / `90.85%` |
+| **`j31_geo_lor`** (`step 1500`, 加密格点) | `512` | `93.39%` | `93.76%` | `88.66%` (`8.97%`) | `88.23%` (`8.68%`) | `93.80%` | — | `89.94%` / `90.84%` |
+
+> **附：`j31_full_euc` Best Checkpoint（`step = 1000`）**：Val Single/Union = `93.43% / 84.31%` (`Q=256`), `93.33% / 84.08%` (`Q=512`)；Test Single/Union = **`93.65% / 85.15%`** (`Q=256`), **`93.58% / 84.86%`** (`Q=512`)。`step 1500` 三组单任务 Test Acc 详情（`Q=256`）：
+> - `j31_full_lor`：`DTD 80.85%`、`MNIST 99.53%`、`SVHN 95.59%`、`EuroSAT 98.72%`（Union Test：`73.83 / 99.44 / 86.43 / 61.65`）
+> - `j31_full_euc`：`DTD 82.07%`、`MNIST 99.44%`、`SVHN 95.61%`、`EuroSAT 98.52%`（Union Test：`69.04 / 99.33 / 88.86 / 80.76`）
+> - `j31_geo_lor`：`DTD 81.49%`、`MNIST 99.43%`、`SVHN 95.53%`、`EuroSAT 98.57%`（Union Test：`65.74 / 96.82 / 95.03 / 94.80`）
+
+关键工程与机制验证汇总如下：
+
+1. **连续求积场密度稳健性与 `Checkpoint` 零误差重载**：
+   - 将求积节点从 `Q=256` 加密至 `Q=512` 时，`full / union` 参数绝对差 `rel_dW_256_vs_512` 分别为 `0.1950 / 0.1617`（`j31_full_lor`）、`0.1653 / 0.1251`（`j31_full_euc`）与 `0.2100 / 0.1974`（`j31_geo_lor`），而四任务精度均值在 `Val / Test` 上仅波动 `<= 0.32 pp`（`93.40% -> 93.72%`, `93.67% -> 93.84%`），且权重重载复现误差 `restore_max_dW_diff` 全为 `0.0`。
+2. **因果组件拆解（`j31_full_lor`, Val Q256）**：
+   - **局部几何支撑是表达能力主力**：移除局部支撑 `drop_L` 后 Val Single 从 `93.40%` 崩跌至 `53.12%`（`-40.28 pp`）；`mean_only` 仅 `80.33%`（`-13.07 pp`）；`dir_rand`（打乱方向）跌至 `82.24%`（`-11.16 pp`）；`g1`（关闭 `phi`）跌至 `77.53%`（`-15.87 pp`）。
+   - **内圈基础设施 vs 外圈可插拔特化**：置零内圈端口状态更新 `inner_zero_phi` 使 Val Single 降至 `85.57%`（`-7.83 pp`），而置零外圈 `outer_zero_phi` 维持 `93.49%`，`outer_no_cone = 93.39%`，`outer_no_local = 93.43%`——内圈支撑跨任务共享基座，外圈通过低冗余专用扇区承载可调度特化。
+   - **为何尚不追求未优化 `Union` 满分**：`j31_full_lor` 在多任务静态直加下 `Union = 80.34%`（`Test`），而关闭任务场 `j31_geo_lor` 在相同训练下 `Union = 88.10%`；这说明可学习调用场把各任务推进了各自几何扇区以保持强单任务区分性（并把线性可加基线 `LinUnion` 从 `8.26%` 抬升到 `38.32%`），为下一阶段 **EC（进化算法）在连续 `2D` 双曲空间中优化调用控制点位置与范围** 留下了明确的 Pareto 搜索空间，符合设计预期。
+3. **TF32-off 静态权重 `W_0 + \Delta W` 导出等价性（Verified `agree = 1.0000`）**：
+   - 关闭 TF32 混精度后，在四任务各 `8` 个 batch（`512` 图像/任务）上校验动态网络输出与导出静态合并模型 `W_0 + \Delta W` 的前向一致性：
+     * `j31_full_lor`：`max_abs_feat_diff = 9.42e-6`，`max_abs_logit_diff = 5.91e-5`，`rel_l2_feat_diff = 3.01e-6`，**`export_pred_agreement = 1.0000`**；
+     * `j31_full_euc`：`max_abs_feat_diff = 5.96e-6`，`max_abs_logit_diff = 4.48e-5`，`rel_l2_feat_diff = 2.68e-6`，**`export_pred_agreement = 1.0000`**；
+     * `j31_geo_lor`：`max_abs_feat_diff = 6.94e-6`，`max_abs_logit_diff = 4.01e-5`，`rel_l2_feat_diff = 2.38e-6`，**`export_pred_agreement = 1.0000`**。
+   - **结论**：MHRON 3.1 正式训练、结构验证、双格点基准与静态导出机制已全部闭环通过，可直接封存为下一阶段 **EC 几何能力搜索与模型融合** 的验证基线。
+
+

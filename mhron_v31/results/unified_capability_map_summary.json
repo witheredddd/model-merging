@@ -1,0 +1,93 @@
+{
+  "ckpt": "checkpoints/j31_full_lor_last.pt",
+  "n_grid": 260,
+  "active_territory_shares": {
+    "specialized_1task_total": 0.3736230830107159,
+    "specialized_by_task": {
+      "DTD": 0.0773854084229889,
+      "MNIST": 0.07210232498449297,
+      "SVHN": 0.12347870724873271,
+      "EuroSAT": 0.10065664235450132
+    },
+    "pairwise_bridges_total": 0.241118217012812,
+    "pairwise_bridges_by_pair": {
+      "DTD&MNIST": 0.07528928624901075,
+      "DTD&SVHN": 0.01828759651787051,
+      "DTD&EuroSAT": 0.0008127820674609116,
+      "MNIST&SVHN": 0.004940859410091331,
+      "MNIST&EuroSAT": 0.014886745235599854,
+      "SVHN&EuroSAT": 0.12690094753277864
+    },
+    "shared_core_3_4_tasks": 0.3852586999764721
+  },
+  "hasse_1024_ch0": {
+    "n_edges_full": 18221,
+    "n_edges_hasse": 3071,
+    "max_depth": 12,
+    "n_roots_d0": 56,
+    "n_leaves_active": 319,
+    "n_leaves_outer_d_ge_6": 256,
+    "roots_Hport_mean": 0.8994932770729065,
+    "outer_leaves_d_ge_6_Hport_mean": 0.8285509943962097,
+    "roots_dom_task_counts": {
+      "DTD": 18,
+      "MNIST": 13,
+      "SVHN": 19,
+      "EuroSAT": 6
+    },
+    "outer_leaves_dom_task_counts": {
+      "DTD": 96,
+      "MNIST": 56,
+      "SVHN": 76,
+      "EuroSAT": 28
+    }
+  },
+  "representative_chains": [
+    {
+      "chain_len": 13,
+      "root_r": 0.673358678817749,
+      "leaf_r": 3.0180411338806152,
+      "leaf_depth": 12,
+      "root_Hport": 0.9650732278823853,
+      "leaf_Hport": 0.8985128402709961,
+      "leaf_dom_task": "SVHN"
+    },
+    {
+      "chain_len": 12,
+      "root_r": 0.6943473815917969,
+      "leaf_r": 2.60453724861145,
+      "leaf_depth": 11,
+      "root_Hport": 0.788769006729126,
+      "leaf_Hport": 0.5511950850486755,
+      "leaf_dom_task": "DTD"
+    },
+    {
+      "chain_len": 11,
+      "root_r": 0.7532950043678284,
+      "leaf_r": 2.1719577312469482,
+      "leaf_depth": 10,
+      "root_Hport": 0.8867979049682617,
+      "leaf_Hport": 0.9050115942955017,
+      "leaf_dom_task": "SVHN"
+    },
+    {
+      "chain_len": 10,
+      "root_r": 0.7205873131752014,
+      "leaf_r": 2.852492094039917,
+      "leaf_depth": 9,
+      "root_Hport": 0.9135321974754333,
+      "leaf_Hport": 0.770612895488739,
+      "leaf_dom_task": "SVHN"
+    },
+    {
+      "chain_len": 9,
+      "root_r": 0.6917133331298828,
+      "leaf_r": 2.9177160263061523,
+      "leaf_depth": 8,
+      "root_Hport": 0.8291701674461365,
+      "leaf_Hport": 0.7900767922401428,
+      "leaf_dom_task": "DTD"
+    }
+  ],
+  "elapsed_s": 15.560457922518253
+}

@@ -1,0 +1,23 @@
+[Extract31] Loading and extracting geometry/deltas for j31_full_lor...
+[Extract31 j31_full_lor] Done in 81.4s | best_step=1500 | rel_dW_256_512=0.1950 | export_agree=1.0000
+[Extract31] Loading and extracting geometry/deltas for j31_full_euc...
+[Extract31 j31_full_euc] Done in 93.5s | best_step=1000 | rel_dW_256_512=0.1653 | export_agree=1.0000
+[Extract31] Loading and extracting geometry/deltas for j31_geo_lor...
+[Extract31 j31_geo_lor] Done in 95.2s | best_step=1500 | rel_dW_256_512=0.2100 | export_agree=1.0000
+[REF30 j4_lor_full] Loaded step=1500 Q=128 PR_med=0.4470
+[REF30 j4_euc_full] Loaded step=1500 Q=128 PR_med=0.5031
+[SharedEval] Val keys/task=91, Test keys/task=46, chunk_size=48
+[SharedEval Val DTD done] keys=91 elapsed=66.2s
+[SharedEval Val MNIST done] keys=91 elapsed=622.9s
+[SharedEval Val SVHN done] keys=91 elapsed=621.6s
+[SharedEval Val EuroSAT done] keys=91 elapsed=674.5s
+[SharedEval Test DTD done] keys=46 elapsed=122.9s
+[SharedEval Test MNIST done] keys=46 elapsed=619.4s
+[SharedEval Test SVHN done] keys=46 elapsed=1599.8s
+[SharedEval Test EuroSAT done] keys=46 elapsed=337.9s
+[FINAL31 j31_full_lor] Q256 Val/Test Single=(93.40/93.67) Union=(79.65/80.34) | Q512 Single=(93.72/93.84) Union=(79.67/80.47) rel_dW_256_512=0.1950 | drop_H(V256/T256)=(92.99/93.82) mean_only(V256/T256)=(80.33/81.99) out_no_cone(V256)=93.39 agree=1.0000
+[FINAL31 j31_full_euc] Q256 Val/Test Single=(93.20/93.91) Union=(83.64/84.50) | Q512 Single=(93.26/93.90) Union=(83.59/84.40) rel_dW_256_512=0.1653 | drop_H(V256/T256)=(93.45/93.93) mean_only(V256/T256)=(75.97/77.91) out_no_cone(V256)=93.33 agree=1.0000
+[FINAL31 j31_geo_lor] Q256 Val/Test Single=(93.54/93.76) Union=(88.81/88.10) | Q512 Single=(93.39/93.76) Union=(88.66/88.23) rel_dW_256_512=0.2100 | drop_H(V256/T256)=(93.37/93.72) mean_only(V256/T256)=(90.17/90.85) out_no_cone(V256)=93.59 agree=1.0000
+[REF30 j4_lor_full] Val/Test Single=(93.59/93.83) Union=(85.31/85.71)
+[REF30 j4_euc_full] Val/Test Single=(93.28/93.84) Union=(87.84/89.46)
+EVAL_FINAL_MHRON31_DONE -> results/final_eval_mhron31.json in 4968.7s

@@ -301,8 +301,8 @@ def main():
     is_leaf = (hasse.sum(axis=1) == 0) & (hasse.sum(axis=0) > 0)
 
     # ================== BUILD THE UNIFIED FIGURE ==================
-    fig = plt.figure(figsize=(18.8, 10.6), dpi=260, facecolor="#FFFFFF")
-    gs = fig.add_gridspec(2, 2, width_ratios=[1.48, 1.0], height_ratios=[1.05, 1.0], wspace=0.14, hspace=0.22, left=0.03, right=0.97, top=0.89, bottom=0.06)
+    fig = plt.figure(figsize=(18.8, 11.2), dpi=260, facecolor="#FFFFFF")
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.48, 1.0], height_ratios=[1.05, 1.0], wspace=0.14, hspace=0.22, left=0.03, right=0.97, top=0.89, bottom=0.105)
 
     ax_hero = fig.add_subplot(gs[:, 0])
     ax_terr = fig.add_subplot(gs[0, 1])
@@ -394,7 +394,7 @@ def main():
         Line2D([0], [0], color="#0F766E", lw=1.4, ls="--", label="Active OV (W->R)"),
         Line2D([0], [0], color="#312E81", lw=1.4, ls="-.", label="Active QK (W->R)"),
     ]
-    ax_hero.legend(handles=legend_handles, loc="lower left", bbox_to_anchor=(-0.02, -0.09), ncol=3, fontsize=7.8, framealpha=0.92, edgecolor="#CBD5E1")
+    ax_hero.legend(handles=legend_handles, loc="upper left", bbox_to_anchor=(0.0, -0.012), ncol=3, fontsize=7.8, framealpha=0.94, edgecolor="#CBD5E1")
 
     # ---------- PANEL B: TERRITORY MAP (CORE, BRIDGES, SPECIALIZATION) ----------
     terr_rgba = np.ones((*gx.shape, 4), dtype=np.float32)
@@ -412,16 +412,24 @@ def main():
     ax_terr.scatter(w_sub[m_leaf_outer, 0], w_sub[m_leaf_outer, 1], s=22, marker="^", c=leaf_cols, edgecolors="#0F172A", linewidths=0.55, alpha=0.90, zorder=5, label=f"Outer Leaves (d>=6, n={int(m_leaf_outer.sum())})")
 
     # Label shared core + major pairwise bridges directly on Panel B
+    short_nm = {"DTD": "DTD", "MNIST": "MNIST", "SVHN": "SVHN", "EuroSAT": "Euro"}
     for pidx, (i, j) in enumerate(pair_list):
         mc = cat_map == (4 + pidx)
         sh = float(mc.sum()) / max(tot_act_px, 1)
         if sh >= 0.022:
             bx, by = float(np.median(gx[mc])), float(np.median(gy[mc]))
             ax_terr.text(
-                bx, by, f"{TASKS_4[i][:3]}∩{TASKS_4[j][:4]}", fontsize=7.0, fontweight="bold", color="#0F172A",
+                bx, by, f"{short_nm[TASKS_4[i]]}∩{short_nm[TASKS_4[j]]}", fontsize=7.2, fontweight="bold", color="#0F172A",
                 ha="center", va="center", zorder=8,
-                bbox=dict(boxstyle="round,pad=0.18", facecolor="#FFFFFF", edgecolor="#475569", lw=0.8, alpha=0.82),
+                bbox=dict(boxstyle="round,pad=0.18", facecolor="#FFFFFF", edgecolor="#475569", lw=0.8, alpha=0.84),
             )
+    mc_core = cat_map == 10
+    if mc_core.any():
+        ax_terr.text(
+            float(np.median(gx[mc_core])), float(np.median(gy[mc_core])), "Shared Core\n(3–4 Tasks)",
+            fontsize=7.3, fontweight="bold", color="#4A044E", ha="center", va="center", zorder=8,
+            bbox=dict(boxstyle="round,pad=0.22", facecolor="#FFFFFF", edgecolor="#7E22CE", lw=0.9, alpha=0.86),
+        )
     ax_terr.legend(loc="lower right", fontsize=7.2, framealpha=0.90)
     ax_terr.set_title(
         f"B. Shared Core ({core_share*100:.1f}%), Pairwise Bridges ({sum(pair_shares.values())*100:.1f}%) & Specialized Zones",
