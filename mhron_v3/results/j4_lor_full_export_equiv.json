@@ -1,0 +1,31 @@
+{
+  "export_fp32_max_feat_diff": 5.125999450683594e-06,
+  "export_fp32_rel_l2_diff": 2.229805431852583e-06,
+  "export_pred_agreement": 1.0,
+  "export_equiv_per_task": {
+    "DTD": {
+      "max_abs": 4.470348358154297e-06,
+      "rel_l2": 1.8796077938532108e-06,
+      "pred_agree": 1.0
+    },
+    "MNIST": {
+      "max_abs": 2.86102294921875e-06,
+      "rel_l2": 1.4455655445999582e-06,
+      "pred_agree": 1.0
+    },
+    "SVHN": {
+      "max_abs": 4.76837158203125e-06,
+      "rel_l2": 1.6294994793497608e-06,
+      "pred_agree": 1.0
+    },
+    "EuroSAT": {
+      "max_abs": 5.125999450683594e-06,
+      "rel_l2": 2.229805431852583e-06,
+      "pred_agree": 1.0
+    }
+  },
+  "export_tf32_flags_at_entry": {
+    "matmul_allow_tf32": true,
+    "cudnn_allow_tf32": true
+  }
+}

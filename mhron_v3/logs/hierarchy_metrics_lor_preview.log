@@ -1,0 +1,2 @@
+[Hierarchy j4_lor_full step=1500] rho(layer,rR)=-0.0999 | rho(Hq,rq)=-0.0794 (terciles=[0.976, 0.9759, 0.9754]) | rho(Hport,rR)=-0.0869 (act=1.000, terciles=[0.8468, 0.8466, 0.8511]) | DAG dens=0.0000 out=0.000 viol=0 depth=0 cyclic=False roots=1024 leaves=1024 rho(deg,H)=+0.0000 rho(deg,r)=+0.0000
+HIERARCHY_METRICS_SAVED -> results/hierarchy_metrics_lor_preview.json

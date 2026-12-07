@@ -1,0 +1,5 @@
+[lorentz_use_ov=True_fp32] max_abs_diff=8.509e-09 (enc_trunk.0.weight), rel_l2_diff=6.119e-07, missing=[]
+[euclidean_use_ov=True_fp32] max_abs_diff=8.717e-09 (enc_trunk.0.weight), rel_l2_diff=6.211e-07, missing=[]
+[lorentz_use_ov=False_fp32] max_abs_diff=8.382e-09 (enc_trunk.0.weight), rel_l2_diff=6.060e-07, missing=['raw_tau_kappa_ov', 'raw_gain_ov', 'ov_v_proj.weight', 'P_ov.weight']
+[joint4 shared-geo M=128] 7838.1 ms/step (~196.0 min for 1500 steps) | peak VRAM=8.97 GB
+JOINT4_SHARED_GEO_VERIFIED!

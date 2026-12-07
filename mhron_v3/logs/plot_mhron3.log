@@ -1,0 +1,2 @@
+[CkptSelect] select=last requested=checkpoints/j4_lor_full_best.pt used=checkpoints/j4_lor_full_last.pt step=1500
+PLOTS_SAVED in figs

@@ -1,0 +1,49 @@
+=== 1. RUN KR SCREENING & SELECT MODE ===
+[native_kr_pca_d2_rho3.20_lorentz] c0=+0.67 PR=0.1447 mL=0.0666 mH=0.0382 ccov=0.0335 hit1=0.5057 Deff/d=0.779 DAG0(e=66726,d=25,int=698,v=0) auroc=0.158 sup_au=0.159 sp=-0.570 knn=0.025 dW128=0.533
+[native_kr_pca_d2_rho3.20_euclidean] c0=+0.11 PR=0.1464 mL=0.0706 mH=0.0721 ccov=0.0689 hit1=0.7759 Deff/d=0.779 DAG0(e=128269,d=32,int=857,v=0) auroc=0.158 sup_au=0.145 sp=-0.570 knn=0.025 dW128=0.699
+[native_kr_bal_d2_rho3.20_lorentz] c0=+1.06 PR=0.1412 mL=0.0724 mH=0.0311 ccov=0.0263 hit1=0.5067 Deff/d=0.817 DAG0(e=61988,d=26,int=703,v=0) auroc=0.174 sup_au=0.173 sp=-0.610 knn=0.025 dW128=0.359
+[native_kr_bal_d2_rho3.20_euclidean] c0=+0.21 PR=0.1454 mL=0.0685 mH=0.0618 ccov=0.0559 hit1=0.7986 Deff/d=0.817 DAG0(e=119679,d=37,int=869,v=0) auroc=0.174 sup_au=0.161 sp=-0.610 knn=0.025 dW128=0.503
+[SelectEval native_kr_bal] valid=False align_score=0.3411
+[SelectEval native_kr_pca] valid=False align_score=0.3094
+[SelectEval native_pca] valid=True align_score=1.0046
+KR_SELECT_DONE selected=native_pca score=1.0046 in 80.3s
+=== SELECTED MODE: native_pca ===
+=== 2. RUN STAGE A GATES (G-a .. G-e) ON (d_g=2, mode=native_pca, rho_max=3.20) ===
+[G-a Regression] max_abs_dW_diff=0.000e+00 -> PASS
+[G-b ZeroCall 3.1_geo_lor] max_dW=0.000e+00 max_a(s=0)=0.000e+00 -> PASS
+[G-b ZeroCall 3.1_full_lor] max_dW=0.000e+00 max_a(s=0)=5.465e-44 -> PASS
+[G-b ZeroCall 3.1_full_euc] max_dW=0.000e+00 max_a(s=0)=5.185e-44 -> PASS
+[G-c0 ConeSample 3.1_full_lor Q=128] n=35 frac_in=1.000000 min_margin=8.7529e-04 -> PASS
+[G-c0 ConeSample 3.1_full_lor Q=512] n=146 frac_in=1.000000 min_margin=5.5826e-04 -> PASS
+[G-c0 ConeSample 3.1_full_euc Q=128] n=35 frac_in=1.000000 min_margin=1.2143e-02 -> PASS
+[G-c0 ConeSample 3.1_full_euc Q=512] n=146 frac_in=1.000000 min_margin=8.8491e-03 -> PASS
+[G-c 3.1_geo_lor] r_min=0.661 r[p05,p95]=[0.828,3.175] PR_med=0.1505 ccov=0.0151 hit>=1=0.4357 in_hit=0.933 Chier=0.0923 R_in(abs/rel)=(0.000/0.000) Q512(ccov=0.0148,hit=0.6104) checks(leg=False,act=True) diag_rho5_PR=0.1500 -> PASS
+[G-c 3.1_full_lor] r_min=0.661 r[p05,p95]=[0.828,3.175] PR_med=0.1505 ccov=0.0151 hit>=1=0.4357 in_hit=0.933 Chier=0.0923 R_in(abs/rel)=(0.000/0.000) Q512(ccov=0.0148,hit=0.6104) checks(leg=False,act=True) diag_rho5_PR=0.1500 -> PASS
+[G-c 3.1_full_euc] r_min=0.661 r[p05,p95]=[0.828,3.175] PR_med=0.1500 ccov=0.0333 hit>=1=0.6959 in_hit=1.000 Chier=0.1831 R_in(abs/rel)=(0.363/0.924) Q512(ccov=0.0329,hit=0.9096) checks(leg=True,act=True) diag_rho5_PR=0.1500 -> PASS
+[G-d InitParity] log_pR=4.768e-07 log_pW=4.768e-07 b0=0.0e+00 pool=0.0e+00 ctrl=0.0e+00 | cal_lor={'c0_port': 5.8286004066467285, 'c0_head': 3.93937611579895, 'sigma0': 0.6478176116943359} cal_euc={'c0_port': 1.1970055103302002, 'c0_head': 1.2226301431655884, 'sigma0': 0.19907882809638977} -> PASS
+[G-e SharedGeoGrad] max_abs=6.054e-09 (enc_trunk.0.weight) rel_l2=6.245e-07 missing=[] -> PASS
+GATE_SUMMARY: {"G-a": true, "G-b": true, "G-c0": true, "G-c": true, "G-d": true, "G-e": true}
+=== 3. RUN 50-STEP SMOKE TEST (Full Lor, d_g=2, mode=native_pca, rho_max=3.20) ===
+[Init] mode=joint4 geom=lorentz gv31=1 fv31=1 r0=0.5 M=128 seed=42 save=gf_v31b_smoke_lor ZeroShotMean=48.65%
+[Eval step=   0] MeanValAcc=48.61% MeanValCE=1.7673 | DTD=44.15%(ce=2.0818,dW1=0.139,dW2=0.139), MNIST=50.38%(ce=1.8300,dW1=0.212,dW2=0.211), SVHN=44.48%(ce=1.8341,dW1=0.157,dW2=0.157), EuroSAT=55.43%(ce=1.3231,dW1=0.264,dW2=0.264)
+[Geom step=   0] rR_med=2.009 [0.83,3.17] rho_med=3.191 g_mean=0.509 PR_med=0.1505 ccov=0.0151 Chier=0.0923 R_in_p50=0.000 (hit=0.501) V_t={'DTD': 0.8647, 'MNIST': 0.7502, 'SVHN': 0.7807, 'EuroSAT': 0.593}
+[BatchCheck step=1 DTD] labels[:8]=[20, 40, 30, 35, 27, 30, 29, 30] img_sum=770499.25
+[BatchCheck step=1 MNIST] labels[:8]=[4, 5, 4, 5, 8, 9, 1, 9] img_sum=-11298892.00
+[BatchCheck step=1 SVHN] labels[:8]=[1, 1, 1, 3, 1, 7, 5, 5] img_sum=-84877.34
+[BatchCheck step=1 EuroSAT] labels[:8]=[4, 7, 1, 6, 7, 5, 1, 2] img_sum=-3461698.75
+Step    1/50 | L=1.6853 | eta=0.00239 | dW=(0.150,0.150) | r_p={'local': 0.394, 'res': 0.231, 'ov': 0.238, 'qk': 0.137} | g={'local': 0.0985, 'res': 0.053, 'ov': 0.0177, 'qk': 0.0392, 'head_io': 0.0294, 'ports_enc': 0.3264, 'field': 0.0114, 'evo_dec': 0.2861, 'total': 0.4514} | 11594.3ms/step
+Step   10/50 | L=1.6526 | eta=0.00298 | dW=(0.184,0.185) | r_p={'local': 0.481, 'res': 0.199, 'ov': 0.2, 'qk': 0.12} | g={'local': 0.4203, 'res': 0.0723, 'ov': 0.0181, 'qk': 0.047, 'head_io': 0.072, 'ports_enc': 0.5327, 'field': 0.0634, 'evo_dec': 0.7679, 'total': 1.033} | 8078.5ms/step
+Step   20/50 | L=1.3279 | eta=0.01519 | dW=(0.913,0.933) | r_p={'local': 0.775, 'res': 0.066, 'ov': 0.069, 'qk': 0.09} | g={'local': 0.9192, 'res': 0.0669, 'ov': 0.0192, 'qk': 0.0528, 'head_io': 0.0405, 'ports_enc': 0.9729, 'field': 0.115, 'evo_dec': 1.5866, 'total': 2.0812} | 7666.5ms/step
+Step   30/50 | L=0.9617 | eta=0.02290 | dW=(1.358,1.415) | r_p={'local': 0.788, 'res': 0.06, 'ov': 0.081, 'qk': 0.071} | g={'local': 1.0163, 'res': 0.0464, 'ov': 0.0255, 'qk': 0.0518, 'head_io': 0.0445, 'ports_enc': 1.0833, 'field': 0.1129, 'evo_dec': 1.8481, 'total': 2.3753} | 7631.6ms/step
+Step   40/50 | L=1.0522 | eta=0.01758 | dW=(1.049,1.101) | r_p={'local': 0.647, 'res': 0.095, 'ov': 0.124, 'qk': 0.134} | g={'local': 1.4621, 'res': 0.0515, 'ov': 0.0257, 'qk': 0.0449, 'head_io': 0.0784, 'ports_enc': 1.4193, 'field': 0.1637, 'evo_dec': 1.4838, 'total': 2.5282} | 7597.4ms/step
+Step   50/50 | L=0.7618 | eta=0.02585 | dW=(1.571,1.606) | r_p={'local': 0.599, 'res': 0.082, 'ov': 0.133, 'qk': 0.185} | g={'local': 0.5954, 'res': 0.0562, 'ov': 0.0601, 'qk': 0.0614, 'head_io': 0.075, 'ports_enc': 1.1476, 'field': 0.0839, 'evo_dec': 1.3592, 'total': 1.8821} | 7506.7ms/step
+[Eval step=  50] MeanValAcc=76.76% MeanValCE=0.7884 | DTD=52.13%(ce=1.6852,dW1=1.112,dW2=1.117), MNIST=87.98%(ce=0.3610,dW1=2.034,dW2=2.027), SVHN=74.58%(ce=0.8368,dW1=1.670,dW2=1.799), EuroSAT=92.33%(ce=0.2705,dW1=1.754,dW2=1.808)
+[Geom step=  50] rR_med=1.859 [0.79,3.11] rho_med=3.192 g_mean=0.452 PR_med=0.1634 ccov=0.0175 Chier=0.0920 R_in_p50=0.000 (hit=0.510) V_t={'DTD': 0.8447, 'MNIST': 0.7574, 'SVHN': 0.8019, 'EuroSAT': 0.5847}
+[BestAblationAudit best_step=50]
+  FullBest  : MeanValAcc=76.76% MeanValCE=0.7884 rel_dW_delta=0.0000
+  NoLocal   : MeanValAcc=69.95% MeanValCE=1.0157 rel_dW_delta=0.6643
+  NoRes     : MeanValAcc=75.57% MeanValCE=0.8593 rel_dW_delta=0.2518
+  NoOV      : MeanValAcc=76.87% MeanValCE=0.7939 rel_dW_delta=0.2724
+  NoQK      : MeanValAcc=77.83% MeanValCE=0.8090 rel_dW_delta=0.6234
+PEAK_VRAM_GB=8.92
+DONE gf_v31b_smoke_lor: best_mean=76.76%

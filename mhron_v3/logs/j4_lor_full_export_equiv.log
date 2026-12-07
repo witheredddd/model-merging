@@ -1,0 +1,1 @@
+EXPORT_EQUIV_DONE | max_abs=5.13e-06 | rel_l2=2.23e-06 | agree=1.0000 | tf32_entry={'matmul_allow_tf32': True, 'cudnn_allow_tf32': True}

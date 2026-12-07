@@ -1,0 +1,15 @@
+[P0Init] tag=j4_lor_full ckpt=checkpoints/j4_lor_full_last.pt step=1500 geometry=lorentz
+[Step0Approx] rad_R_med=1.9241 [p05=1.7359, p95=2.1404] rhoR=[3.661, 3.674, 3.772, 3.67]
+[Step1500Geo] rad_R_med=1.8799 [p05=1.6777, p95=2.1229] wcov_R_mean=0.9950 ccov_R_mean=0.0000 k_R=0.0449 softC_R=0.0000
+[full_M128] Single=93.59% (82.18/99.44/94.08/98.67) | Union=85.31% (78.99/98.80/67.10/96.37)
+[SanityOK] j4_lor_full max_s_diff=0.0000pp u_diff=0.0000pp
+[mean_only_M128] Single=93.59% (82.18/99.44/94.08/98.65) | Union=85.22% (79.26/98.82/66.46/96.35)
+[spatial_only_M128] Single=56.23% (44.15/63.32/53.78/63.69) | Union=60.85% (47.87/60.82/62.18/72.54)
+[cone_off_M128] Single=93.59% (82.18/99.44/94.08/98.67) | Union=85.32% (78.99/98.80/67.12/96.39)
+[dir_rand_M128] Single=90.80% (80.59/98.92/85.46/98.22) | Union=82.34% (76.60/95.70/61.40/95.67)
+[perm_ports_M128] Single=91.89% (80.85/99.00/89.42/98.28) | Union=82.45% (78.19/97.16/58.60/95.83)
+[full_M256] Single=93.52% (81.91/99.44/94.02/98.69) | Union=85.71% (79.52/98.86/67.86/96.61)
+[mean_only_M256] Single=93.59% (82.18/99.44/94.02/98.72) | Union=85.57% (79.52/98.86/67.38/96.52)
+[spatial_only_M256] Single=55.34% (44.41/63.28/52.72/60.93) | Union=59.79% (47.87/62.00/59.04/70.26)
+[RestoreM128Check] max_dW_diff=0.000e+00
+P0_DONE j4_lor_full -> results/j4_lor_full_p0_spatial.json

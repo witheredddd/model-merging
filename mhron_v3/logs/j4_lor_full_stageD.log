@@ -1,0 +1,2 @@
+[CkptSelect] select=last requested=checkpoints/j4_lor_full_best.pt used=checkpoints/j4_lor_full_last.pt step=1500
+STAGE_D_DONE j4_lor_full_lastsmoke | Val SingleMean=93.59%, Union=85.31% (Lin=16.06%), EC=90.36% | Test ZS=50.50%, Test Union=85.71%, Test Locked EC=91.20%, fp32_diff=2.36e-03 | ckpt_step=1500

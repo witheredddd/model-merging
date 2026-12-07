@@ -1,0 +1,20 @@
+[Init] mode=joint4 geom=lorentz gv31=1 fv31=1 r0=0.5 M=128 seed=42 save=gf_par_lor ZeroShotMean=48.65%
+[Eval step=   0] MeanValAcc=48.72% MeanValCE=1.7675 | DTD=43.88%(ce=2.0797,dW1=0.125,dW2=0.126), MNIST=51.30%(ce=1.8184,dW1=0.258,dW2=0.258), SVHN=44.50%(ce=1.8372,dW1=0.149,dW2=0.149), EuroSAT=55.19%(ce=1.3348,dW1=0.292,dW2=0.292)
+[Geom step=   0] rR_med=2.020 [0.83,3.18] rho_med=2.500 g_mean=0.492 PR_med=0.0456 ccov=0.0000 Chier=0.0003 R_in_p50=0.000 (hit=0.995) V_t={'DTD': 0.7283, 'MNIST': 0.6798, 'SVHN': 0.6956, 'EuroSAT': 0.6848}
+[BatchCheck step=1 DTD] labels[:8]=[20, 40, 30, 35, 27, 30, 29, 30] img_sum=770499.25
+[BatchCheck step=1 MNIST] labels[:8]=[4, 5, 4, 5, 8, 9, 1, 9] img_sum=-11298892.00
+[BatchCheck step=1 SVHN] labels[:8]=[1, 1, 1, 3, 1, 7, 5, 5] img_sum=-84877.34
+[BatchCheck step=1 EuroSAT] labels[:8]=[4, 7, 1, 6, 7, 5, 1, 2] img_sum=-3461698.75
+Step    1/20 | L=1.6928 | eta=0.00555 | dW=(0.340,0.339) | r_p={'local': 0.462, 'res': 0.171, 'ov': 0.174, 'qk': 0.193} | g={'local': 0.145, 'res': 0.042, 'ov': 0.021, 'qk': 0.0343, 'head_io': 0.0244, 'ports_enc': 0.3653, 'field': 0.0134, 'evo_dec': 0.3454, 'total': 0.5272} | 20782.0ms/step
+Step   10/20 | L=1.6732 | eta=0.00545 | dW=(0.338,0.339) | r_p={'local': 0.312, 'res': 0.188, 'ov': 0.249, 'qk': 0.25} | g={'local': 0.2317, 'res': 0.0471, 'ov': 0.0344, 'qk': 0.052, 'head_io': 0.1807, 'ports_enc': 0.4776, 'field': 0.0712, 'evo_dec': 0.5955, 'total': 0.8247} | 16757.8ms/step
+Step   20/20 | L=1.3052 | eta=0.01666 | dW=(1.020,1.031) | r_p={'local': 0.393, 'res': 0.113, 'ov': 0.218, 'qk': 0.276} | g={'local': 0.495, 'res': 0.047, 'ov': 0.0499, 'qk': 0.0736, 'head_io': 0.1115, 'ports_enc': 0.7549, 'field': 0.3118, 'evo_dec': 1.357, 'total': 1.6662} | 16284.7ms/step
+[Eval step=  20] MeanValAcc=65.97% MeanValCE=1.3119 | DTD=47.61%(ce=2.0031,dW1=0.438,dW2=0.444), MNIST=85.78%(ce=0.8958,dW1=1.060,dW2=1.067), SVHN=48.36%(ce=1.7676,dW1=0.664,dW2=0.669), EuroSAT=82.13%(ce=0.5813,dW1=1.177,dW2=1.185)
+[Geom step=  20] rR_med=1.843 [0.78,3.11] rho_med=2.500 g_mean=0.461 PR_med=0.0686 ccov=0.0000 Chier=0.0005 R_in_p50=0.000 (hit=0.000) V_t={'DTD': 0.7263, 'MNIST': 0.6773, 'SVHN': 0.6959, 'EuroSAT': 0.6833}
+[BestAblationAudit best_step=20]
+  FullBest  : MeanValAcc=65.97% MeanValCE=1.3119 rel_dW_delta=0.0000
+  NoLocal   : MeanValAcc=65.08% MeanValCE=1.3347 rel_dW_delta=0.4354
+  NoRes     : MeanValAcc=65.78% MeanValCE=1.3510 rel_dW_delta=0.3231
+  NoOV      : MeanValAcc=65.19% MeanValCE=1.3430 rel_dW_delta=0.5263
+  NoQK      : MeanValAcc=64.31% MeanValCE=1.3818 rel_dW_delta=0.6238
+PEAK_VRAM_GB=8.87
+DONE gf_par_lor: best_mean=65.97%

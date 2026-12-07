@@ -1,0 +1,36 @@
+=== CHECK 1: Gate 7 Quadrature Convergence Definition + M=32/64/128/256 ===
+Definition: rel_err(M; M_ref) = sqrt(||dW1(M)-dW1(M_ref)||_F^2 + ||dW2(M)-dW2(M_ref)||_F^2) / sqrt(||dW1(M_ref)||_F^2 + ||dW2(M_ref)||_F^2)
+  M= 32: dW1_norm=0.16717, dW2_norm=0.16685
+  M= 64: dW1_norm=0.13822, dW2_norm=0.13792
+  M=128: dW1_norm=0.13713, dW2_norm=0.13682
+  M=256: dW1_norm=0.13829, dW2_norm=0.13795
+  rel_err(M= 32 vs M=256) = 0.7324 | rel_err(M= 32 vs M=128) = 0.7194
+  rel_err(M= 64 vs M=256) = 0.3068 | rel_err(M= 64 vs M=128) = 0.2753
+  rel_err(M=128 vs M=256) = 0.1122 | rel_err(M=128 vs M=128) = 0.0000
+
+--- Single-Task SVHN (1-task/step) Speed & VRAM Benchmark ---
+  M= 64: 2092.4 ms/step (~34.9 min for 1000 steps) | peak VRAM=9.16 GB
+  M=128: 2726.3 ms/step (~45.4 min for 1000 steps) | peak VRAM=9.25 GB
+  M=256: 4247.0 ms/step (~70.8 min for 1000 steps) | peak VRAM=9.41 GB
+
+=== CHECK 2: Initial Pathway Balance r_p & Single-Branch Ablation Deltas ===
+
+[M=128] raw_msg_norms = {'local': 0.0, 'res': 0.6716, 'ov': 0.0019, 'qk': 0.00299}
+[M=128] proj_msg_norms = {'local': 0.04138, 'res': 0.05007, 'ov': 0.05063, 'qk': 0.05042}
+[M=128] normalized shares r_p = {'local': 0.215, 'res': 0.2601, 'ov': 0.263, 'qk': 0.2619}
+[M=128] ablation without use_local     : rel_output_change = 0.2535
+[M=128] ablation without use_res_native: rel_output_change = 0.4462
+[M=128] ablation without use_ov        : rel_output_change = 0.4661
+[M=128] ablation without use_qk        : rel_output_change = 0.7145
+
+[M=256] raw_msg_norms = {'local': 0.0, 'res': 0.67339, 'ov': 0.00191, 'qk': 0.003}
+[M=256] proj_msg_norms = {'local': 0.04317, 'res': 0.05022, 'ov': 0.05086, 'qk': 0.05074}
+[M=256] normalized shares r_p = {'local': 0.2214, 'res': 0.2576, 'ov': 0.2608, 'qk': 0.2602}
+[M=256] ablation without use_local     : rel_output_change = 0.2609
+[M=256] ablation without use_res_native: rel_output_change = 0.4439
+[M=256] ablation without use_ov        : rel_output_change = 0.4655
+[M=256] ablation without use_qk        : rel_output_change = 0.7140
+
+=== CHECK 3: QK sqrt(d_h) Formula Consistency ===
+  native_calib_v3 d_h=64, inv_sqrt_dh=0.125000 (exact 1/sqrt(64)=0.125)
+  Verified in native_calib_v3.py (lines 289, 322, 356), test_stageA_mhron3.py (lines 167, 172), and mhron_v3_design_spec.md.

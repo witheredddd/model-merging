@@ -1,0 +1,15 @@
+[P0Init] tag=j4_euc_full ckpt=checkpoints/j4_euc_full_last.pt step=1500 geometry=euclidean
+[Step0Approx] rad_R_med=1.9241 [p05=1.7359, p95=2.1404] rhoR=[3.196, 3.206, 3.291, 3.204]
+[Step1500Geo] rad_R_med=1.8736 [p05=1.6767, p95=2.1144] wcov_R_mean=0.9910 ccov_R_mean=0.0000 k_R=0.0362 softC_R=0.0000
+[full_M128] Single=93.28% (80.85/99.46/94.12/98.69) | Union=87.84% (76.60/98.60/79.30/96.87)
+[SanityOK] j4_euc_full max_s_diff=0.0000pp u_diff=0.0000pp
+[mean_only_M128] Single=93.21% (80.59/99.46/94.10/98.70) | Union=87.64% (76.86/98.62/78.36/96.70)
+[spatial_only_M128] Single=56.11% (45.74/63.82/49.74/65.15) | Union=63.91% (49.73/63.08/64.34/78.48)
+[cone_off_M128] Single=93.28% (80.85/99.46/94.12/98.69) | Union=87.84% (76.60/98.60/79.30/96.87)
+[dir_rand_M128] Single=90.69% (81.91/99.10/83.68/98.06) | Union=84.61% (77.39/96.50/69.36/95.19)
+[perm_ports_M128] Single=90.83% (80.85/99.02/85.46/97.98) | Union=83.88% (76.33/96.38/67.42/95.41)
+[full_M256] Single=93.06% (80.05/99.48/94.06/98.63) | Union=88.35% (77.39/98.58/80.46/96.98)
+[mean_only_M256] Single=92.98% (79.79/99.48/94.04/98.63) | Union=87.98% (77.13/98.66/79.30/96.85)
+[spatial_only_M256] Single=55.24% (45.21/63.44/49.64/62.67) | Union=62.56% (48.67/62.70/62.92/75.96)
+[RestoreM128Check] max_dW_diff=0.000e+00
+P0_DONE j4_euc_full -> results/j4_euc_full_p0_spatial.json

@@ -1,0 +1,14 @@
+[G-a Regression] max_abs_dW_diff=0.000e+00 -> PASS
+[G-b ZeroCall 3.1_geo_lor] max_dW=0.000e+00 max_a(s=0)=0.000e+00 -> PASS
+[G-b ZeroCall 3.1_full_lor] max_dW=0.000e+00 max_a(s=0)=4.764e-44 -> PASS
+[G-b ZeroCall 3.1_full_euc] max_dW=0.000e+00 max_a(s=0)=3.643e-44 -> PASS
+[G-c0 ConeSample 3.1_full_lor Q=128] n=36 frac_in=1.000000 min_margin=7.5459e-04 -> PASS
+[G-c0 ConeSample 3.1_full_lor Q=512] n=152 frac_in=1.000000 min_margin=5.8234e-04 -> PASS
+[G-c0 ConeSample 3.1_full_euc Q=128] n=36 frac_in=1.000000 min_margin=1.1432e-02 -> PASS
+[G-c0 ConeSample 3.1_full_euc Q=512] n=152 frac_in=1.000000 min_margin=8.7839e-03 -> PASS
+[G-c 3.1_geo_lor] r_min=0.656 r[p05,p95]=[0.832,3.182] PR_med=0.0456 ccov=0.0000 hit>=1=0.0002 R_in(abs/rel)=(0.000/0.000) Q512(ccov=0.0000,hit=0.0008) diag_rho5_PR=0.1500 -> FAIL
+[G-c 3.1_full_lor] r_min=0.656 r[p05,p95]=[0.832,3.182] PR_med=0.0456 ccov=0.0000 hit>=1=0.0002 R_in(abs/rel)=(0.000/0.000) Q512(ccov=0.0000,hit=0.0008) diag_rho5_PR=0.1500 -> FAIL
+[G-c 3.1_full_euc] r_min=0.656 r[p05,p95]=[0.832,3.182] PR_med=0.0755 ccov=0.0000 hit>=1=0.0003 R_in(abs/rel)=(0.000/0.000) Q512(ccov=0.0000,hit=0.0009) diag_rho5_PR=0.1500 -> FAIL
+[G-d InitParity] log_pR=3.576e-07 log_pW=3.576e-07 b0=0.0e+00 pool=0.0e+00 ctrl=0.0e+00 | cal_lor={'c0_port': 10.0, 'c0_head': 10.0, 'sigma0': 0.6230331063270569} cal_euc={'c0_port': 10.0, 'c0_head': 10.0, 'sigma0': 0.03435385227203369} -> PASS
+[G-e SharedGeoGrad] max_abs=1.164e-08 (enc_trunk.0.weight) rel_l2=7.062e-07 missing=[] -> PASS
+GATE_SUMMARY: {"G-a": true, "G-b": true, "G-c0": true, "G-c": false, "G-d": true, "G-e": true}

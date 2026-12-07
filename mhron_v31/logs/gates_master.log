@@ -1,0 +1,43 @@
+=== RUNNING G-a .. G-e ===
+[G-a Regression] max_abs_dW_diff=0.000e+00 -> PASS
+[G-b ZeroCall 3.1_geo_lor] max_dW=0.000e+00 max_a(s=0)=0.000e+00 -> PASS
+[G-b ZeroCall 3.1_full_lor] max_dW=0.000e+00 max_a(s=0)=4.764e-44 -> PASS
+[G-b ZeroCall 3.1_full_euc] max_dW=0.000e+00 max_a(s=0)=3.643e-44 -> PASS
+[G-c0 ConeSample 3.1_full_lor Q=128] n=36 frac_in=1.000000 min_margin=7.5459e-04 -> PASS
+[G-c0 ConeSample 3.1_full_lor Q=512] n=152 frac_in=1.000000 min_margin=5.8234e-04 -> PASS
+[G-c0 ConeSample 3.1_full_euc Q=128] n=36 frac_in=1.000000 min_margin=1.1432e-02 -> PASS
+[G-c0 ConeSample 3.1_full_euc Q=512] n=152 frac_in=1.000000 min_margin=8.7839e-03 -> PASS
+[G-c 3.1_geo_lor] r_min=0.656 r[p05,p95]=[0.832,3.182] PR_med=0.0456 ccov=0.0000 hit>=1=0.0002 R_in(abs/rel)=(0.000/0.000) Q512(ccov=0.0000,hit=0.0008) diag_rho5_PR=0.1500 -> FAIL
+[G-c 3.1_full_lor] r_min=0.656 r[p05,p95]=[0.832,3.182] PR_med=0.0456 ccov=0.0000 hit>=1=0.0002 R_in(abs/rel)=(0.000/0.000) Q512(ccov=0.0000,hit=0.0008) diag_rho5_PR=0.1500 -> FAIL
+[G-c 3.1_full_euc] r_min=0.656 r[p05,p95]=[0.832,3.182] PR_med=0.0755 ccov=0.0000 hit>=1=0.0003 R_in(abs/rel)=(0.000/0.000) Q512(ccov=0.0000,hit=0.0009) diag_rho5_PR=0.1500 -> FAIL
+[G-d InitParity] log_pR=3.576e-07 log_pW=3.576e-07 b0=0.0e+00 pool=0.0e+00 ctrl=0.0e+00 | cal_lor={'c0_port': 10.0, 'c0_head': 10.0, 'sigma0': 0.6230331063270569} cal_euc={'c0_port': 10.0, 'c0_head': 10.0, 'sigma0': 0.03435385227203369} -> PASS
+[G-e SharedGeoGrad] max_abs=1.164e-08 (enc_trunk.0.weight) rel_l2=7.062e-07 missing=[] -> PASS
+GATE_SUMMARY: {"G-a": true, "G-b": true, "G-c0": true, "G-c": false, "G-d": true, "G-e": true}
+GA_GE_RC=0
+=== RUNNING G-f SINGLE (50 steps Full Lor) ===
+[Init] mode=joint4 geom=lorentz gv31=1 fv31=1 r0=0.5 M=128 seed=42 save=gf_single_lor ZeroShotMean=48.65%
+[Eval step=   0] MeanValAcc=48.72% MeanValCE=1.7675 | DTD=43.88%(ce=2.0797,dW1=0.125,dW2=0.126), MNIST=51.30%(ce=1.8184,dW1=0.258,dW2=0.258), SVHN=44.50%(ce=1.8372,dW1=0.149,dW2=0.149), EuroSAT=55.19%(ce=1.3348,dW1=0.292,dW2=0.292)
+[Geom step=   0] rR_med=2.020 [0.83,3.18] rho_med=2.500 g_mean=0.492 PR_med=0.0456 ccov=0.0000 Chier=0.0003 R_in_p50=0.000 (hit=0.995) V_t={'DTD': 0.7283, 'MNIST': 0.6798, 'SVHN': 0.6956, 'EuroSAT': 0.6848}
+[BatchCheck step=1 DTD] labels[:8]=[20, 40, 30, 35, 27, 30, 29, 30] img_sum=770499.25
+[BatchCheck step=1 MNIST] labels[:8]=[4, 5, 4, 5, 8, 9, 1, 9] img_sum=-11298892.00
+[BatchCheck step=1 SVHN] labels[:8]=[1, 1, 1, 3, 1, 7, 5, 5] img_sum=-84877.34
+[BatchCheck step=1 EuroSAT] labels[:8]=[4, 7, 1, 6, 7, 5, 1, 2] img_sum=-3461698.75
+Step    1/50 | L=1.6928 | eta=0.00555 | dW=(0.340,0.339) | r_p={'local': 0.462, 'res': 0.171, 'ov': 0.174, 'qk': 0.193} | g={'local': 0.145, 'res': 0.042, 'ov': 0.021, 'qk': 0.0343, 'head_io': 0.0244, 'ports_enc': 0.3653, 'field': 0.0134, 'evo_dec': 0.3454, 'total': 0.5272} | 14964.7ms/step
+Step   10/50 | L=1.6732 | eta=0.00545 | dW=(0.338,0.339) | r_p={'local': 0.312, 'res': 0.188, 'ov': 0.249, 'qk': 0.25} | g={'local': 0.2317, 'res': 0.0471, 'ov': 0.0344, 'qk': 0.052, 'head_io': 0.1807, 'ports_enc': 0.4776, 'field': 0.0712, 'evo_dec': 0.5955, 'total': 0.8247} | 8876.0ms/step
+Step   20/50 | L=1.3052 | eta=0.01666 | dW=(1.020,1.031) | r_p={'local': 0.393, 'res': 0.113, 'ov': 0.218, 'qk': 0.276} | g={'local': 0.495, 'res': 0.047, 'ov': 0.0499, 'qk': 0.0736, 'head_io': 0.1115, 'ports_enc': 0.7549, 'field': 0.3118, 'evo_dec': 1.357, 'total': 1.6662} | 8694.2ms/step
+Step   30/50 | L=1.0180 | eta=0.02851 | dW=(1.802,1.809) | r_p={'local': 0.174, 'res': 0.092, 'ov': 0.382, 'qk': 0.352} | g={'local': 0.4843, 'res': 0.0475, 'ov': 0.1116, 'qk': 0.1119, 'head_io': 0.0392, 'ports_enc': 0.8753, 'field': 0.1971, 'evo_dec': 1.0091, 'total': 1.4445} | 8615.3ms/step
+Step   40/50 | L=1.0181 | eta=0.03109 | dW=(1.969,1.972) | r_p={'local': 0.135, 'res': 0.093, 'ov': 0.423, 'qk': 0.35} | g={'local': 0.4443, 'res': 0.0575, 'ov': 0.1445, 'qk': 0.1252, 'head_io': 0.0678, 'ports_enc': 0.9765, 'field': 0.1121, 'evo_dec': 1.2862, 'total': 1.6918} | 8542.0ms/step
+Step   50/50 | L=0.8354 | eta=0.04410 | dW=(2.709,2.708) | r_p={'local': 0.304, 'res': 0.059, 'ov': 0.359, 'qk': 0.278} | g={'local': 1.0666, 'res': 0.0683, 'ov': 0.2355, 'qk': 0.2162, 'head_io': 0.0789, 'ports_enc': 2.1277, 'field': 0.1142, 'evo_dec': 2.9771, 'total': 3.8281} | 8529.2ms/step
+[Eval step=  50] MeanValAcc=77.58% MeanValCE=0.7909 | DTD=52.39%(ce=1.6153,dW1=1.471,dW2=1.476), MNIST=94.70%(ce=0.2949,dW1=2.522,dW2=2.506), SVHN=69.86%(ce=0.9783,dW1=1.864,dW2=1.844), EuroSAT=93.35%(ce=0.2750,dW1=2.340,dW2=2.308)
+[Geom step=  50] rR_med=1.819 [0.78,3.10] rho_med=2.500 g_mean=0.414 PR_med=0.0726 ccov=0.0000 Chier=0.0004 R_in_p50=0.000 (hit=0.000) V_t={'DTD': 0.7243, 'MNIST': 0.6741, 'SVHN': 0.6911, 'EuroSAT': 0.6827}
+[BestAblationAudit best_step=50]
+  FullBest  : MeanValAcc=77.58% MeanValCE=0.7909 rel_dW_delta=0.0000
+  NoLocal   : MeanValAcc=77.39% MeanValCE=0.7933 rel_dW_delta=0.1298
+  NoRes     : MeanValAcc=77.24% MeanValCE=0.8264 rel_dW_delta=0.2339
+  NoOV      : MeanValAcc=75.78% MeanValCE=0.8724 rel_dW_delta=0.7057
+  NoQK      : MeanValAcc=76.15% MeanValCE=0.8742 rel_dW_delta=0.6487
+PEAK_VRAM_GB=8.87
+DONE gf_single_lor: best_mean=77.58%
+GF_SINGLE_RC=0
+=== RUNNING G-f PARALLEL (20 steps Full Lor + Full Euc) ===
+GF_PAR_RC=(0, 0)

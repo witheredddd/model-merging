@@ -1,0 +1,43 @@
+
+[Gate 1] Exact transitive Shadow Cones & FP64 gradcheck (Lor & Euc)...
+  [Lorentz  ] exact_chains=2811/10000, trans_viol=0, cycles=0 | soft_inside_mean=0.5288, soft_rev_mean=0.0000
+  [Euclidean] exact_chains=3991/10000, trans_viol=0, cycles=0 | soft_inside_mean=0.5257, soft_rev_mean=0.0000
+  PASSED: Gate 1 exact transitivity, soft response separation & FP64 gradcheck.
+
+[Gate 4] Real-token OpenCLIP Attention finite-diff vs exact OV + QK first-order split...
+  B6 FD vs (OV + QK) split rel_err=7.942e-07 | ||dY_OV||=82.191, ||dY_QK||=68.231
+  PASSED: Gate 4 exact OV + QK first-order split verified.
+
+[Gate 2] Zero-calling identity (c=0, s=0, a=0) & non-zero first-order response...
+  [Lor_Full  ] a=0:0.00e+00, c=0:0.00e+00, s=0:0.00e+00 | exact_slope=1.393e-01, fd(1e-3)=1.394e-01, rel_curv=9.206e-04
+  [Euc_Full  ] a=0:0.00e+00, c=0:0.00e+00, s=0:0.00e+00 | exact_slope=1.467e-01, fd(1e-3)=1.468e-01, rel_curv=7.528e-04
+  [Lor_NoCone] a=0:0.00e+00, c=0:0.00e+00, s=0:0.00e+00 | exact_slope=1.436e-01, fd(1e-3)=1.437e-01, rel_curv=8.522e-04
+  [Lor_NoRes ] a=0:0.00e+00, c=0:0.00e+00, s=0:0.00e+00 | exact_slope=1.482e-01, fd(1e-3)=1.483e-01, rel_curv=8.524e-04
+  [Lor_NoOV  ] a=0:0.00e+00, c=0:0.00e+00, s=0:0.00e+00 | exact_slope=1.459e-01, fd(1e-3)=1.461e-01, rel_curv=8.205e-04
+  [Lor_NoQK  ] a=0:0.00e+00, c=0:0.00e+00, s=0:0.00e+00 | exact_slope=1.304e-01, fd(1e-3)=1.306e-01, rel_curv=1.246e-03
+  PASSED: Gate 2 strict zero-identity & linear non-zero response near origin verified.
+
+[Gate 3 & 6] Neuron-varying R/W diff + signed calibration audit...
+  std(pR-pW)=0.1183, max|pR-pW|=1.3144 | Calib RSVD rel_err mean(max): Res=0.8468(0.9534), OV=0.7946(0.8557), QK=0.3286(0.5501) | split=DTDVal.train_dataset
+  PASSED: Gate 3 & Gate 6 verified.
+
+[Gate 5] Strict ViT same-block & cross-block causality...
+  B11 perturb -> B5-B11 leaks=(Res:0.00e+00, OV:0.00e+00, QK:0.00e+00) | B12 norms=(83.391, 0.235, 0.16)
+  PASSED: Gate 5 causality verified.
+
+[Gate 7] Quadrature refinement stability (M = 32 -> 64 -> 128)...
+  rel_diff vs M=128: M=32 -> 2.2915, M=64 -> 0.3173
+  PASSED: Gate 7 quadrature refinement verified.
+
+[Gate 8] Weak-support non-normalized decay (no forced row sum=1)...
+  phi_far_mean=4.872e-06 vs phi_near=3.346e-01 | far/near ratio=1.456e-05, k_far=0.0000
+  PASSED: Gate 8 non-normalized weak-support decay verified.
+
+[Gate 9] Param parity, init calibration, FP32 equivalence, grad audit & warmed-up GPU budget...
+  Params: Lor=4,665,401 == Euc=4,665,401 | SVHN ZS=44.60% vs Init=44.42% | eta0=[0.00025, 0.00065, 0.00066] | msg_norms={'local': 5.383276402426418e-07, 'res': 0.5951051115989685, 'ov': 0.0017132218927145004, 'qk': 0.0033299284987151623} | split_err=3.87e-06
+  [Lorentz  ] 4-task active zero_grads=[]
+  [Euclidean] 4-task active zero_grads=[]
+  Warm 4-task fwd+bwd (use_ckpt=True): 7440.9 ms | peak VRAM=21.34 GB
+  PASSED: Gate 9 verified.
+
+ALL 9 MHRON 3.0 STAGE A GATES PASSED!

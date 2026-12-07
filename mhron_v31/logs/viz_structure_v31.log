@@ -1,0 +1,8 @@
+[Viz31] Starting structural visualization on device=cuda
+[Viz31] Saved Fig 1 (poincare_ports)
+[Viz31] Saved Fig 2 (cone_dag_hasse)
+[Viz31] Saved Fig 3 (support_overlap)
+[Viz31] Saved Fig 4 (rw_circuit_geometry)
+[Viz31] Saved Fig 5 (task_calling_fields)
+[Viz31] Saved Fig 6 (training_evolution)
+VIZ_STRUCTURE_DONE -> figs & results/structure_viz_stats_mhron31.json in 56.9s

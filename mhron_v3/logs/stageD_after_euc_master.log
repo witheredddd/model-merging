@@ -1,0 +1,8 @@
+PROMOTED lastsmoke -> j4_lor_full Stage D
+[CkptSelect] select=last requested=checkpoints/j4_euc_full_best.pt used=checkpoints/j4_euc_full_last.pt step=1500
+STAGE_D_DONE j4_euc_full | Val SingleMean=93.28%, Union=87.84% (Lin=22.72%), EC=91.17% | Test ZS=50.50%, Test Union=89.46%, Test Locked EC=91.87%, fp32_diff=5.84e-06, rel_l2=2.05e-06, agree=1.0000 | ckpt_step=1500
+[Hierarchy j4_lor_full step=1500] rho(layer,rR)=-0.0999 | rho(Hq,rq)=-0.0794 (terciles=[0.976, 0.9759, 0.9754]) | rho(Hport,rR)=-0.0869 (act=1.000, terciles=[0.8468, 0.8466, 0.8511]) | DAG dens=0.0000 out=0.000 viol=0 depth=0 cyclic=False roots=1024 leaves=1024 rho(deg,H)=+0.0000 rho(deg,r)=+0.0000
+[Hierarchy j4_euc_full step=1500] rho(layer,rR)=-0.0777 | rho(Hq,rq)=-0.1485 (terciles=[0.9795, 0.9794, 0.9784]) | rho(Hport,rR)=+0.0545 (act=1.000, terciles=[0.8496, 0.8546, 0.8647]) | DAG dens=0.0000 out=0.000 viol=0 depth=0 cyclic=False roots=1024 leaves=1024 rho(deg,H)=+0.0000 rho(deg,r)=+0.0000
+HIERARCHY_METRICS_SAVED -> results/hierarchy_metrics.json
+[CkptSelect] select=last requested=checkpoints/j4_lor_full_best.pt used=checkpoints/j4_lor_full_last.pt step=1500
+PLOTS_SAVED in figs

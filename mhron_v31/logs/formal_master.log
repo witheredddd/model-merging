@@ -1,0 +1,4 @@
+=== [1/4] Training j31_full_lor (d_g=2, Q=256, rho_max=4.00, native_kr_l2_bal, Lorentz, field_v31=1) ===
+=== [2/4] Training j31_full_euc (d_g=2, Q=256, rho_max=4.00, native_kr_l2_bal, Euclidean, field_v31=1) ===
+=== [3/4] Training j31_geo_lor (d_g=2, Q=256, rho_max=4.00, native_kr_l2_bal, Lorentz, field_v31=0) ===
+=== [4/4] Unified Dual-Grid Final Evaluation (Q=256 & Q=512, Outer-Ring Audit, No EC) ===
