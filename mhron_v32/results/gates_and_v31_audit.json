@@ -1,0 +1,214 @@
+{
+  "F2_tf32_off_verified": {
+    "matmul_allow_tf32": false,
+    "cudnn_allow_tf32": false
+  },
+  "models": {
+    "E1_T4_indep": {
+      "calling_param_count": 352,
+      "expected_count": 352,
+      "F1_dir_rows_max_abs": 0.0,
+      "F3_disk_reload_dW_diff": 0.0,
+      "F3_disk_reload_logit_diff": 0.0,
+      "S3_step0_calling_diag": {
+        "field_mode": "indep"
+      }
+    },
+    "E3_T4_shared16": {
+      "calling_param_count": 368,
+      "expected_count": 368,
+      "F1_dir_rows_max_abs": 0.0,
+      "F3_disk_reload_dW_diff": 0.0,
+      "F3_disk_reload_logit_diff": 0.0,
+      "S3_step0_calling_diag": {
+        "field_mode": "shared",
+        "basis_gram": {
+          "K": 16,
+          "max_psi": 0.9997453093528748,
+          "min_psi": 2.177578950490755e-11,
+          "off_diag_cos_mean": 0.386670857667923,
+          "off_diag_cos_max": 0.9603813886642456,
+          "frac_pairs_gt_08": 0.10833334177732468,
+          "basis_erank_PR": 2.589519142182745
+        }
+      }
+    },
+    "E1_T2_indep": {
+      "calling_param_count": 176,
+      "expected_count": 176,
+      "F1_dir_rows_max_abs": 0.0,
+      "F3_disk_reload_dW_diff": 0.0,
+      "F3_disk_reload_logit_diff": 0.0,
+      "S3_step0_calling_diag": {
+        "field_mode": "indep"
+      }
+    },
+    "E3_T2_shared16": {
+      "calling_param_count": 240,
+      "expected_count": 240,
+      "F1_dir_rows_max_abs": 0.0,
+      "F3_disk_reload_dW_diff": 0.0,
+      "F3_disk_reload_logit_diff": 0.0,
+      "S3_step0_calling_diag": {
+        "field_mode": "shared",
+        "basis_gram": {
+          "K": 16,
+          "max_psi": 0.9997453093528748,
+          "min_psi": 2.177578950490755e-11,
+          "off_diag_cos_mean": 0.386670857667923,
+          "off_diag_cos_max": 0.9603813886642456,
+          "frac_pairs_gt_08": 0.10833334177732468,
+          "basis_erank_PR": 2.589519142182745
+        }
+      }
+    }
+  },
+  "T2_E1_vs_E3_init_ctrl_max_diff": 0.0,
+  "v31_readonly_audit": {
+    "f1_direction_row_audit": {
+      "j31_full_lor": {
+        "best": {
+          "step": 1500,
+          "anchor_dir_w_l2": 1.5736184120178223,
+          "anchor_dir_w_max_abs": 0.06932798027992249,
+          "anchor_dir_b_max_abs": 0.03353358432650566,
+          "head_dir_w_max_abs": 0.020633498206734657,
+          "head_dir_b_max_abs": 0.007334207184612751
+        }
+      },
+      "j31_full_euc": {
+        "best": {
+          "step": 1000,
+          "anchor_dir_w_l2": 1.569732904434204,
+          "anchor_dir_w_max_abs": 0.07183147966861725,
+          "anchor_dir_b_max_abs": 0.032796237617731094,
+          "head_dir_w_max_abs": 0.022320207208395004,
+          "head_dir_b_max_abs": 0.007272928953170776
+        },
+        "last": {
+          "step": 1500,
+          "anchor_dir_w_l2": 1.5693397521972656,
+          "anchor_dir_w_max_abs": 0.07251617312431335,
+          "anchor_dir_b_max_abs": 0.032480768859386444,
+          "head_dir_w_max_abs": 0.022235026583075523,
+          "head_dir_b_max_abs": 0.007727381307631731
+        }
+      },
+      "j31_geo_lor": {
+        "best": {
+          "step": 1500,
+          "anchor_dir_w_l2": 1.5815662145614624,
+          "anchor_dir_w_max_abs": 0.07369854301214218,
+          "anchor_dir_b_max_abs": 0.03153029829263687,
+          "head_dir_w_max_abs": 0.01813894510269165,
+          "head_dir_b_max_abs": 0.008518184535205364
+        }
+      }
+    },
+    "f2_tf32_off_2task_reeval": {
+      "j31_full_lor": {
+        "step": 1500,
+        "DTD": {
+          "single": {
+            "acc": 81.64893617021276,
+            "ce": 0.7613828841676104,
+            "n": 376
+          },
+          "pair_union": {
+            "acc": 80.31914893617021,
+            "ce": 0.7536698706606602,
+            "n": 376
+          },
+          "pair_lin": {
+            "acc": 76.06382978723404,
+            "ce": 0.9383650079686591,
+            "n": 376
+          },
+          "all4_union": {
+            "acc": 75.26595744680851,
+            "ce": 0.9298108486419029,
+            "n": 376
+          }
+        },
+        "EuroSAT": {
+          "single": {
+            "acc": 98.57407407407408,
+            "ce": 0.047331108843424806,
+            "n": 5400
+          },
+          "pair_union": {
+            "acc": 80.94444444444444,
+            "ce": 0.625322466580956,
+            "n": 5400
+          },
+          "pair_lin": {
+            "acc": 91.77777777777777,
+            "ce": 0.2605113432335633,
+            "n": 5400
+          },
+          "all4_union": {
+            "acc": 62.388888888888886,
+            "ce": 1.1179774549272326,
+            "n": 5400
+          }
+        },
+        "mean_single": 90.11150512214343,
+        "mean_pair_union": 80.63179669030733,
+        "mean_pair_lin": 83.92080378250591,
+        "mean_2task_under_all4_union": 68.8274231678487
+      },
+      "j31_geo_lor": {
+        "step": 1500,
+        "DTD": {
+          "single": {
+            "acc": 82.18085106382979,
+            "ce": 0.7994447211001782,
+            "n": 376
+          },
+          "pair_union": {
+            "acc": 81.11702127659575,
+            "ce": 0.8092595770003947,
+            "n": 376
+          },
+          "pair_lin": {
+            "acc": 55.319148936170215,
+            "ce": 1.614696056284803,
+            "n": 376
+          },
+          "all4_union": {
+            "acc": 69.41489361702128,
+            "ce": 1.2104782855257075,
+            "n": 376
+          }
+        },
+        "EuroSAT": {
+          "single": {
+            "acc": 98.4074074074074,
+            "ce": 0.05432493231569727,
+            "n": 5400
+          },
+          "pair_union": {
+            "acc": 94.38888888888889,
+            "ce": 0.2117829454055539,
+            "n": 5400
+          },
+          "pair_lin": {
+            "acc": 86.03703703703704,
+            "ce": 0.4152675434836635,
+            "n": 5400
+          },
+          "all4_union": {
+            "acc": 95.16666666666667,
+            "ce": 0.15668103087831425,
+            "n": 5400
+          }
+        },
+        "mean_single": 90.2941292356186,
+        "mean_pair_union": 87.75295508274232,
+        "mean_pair_lin": 70.67809298660363,
+        "mean_2task_under_all4_union": 82.29078014184398
+      }
+    }
+  },
+  "ALL_GATES_PASS": true
+}
