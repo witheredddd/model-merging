@@ -46,6 +46,17 @@ def _draw_ref_circles(ax, geometry: str, r_max_view: float = 3.55):
 
 def _load_clip_visual_cpu():
     import sys
+    import types
+    try:
+        import datasets as _hf_datasets
+        if not hasattr(_hf_datasets, "load_dataset"):
+            raise ImportError("datasets missing load_dataset")
+    except ImportError:
+        _stub_datasets = types.ModuleType("datasets")
+        _stub_datasets.load_dataset = lambda *args, **kwargs: (_ for _ in ()).throw(
+            ImportError("HuggingFace datasets is not installed on this machine")
+        )
+        sys.modules["datasets"] = _stub_datasets
     mroot = "/root/autodl-tmp/merging-fr"
     if mroot not in sys.path:
         sys.path.insert(0, mroot)

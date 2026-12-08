@@ -150,3 +150,60 @@ MHRON 3.2 继续围绕同一核心科学问题：**如何利用 Transformer 原�
 | **阶段 B（P1）** | **几何组织重审**、**三类核心图重做** & **功能诊断补齐** | 同口径输出 `Init -> Trained`（`A1–A3`）、四路通路消融（`C1–C3`）、任务条件端口消融（`E`）与三张独立无截断核心图（`D1–D3`） | 待阶段 A 过闸 |
 | **阶段 C（P2–P3）** | **共享空间基底实现（`K=16`）** & **`E1–E4` 受控实验** | 通过门禁 `S1 / S2 / S3` 后在 `seed=42` 上完成 `E1–E4` 对比及三层 Val 评估 | 待阶段 B 过闸 |
 | **阶段 D（P3）** | **多种子稳定性检验**、**唯一锁定 Test** & **论文定稿** | 胜出架构补跑 2 种子；锁定全部超参后执行唯一一次 Test 盲测；完成论文与图表定稿归档 | 待阶段 C 过闸 |
+
+---
+
+## 六、阶段 A 门禁审计与 2 任务（`DTD + EuroSAT`）`E1 vs E3` 完整实测结果（RTX 4080 SUPER · 50535）
+
+在严格隔离的新代码目录 `mhron_v32`（`allow_tf32 = False`、100% 未改动 MHRON 3.1 权重、未触碰 `Test` 集、`seed = 42`）上完成了 **P0/S1–S3 全部门禁检验**、**MHRON 3.1 只读审计** 以及 **1,500 步 `E1`（独立 `K=8`/任务）vs `E3`（`K=16` 跨任务共享空间基底）** 全量对照与三层诊断。
+
+### 6.1 门禁验收（`gates_and_v31_audit.json`）与 3.1 只读审计
+
+- **全部工程与共享基底门禁通过（`ALL_GATES_PASS = true`）**：
+  - `F1`（[mhron32_net.py](./mhron32_net.py) 原地 `masked_fill_`）：`E1/E3` 在 `T=4` 与 `T=2` 下方向行最大绝对值均严格为 **`0.0`**；
+  - **3.1 旧权重 `F1` 只读审计**（未改动原权重）：`j31_full_lor` / `j31_full_euc` / `j31_geo_lor` 的 `anchor_head.2.weight` 方向行确实残留初始化随机分量（`L2 = 1.569–1.582`，`max_abs = 0.069–0.074`），而切片视图 `head_io_net.2.weight[:2]` 与实际训练过程保持有限非零幅度（`0.018–0.022`）；
+  - `F2`（全局与评测 `TF32=False`）：在 `allow_tf32 = False` 下重评 3.1 旧权重（`DTD + EuroSAT`）：`j31_full_lor` `Single Mean = 90.11%`、`PairUnion = 80.63%`（`all4_union = 68.83%`），`j31_geo_lor` `Single Mean = 90.29%`、`PairUnion = 87.75%`（`all4_union = 82.29%`），证实 `full_lor` 与 `geo_lor` 的 Union 差距在纯 FP32 下依然存在；
+  - `F3`（真实磁盘 `torch.save -> 新建实例 -> load_state_dict` 重载校验）：`dW_max_diff = 0.0`、`logit_max_diff = 0.0`；
+  - `S1 / S2 / S3`：确认删除了冗余 `task_raw_s_ch`，`field_` 参数量在 `T=4` 为 **`352 / 368`**、`T=2` 为 **`176 / 240`**，且 `T=2` 下 `E1` 与 `E3` 的初始 16 个控制点坐标差严格为 **`0.0`**；仅任务 `0` 反传时 `field_coeff[1]` 梯度严格为 `0.0`，`field_basis_u` 梯度非零。
+
+### 6.2 层一：模型能力、积分收敛与静态导出（严格 `TF32=False` FP32 Val）
+
+| 实验（Zero-Shot FP32 = `49.66%`） | 求积 `Q` | Val Single Mean (`DTD / EuroSAT`) | `PairUnion` (`DTD / EuroSAT`) | `LinearUnion` (`DTD / EuroSAT`) | `F3` 重载误差 | 静态导出一致率 (`max_feat_diff`) | `rel_dW` (`Q256 vs Q512`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`E1`（`lorentz`, `indep K=8`, `176` 参数）** | `256` | `89.75%` (`80.85% / 98.65%`) | **`88.23%`** (`80.05% / 96.41%`) | `77.76%` (`64.63% / 90.89%`) | **`0.0`** | **`1.0000`** (`8.52e-6`) | `0.223 / 0.247` (`union 0.205`) |
+| **`E1`（加密网格校验）** | `512` | `89.88%` (`81.12% / 98.65%`) | **`88.87%`** (`81.65% / 96.09%`) | — | — | — | — |
+| **`E3`（`lorentz`, `shared K=16`, `240` 参数）** | `256` | **`90.75%`** (`82.71% / 98.80%`) | `80.00%` (`82.18% / 77.81%`) | **`83.67%`** (`74.73% / 92.61%`) | **`0.0`** | **`1.0000`** (`1.23e-5`) | **`0.175 / 0.181`** (`union 0.166`) |
+| **`E3`（加密网格校验，注 `best step 1000 = 90.93%`）** | `512` | **`90.92%`** (`82.98% / 98.85%`) | `79.78%` (`81.65% / 77.91%`) | — | — | — | — |
+
+### 6.3 层二：同口径 `Init -> Trained` 几何演化与共享基底诊断（`A1–A3 / S3`）
+
+- **`Init (Step 0) -> Trained (Step 1500)` 同样本（1,024 ch0 端口）精确 Shadow Cone DAG 变化**：
+  - `E1`：包含边 `14,219 -> 21,027`（新增 **`9,502`** / `45.19%`，删除 `2,694` / `18.95%`，保留 `11,525`），Hasse 骨架边 `2,749 -> 3,279`（`max_depth 11 -> 14`）；
+  - `E3`：包含边 `14,219 -> 18,408`（新增 **`7,064`** / `38.37%`，删除 `2,875` / `20.22%`，保留 `11,344`），Hasse 骨架边 `2,749 -> 3,150`（`max_depth 11 -> 12`）。
+  - 两者均出现中圈主导的径向内聚（`init_mid` $\Delta r = -0.240$ in `E1`, $-0.278$ in `E3`），且支持有效秩维持平稳（`erank(Hhat_R) = 10.85` vs `10.45`，`exact_cone_cov = 0.0204` vs `0.0213`）。
+- **`S3` 共享基底健康度与调用重叠-冲突机制（关键科学发现）**：
+  - `E3` 的 16 个共享高斯核**无一坍缩或死亡**：`DTD` 与 `EuroSAT` 对全部 **`16 / 16`** 个基函数的留一敏感度均大于 `2%`（`DTD` `loo = 4.4%–30.8%`、`EuroSAT` `loo = 11.5%–41.7%`），`max(psi) = 0.9993`、`basis_erank_PR = 2.57`。
+  - **为什么 `E3` 单任务最强（`90.75% / best 90.93%`）且线性融合更强（`83.67%` vs `77.76%`），但直接 `PairUnion` 跌到 `80.00%`？**
+    - 共享基底让两任务端口复用率显著升高：平均端口熵 `Hport_active_mean` 从 `0.6936` 升至 **`0.7576`**，空间幅度相关 `abs_field_cos` 从 `0.3982` 升至 **`0.5137`**；
+    - 但两任务在部分共享基（尤其是 `Ch1: Residual` 与 `Ch3: QK`）上学会了**异号调用系数**，导致空间有符号余弦 `signed_field_cos` 从 `E1` 的 **`+0.2253`** 降为 `E3` 的 **`-0.0615`**，负协同冲突积（`portabl_conflict15` 均值 `-0.1005`）达到 `E1`（`-0.0115`）的 **8.7 倍**。直接做零调整 $a_{\mathrm{DTD}} + a_{\mathrm{EuroSAT}}$ 时正负相互抵消，使 `EuroSAT` Union 从 `98.80%` 跌至 `77.81%`。
+
+### 6.4 层三：四路通路消融、任务条件端口消融 $\Delta L_t(S)$ 与图一致性检验（`C1–C3 / E / A2`）
+
+- **真实四路通路独立消融（`Q=256`，$\Delta\mathrm{Acc}$ vs `Full`）**：
+  - `E1` Single：移除 `QK` 跌幅最大（`-3.16 pp`，`DTD -6.12%`），`NoLocal -0.40 pp`，`NoRes -0.12 pp`，`NoOV +0.40 pp`；`E1` Union：`NoQK -4.92 pp`、`NoLocal -1.83 pp`、`NoRes +0.11 pp`、`NoOV +0.49 pp`。
+  - `E3` Single：移除 `QK`（`-2.06 pp`）与 **`Local`（`-1.86 pp`，`EuroSAT -3.46%`）** 共为主力；**`E3` Union 中移除 `Local` 使 `EuroSAT` 暴跌 `-26.96%`（总体 `-14.41 pp`），而移除 `OV` 或 `QK` 在 `EuroSAT` Union 上分别回升 `+5.89%` / `+8.57%`**（印证 `fig3` 中 `Ch3: QK` 上的负向调用冲突）。
+- **任务条件端口消融（Top-15% 端口置零，$\Delta\mathrm{Acc} / \Delta\mathrm{CE}$）**：
+  - `E1`：`Shared-Top15` 消融导致双任务同时下跌（`DTD -2.93%`, `EuroSAT -0.37%`, 均值 `-1.65 pp`）；`EuroSAT-Dom15` 使 `EuroSAT -0.81%`。
+  - **`E3` 分化更清晰**：`DTD-Dom15` 消融仅让 `DTD` 跌 **`-2.13%`** 而 `EuroSAT` 几乎零影响（**`0.00%`**）；`EuroSAT-Dom15` 消融使 `EuroSAT` 跌 **`-1.43%`**（CE `+0.0430`），同时 `DTD` 反而回升 **`+1.06%`**；高冲突集 `Conflict15` 消融同时影响双任务（`DTD -1.60%`, `EuroSAT -0.72%`）。
+- **独立 `Geometric DAG` vs `Functional Dependency` 对齐度验证**：
+  - Shadow Cone 父子对的任务向量同向余弦确实高于非锥随机对（`E1: 0.940 vs 0.896`；`E3: 0.902 vs 0.804`）；
+  - 但锥父节点端口的任务广度**并不大于**锥子节点（`E1: parent-child = -0.098`, 仅 `38.95%` 父节点更广；`E3: -0.165`, 仅 `12.67%`），实证确立 **$\text{Shadow Cone Containment} \not\Rightarrow \text{Functional Dependency}$**。
+
+### 6.5 六张独立无截断核心图（`D1–D3` · 视觉已核验）
+
+| 图主题 | `E1` (`indep K=8`) | `E3` (`shared K=16`) |
+| :--- | :--- | :--- |
+| **Fig 1: Native Circuit Map**（仅真实连接，Proxy 口径） | ![E1 Native Circuit](./figs/mhron32_e1_2task_lor_indep_fig1_native_circuit.png) | ![E3 Native Circuit](./figs/mhron32_e3_2task_lor_shared16_fig1_native_circuit.png) |
+| **Fig 2: Geometric Organization Map**（`Step 0 -> Step 1500` Hasse DAG） | ![E1 Geom Org](./figs/mhron32_e1_2task_lor_indep_fig2_geometric_org.png) | ![E3 Geom Org](./figs/mhron32_e3_2task_lor_shared16_fig2_geometric_org.png) |
+| **Fig 3: Signed 4-Channel Calling Map**（四通道有符号调用与冲突） | ![E1 Signed Calling](./figs/mhron32_e1_2task_lor_indep_fig3_signed_calling.png) | ![E3 Signed Calling](./figs/mhron32_e3_2task_lor_shared16_fig3_signed_calling.png) |
+
