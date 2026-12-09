@@ -315,7 +315,7 @@ def score_ablation_against_baseline(
         p_other_drops.append(exact_binom_sf(n10_l[s], nd_s) if n10_l[s] > n01_l[s] else 1.0)
     p_shared_beneficial = max(p_own_drop, min(1.0, 2.0 * min(p_other_drops)))
 
-    # Harmful-to-merge check: source doesn't drop significantly (delta_own >= -1e-6 or p_own_drop > 0.2), at least one task improves
+    # Harmful-to-merge check: source non-inferior (p_own_drop > 0.20 and delta_own >= -0.50 pp), >=1 task improves
     p_any_gains = [
         exact_binom_sf(n01_l[s], n10_l[s] + n01_l[s]) if n01_l[s] > n10_l[s] else 1.0
         for s in range(T)
@@ -335,6 +335,8 @@ def score_ablation_against_baseline(
         "n01": n01_l,
         "p_two_sided": p_two_l,
         "p_own_drop": p_own_drop,
+        "p_other_gains": p_other_gains,
+        "p_any_gains": {TASKS_3[s]: p_any_gains[s] for s in range(T)},
         "p_best_other_gain": p_best_other_gain,
         "p_conflict_iut": p_conflict_iut,
         "p_shared_beneficial": p_shared_beneficial,
@@ -364,7 +366,8 @@ def classify_blocks_taxonomy(records: List[dict]) -> Tuple[List[dict], dict]:
             return "shared_beneficial"
         if po < thr:
             return "source_beneficial"
-        if r["delta_own_pp"] >= -1e-6 and ph < thr:
+        non_inferior = (r["p_own_drop"] > 0.20) and (r["delta_own_pp"] >= -0.50)
+        if non_inferior and ph < thr:
             return "harmful_to_merge"
         return "insignificant"
 
@@ -411,6 +414,7 @@ def main():
     parser.add_argument("--out_rankings", type=str, default="/root/autodl-tmp/mhron_v50/results/p2_rankings.pt")
     parser.add_argument("--mnist_per_class", type=int, default=100)
     parser.add_argument("--bs", type=int, default=2500)
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
     t0 = time.time()
@@ -515,14 +519,36 @@ def main():
     act_db1 = (deltas["exp_db1"] - deltas["res_db1"]).float()
     act_dW2 = (deltas["exp_dW2"] - deltas["res_dW2"]).float()
 
+    taxonomy_definitions = {
+        "audited_carrier": "Region-attributed active MLP neuron updates (W1 rows, b1 scalars, W2 columns); Null, inactive residual, and db2 remain locked at alpha*.",
+        "true_conflict": "Single-block marginal cross-task negative transfer (IUT p_conflict_iut < threshold: removing block hurts source task AND improves >=1 other task). Does NOT rule out intra-region opposing-parameter cancellation or multi-block interaction conflicts.",
+        "harmful_to_merge": "Own-task non-inferior (p_own_drop > 0.20 and delta_own_pp >= -0.50 pp) AND p_harmful_gain < threshold.",
+        "source_beneficial": "Removing block significantly hurts source task (p_own_drop / q_own < threshold) without significant harm/gain crossing true_conflict or shared_beneficial.",
+        "shared_beneficial": "Removing block significantly hurts both source task and >=1 other task simultaneously.",
+    }
+
     models_out = {}
     rankings_save = {
         "alpha_star_dev": alpha_star,
         "mnist_strat_idx": mnist_strat_idx.cpu(),
         "models": {},
     }
+    if args.resume and os.path.exists(args.out) and os.path.exists(args.out_rankings):
+        with open(args.out, "r") as f_prev:
+            prev_p2 = json.load(f_prev)
+        prev_rk = torch.load(args.out_rankings, map_location="cpu", weights_only=False)
+        models_out = prev_p2.get("models", {})
+        rankings_save = prev_rk
+        print(f"[RESUME] Loaded {len(models_out)} completed models from {args.out}", flush=True)
 
     for cp in args.ckpts:
+        cp_meta = torch.load(cp, map_location="cpu", weights_only=False)
+        tag_probe = cp_meta.get("args", {}).get("tag", os.path.basename(cp))
+        del cp_meta
+        if args.resume and tag_probe in models_out and tag_probe in rankings_save.get("models", {}):
+            print(f"[RESUME] Skipping completed model [{tag_probe}]", flush=True)
+            continue
+
         tm = time.time()
         model = load_ckpt_and_route(cp, bundle, device)
         tag = model["tag"]
@@ -531,17 +557,36 @@ def main():
         a_null = model["as_ev"]["a_hard_null"].float().view(T, L, 3072)
         act_u = torch.where(router.active_region_mask)[0].tolist()
 
-        # UNIT CHECK B: Zero-perturbation TA algebraic identity & conservation
+        # UNIT CHECK B: Zero-perturbation TA algebraic identity & conservation across W1, b1, W2, db2
         cons_err = float((a_hard.sum(dim=-1) + a_null - 1.0).abs().max().item())
         assert cons_err < 1e-5, f"Partition conservation failed for {tag}: max_err={cons_err}"
         w_tp_star = alpha_star * (a_hard.sum(dim=-1) + a_null)
         res_dw1_l = deltas["res_dW1"].float()
+        res_db1_l = deltas["res_db1"].float()
+        res_dw2_l = deltas["res_dW2"].float()
         dw1_recon = (w_tp_star.unsqueeze(-1) * act_dW1 + alpha_star * res_dw1_l).sum(dim=0)
-        max_w_diff = float((dw1_recon - dw1_star).abs().max().item())
-        assert max_w_diff < 1e-5, f"Unit Check B failed for {tag}: max_w_diff={max_w_diff}"
-        print(f"\n[{tag}] Unit Check B PASSED (cons_err={cons_err:.2e}, max_w_diff={max_w_diff:.2e}). Starting Stratified Dev (t, l, u) causal audit...", flush=True)
+        db1_recon = (w_tp_star * act_db1 + alpha_star * res_db1_l).sum(dim=0)
+        dw2_recon = (w_tp_star.unsqueeze(-2) * act_dW2 + alpha_star * res_dw2_l).sum(dim=0)
+        db2_recon = alpha_star * deltas["exp_db2"].float().sum(dim=0)
+        max_w1_diff = float((dw1_recon - dw1_star).abs().max().item())
+        max_b1_diff = float((db1_recon - db1_star).abs().max().item())
+        max_w2_diff = float((dw2_recon - dw2_star).abs().max().item())
+        max_db2_diff = float((db2_recon - db2_star).abs().max().item())
+        unit_check_b = {
+            "cons_err": cons_err,
+            "max_w1_diff": max_w1_diff,
+            "max_b1_diff": max_b1_diff,
+            "max_w2_diff": max_w2_diff,
+            "max_db2_diff": max_db2_diff,
+        }
+        for nm, val in unit_check_b.items():
+            assert val < 1e-5, f"Unit Check B failed for {tag}: {nm}={val}"
+        print(
+            f"\n[{tag}] Unit Check B PASSED (cons={cons_err:.2e}, W1={max_w1_diff:.2e}, b1={max_b1_diff:.2e}, W2={max_w2_diff:.2e}, db2={max_db2_diff:.2e}). Starting Stratified Dev (t, l, u) causal audit...",
+            flush=True,
+        )
 
-        # Enumerate active (t, l, u) and (t, u) blocks
+        # Enumerate active (t, l, u) and (t, u) blocks INCLUDING act_db1 energy
         tlu_by_layer: List[List[Tuple[int, int]]] = [[] for _ in range(L)]
         tu_layers: Dict[Tuple[int, int], List[int]] = {}
         for t in range(T):
@@ -550,8 +595,10 @@ def main():
                 for l in range(L):
                     au_l = a_hard[t, l, :, u]
                     if float(au_l.sum().item()) > 1e-6:
-                        e_val = float(((au_l.unsqueeze(-1) * act_dW1[t, l]) ** 2).sum().item() + ((au_l.unsqueeze(0) * act_dW2[t, l]) ** 2).sum().item())
-                        if e_val > 1e-8:
+                        ew1 = float(((au_l.unsqueeze(-1) * act_dW1[t, l]) ** 2).sum().item())
+                        eb1 = float(((au_l * act_db1[t, l]) ** 2).sum().item())
+                        ew2 = float(((au_l.unsqueeze(0) * act_dW2[t, l]) ** 2).sum().item())
+                        if (ew1 + eb1 + ew2) > 1e-8:
                             tlu_by_layer[l].append((t, u))
                             ls_present.append(l)
                 if ls_present:
@@ -593,10 +640,13 @@ def main():
 
                 r_ab = eval_from_cached_layer(wrapper, head_list, slices, lbl_list, l, xa_l, xl_l, w1_mod_l, b1_mod_l, w2_mod_l, b2_ta, bs=args.bs)
                 st = score_ablation_against_baseline(t, base_corr, r_ab["corr_list"], ref_accs, r_ab["per_task"], n_per_task)
-                e_l = float((dW1_sub ** 2).sum().item() + (dW2_sub ** 2).sum().item())
+                e_w1 = float((dW1_sub ** 2).sum().item())
+                e_b1 = float((db1_sub ** 2).sum().item())
+                e_w2 = float((dW2_sub ** 2).sum().item())
+                e_l = e_w1 + e_b1 + e_w2
                 rec = {
                     "t": int(t), "task": TASKS_3[t], "l": int(l), "layer": f"B{l+5}", "u": int(u),
-                    "energy": e_l, **st,
+                    "energy_w1": e_w1, "energy_b1": e_b1, "energy_w2": e_w2, "energy": e_l, **st,
                 }
                 tlu_records[(t, l, u)] = rec
                 done_cnt += 1
@@ -624,7 +674,7 @@ def main():
                 w1_mod = list(w1_ta)
                 b1_mod = list(b1_ta)
                 w2_mod = list(w2_ta)
-                e_tot = 0.0
+                e_w1_tot, e_b1_tot, e_w2_tot = 0.0, 0.0, 0.0
                 for l in ls_p:
                     au_l = a_hard[t, l, :, u]
                     dW1_sub = alpha_star * (au_l.unsqueeze(-1) * act_dW1[t, l])
@@ -633,12 +683,15 @@ def main():
                     w1_mod[l] = (w1_ta[l].float() - dW1_sub).to(torch.bfloat16)
                     b1_mod[l] = (b1_ta[l].float() - db1_sub).to(torch.bfloat16)
                     w2_mod[l] = (w2_ta[l].float() - dW2_sub).to(torch.bfloat16)
-                    e_tot += float((dW1_sub ** 2).sum().item() + (dW2_sub ** 2).sum().item())
+                    e_w1_tot += float((dW1_sub ** 2).sum().item())
+                    e_b1_tot += float((db1_sub ** 2).sum().item())
+                    e_w2_tot += float((dW2_sub ** 2).sum().item())
+                e_tot = e_w1_tot + e_b1_tot + e_w2_tot
                 r_ab = eval_from_cached_layer(wrapper, head_list, slices, lbl_list, l_min, xa_m, xl_m, w1_mod, b1_mod, w2_mod, b2_ta, bs=args.bs)
                 st = score_ablation_against_baseline(t, base_corr, r_ab["corr_list"], ref_accs, r_ab["per_task"], n_per_task)
                 tu_records.append({
                     "t": int(t), "task": TASKS_3[t], "u": int(u), "layers": ls_p,
-                    "energy": e_tot, **st,
+                    "energy_w1": e_w1_tot, "energy_b1": e_b1_tot, "energy_w2": e_w2_tot, "energy": e_tot, **st,
                 })
                 tu_multi_cnt += 1
 
@@ -683,21 +736,28 @@ def main():
 
         models_out[tag] = {
             "geometry": model["geometry"],
+            "unit_check_b": unit_check_b,
             "n_tlu_blocks": len(tlu_list),
             "n_tu_blocks": len(tu_records),
             "n_tu_single_layer": tu_single_cnt,
             "n_tu_multi_layer": tu_multi_cnt,
             "tlu_taxonomy_counts": tlu_counts,
             "tu_taxonomy_counts": tu_counts,
+            "harmful_strict_ge0_comparison": {
+                "tlu_raw": sum(1 for r in tlu_list if r["cat_raw"] == "insignificant" and r["delta_own_pp"] >= -1e-6 and r["p_harmful_gain"] < 0.05),
+                "tu_raw": sum(1 for r in tu_records if r["cat_raw"] == "insignificant" and r["delta_own_pp"] >= -1e-6 and r["p_harmful_gain"] < 0.05),
+            },
             "cross_layer_consistency": consistency_counts,
             "top15_tlu_true_conflict": top_tlu_conf,
             "top15_tlu_by_delta_mean": top_tlu_mean,
             "top15_tu_true_conflict": top_tu_conf,
             "top15_tu_by_delta_mean": top_tu_mean,
+            "all_tlu_records": tlu_list,
+            "all_tu_records": tu_records,
             "elapsed_sec": time.time() - tm,
         }
 
-        # Rank blocks for Pillar 3 EC (by |delta_own| + max(delta_other) + |delta_mean|, with bonus for low p_boot)
+        # Rank blocks for Pillar 3 EC (by |delta_own| + max(delta_other) + |delta_mean|)
         def _rank_key(r: dict) -> Tuple[float, float]:
             score = abs(r["delta_own_pp"]) + max(0.0, r["max_other_gain_pp"]) + abs(r["delta_mean_pp"])
             return (score, r["energy"])
@@ -723,6 +783,7 @@ def main():
                 "alpha_star_dev": alpha_star,
                 "ta_sweep_dev": ta_sweep_full,
                 "unit_check_a": check_a_rows,
+                "taxonomy_definitions": taxonomy_definitions,
                 "models": models_out,
                 "elapsed_sec": time.time() - t0,
             }, f, indent=2)

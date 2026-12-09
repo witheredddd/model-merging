@@ -97,6 +97,71 @@ def eval_merged_delta_batched(
     return {"mean": sum(accs.values()) / max(1, len(accs)), "per_task": accs, "corr_list": corr_list}
 
 
+@torch.no_grad()
+def eval_merged_delta_concat(
+    wrapper,
+    heads: Sequence[torch.nn.Module],
+    hb4_cat: torch.Tensor,
+    slices: Sequence[Tuple[int, int]],
+    lbl_list: Sequence[torch.Tensor],
+    dW1: torch.Tensor,
+    db1: torch.Tensor,
+    dW2: torch.Tensor,
+    db2: torch.Tensor,
+    bs: int = 2500,
+) -> dict:
+    """Fast concatenated evaluation matching Unit Check A (all tasks stacked along N)."""
+    v = wrapper.visual
+    first_active = min(wrapper.block_indices)
+    total_blocks = len(v.transformer.resblocks)
+    w1_l, b1_l, w2_l, b2_l = [], [], [], []
+    for idx in range(first_active, total_blocks):
+        blk = v.transformer.resblocks[idx]
+        mlp = blk.mlp
+        if idx in wrapper.block_set:
+            slot = wrapper.block_set[idx]
+            w1_l.append((mlp.c_fc.weight.float() + dW1[slot].float()).to(torch.bfloat16))
+            b1_l.append((mlp.c_fc.bias.float() + db1[slot].float()).to(torch.bfloat16))
+            w2_l.append((mlp.c_proj.weight.float() + dW2[slot].float()).to(torch.bfloat16))
+            b2_l.append((mlp.c_proj.bias.float() + db2[slot].float()).to(torch.bfloat16))
+        else:
+            w1_l.append(mlp.c_fc.weight.to(torch.bfloat16))
+            b1_l.append(mlp.c_fc.bias.to(torch.bfloat16))
+            w2_l.append(mlp.c_proj.weight.to(torch.bfloat16))
+            b2_l.append(mlp.c_proj.bias.to(torch.bfloat16))
+
+    dev = next(wrapper.parameters()).device
+    N = int(hb4_cat.shape[1])
+    feats_parts = []
+    with torch.amp.autocast(device_type=dev.type, dtype=torch.bfloat16, enabled=True):
+        for s0 in range(0, N, bs):
+            s1 = min(N, s0 + bs)
+            x = hb4_cat[:, s0:s1].contiguous()
+            for step_i, idx in enumerate(range(first_active, total_blocks)):
+                blk = v.transformer.resblocks[idx]
+                x = x + blk.ls_1(blk.attention(blk.ln_1(x)))
+                xl = blk.ln_2(x)
+                hm = blk.mlp.gelu(F.linear(xl, w1_l[step_i], b1_l[step_i]))
+                x = x + blk.ls_2(F.linear(hm, w2_l[step_i], b2_l[step_i]))
+            xf = x.permute(1, 0, 2)
+            xf = xf.mean(dim=1) if v.global_average_pool else xf[:, 0]
+            xf = v.ln_post(xf)
+            if v.proj is not None:
+                xf = xf @ v.proj
+            feats_parts.append(xf)
+    feats_all = torch.cat(feats_parts, dim=0).float()
+
+    accs = {}
+    corr_list = []
+    with torch.amp.autocast(device_type=dev.type, enabled=False):
+        for t, (a0, a1) in enumerate(slices):
+            lg = heads[t](feats_all[a0:a1])
+            ct = (lg.argmax(dim=-1) == lbl_list[t]).to(torch.uint8)
+            corr_list.append(ct)
+            accs[TASKS_3[t]] = 100.0 * float(ct.float().mean().item())
+    return {"mean": sum(accs.values()) / len(TASKS_3), "per_task": accs, "corr_list": corr_list}
+
+
 def compute_basis_redundancy(basis_list: Sequence[Tuple[torch.Tensor, ...]]) -> dict:
     """Measure pairwise cosine correlation & effective rank PR across the D control blocks."""
     D = len(basis_list)
@@ -319,7 +384,7 @@ def run_elitist_de(
 def make_block_perturbation_eval(
     wrapper,
     heads,
-    hb4_list,
+    hb4_data,
     lbl_list,
     dW1_ta,
     db1_ta,
@@ -330,12 +395,16 @@ def make_block_perturbation_eval(
     ta_frob_norm: float,
     eps_budget: Optional[float] = None,
     bs: int = 2048,
+    slices_concat: Optional[Sequence[Tuple[int, int]]] = None,
 ):
     def _eval(lam_vec: torch.Tensor) -> dict:
         w1, b1, w2, b2, lam_proj, rel_pert, projected = apply_budget_and_assemble(
             dW1_ta, db1_ta, dW2_ta, db2_ta, basis_list, lam_vec, alpha_star, ta_frob_norm, eps_budget=eps_budget
         )
-        res = eval_merged_delta_batched(wrapper, heads, hb4_list, lbl_list, w1, b1, w2, b2, bs=bs)
+        if slices_concat is not None:
+            res = eval_merged_delta_concat(wrapper, heads, hb4_data, slices_concat, lbl_list, w1, b1, w2, b2, bs=bs)
+        else:
+            res = eval_merged_delta_batched(wrapper, heads, hb4_data, lbl_list, w1, b1, w2, b2, bs=bs)
         res["lam_proj"] = lam_proj
         res["rel_pert_norm"] = rel_pert
         res["was_budget_projected"] = projected
@@ -410,7 +479,7 @@ def main():
     parser.add_argument("--out_locked", type=str, default="/root/autodl-tmp/mhron_v50/results/p3_dev_locked_solutions.pt")
     parser.add_argument("--out", type=str, default="/root/autodl-tmp/mhron_v50/results/v50_sealoff_p3_ec_test.json")
     parser.add_argument("--eps_budget", type=float, default=0.35)
-    parser.add_argument("--bs", type=int, default=1024)
+    parser.add_argument("--bs", type=int, default=1536)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
@@ -446,6 +515,10 @@ def main():
     mnist_strat_idx = ranks_data["mnist_strat_idx"].to(device)
     hb4_inner_list = [hb4_full_list[0], hb4_full_list[1], hb4_full_list[2][:, mnist_strat_idx]]
     lbl_inner_list = [lbl_full_list[0], lbl_full_list[1], lbl_full_list[2][mnist_strat_idx]]
+    hb4_inner_cat = torch.cat(hb4_inner_list, dim=1).contiguous()
+    n_in = [int(x.numel()) for x in lbl_inner_list]
+    slices_inner = [(0, n_in[0]), (n_in[0], n_in[0] + n_in[1]), (n_in[0] + n_in[1], sum(n_in))]
+    bs_inner = 2500
 
     dW1_ta = alpha_star * deltas["exp_dW1"].sum(dim=0)
     db1_ta = alpha_star * deltas["exp_db1"].sum(dim=0)
@@ -456,6 +529,7 @@ def main():
     act_dW1 = (deltas["exp_dW1"] - deltas["res_dW1"]).float()
     act_db1 = (deltas["exp_db1"] - deltas["res_db1"]).float()
     act_dW2 = (deltas["exp_dW2"] - deltas["res_dW2"]).float()
+    tot_act_energy = float((act_dW1 ** 2).sum().item() + (act_db1 ** 2).sum().item() + (act_dW2 ** 2).sum().item())
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out_locked)), exist_ok=True)
     locked_deltas: Dict[str, Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]] = {}
@@ -464,7 +538,9 @@ def main():
         "eps_rel_pert_budget": float(args.eps_budget),
         "dtd_dev_excluded_dups": dtd_excluded_dups,
         "full_dev_selection_note": "Full Dev (6,189 imgs) re-ranking is model selection, not independent validation; Official Test (19,921 imgs) is the sole independent generalization test.",
-        "controls": {},
+        "fairness_protocol": "Fair controls and per-model region/layer-region reweighting ALL operate strictly on attributed/active MLP updates (W1, b1, W2) with residual, Null (where applicable), and db2 locked at alpha*, under identical relative Frobenius perturbation budget eps=0.35. Unconstrained full-delta TaskScalar is isolated separately under reference_unconstrained.",
+        "reference_unconstrained": {},
+        "fair_controls": {},
         "models": {},
     }
     if args.resume and os.path.exists(args.out_locked):
@@ -475,81 +551,121 @@ def main():
         print(f"[RESUME] Loaded {len(locked_deltas)} locked solutions from {args.out_locked}", flush=True)
 
     # Baseline Uniform TA on Full Dev
-    if args.resume and "Uniform_TA" in locked_deltas and "Uniform_TA" in phaseA_log.get("controls", {}):
-        ta_dev_res = phaseA_log["controls"]["Uniform_TA"]["dev"]
+    if args.resume and "Uniform_TA" in locked_deltas and "Uniform_TA" in phaseA_log.get("fair_controls", {}):
+        ta_dev_res = phaseA_log["fair_controls"]["Uniform_TA"]["dev"]
         print(f"  [RESUME] Uniform_TA: {ta_dev_res['mean']:.3f}%", flush=True)
     else:
         ta_dev_res = eval_merged_delta_batched(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, bs=args.bs)
         locked_deltas["Uniform_TA"] = (dW1_ta.cpu(), db1_ta.cpu(), dW2_ta.cpu(), db2_ta.cpu())
-        phaseA_log["controls"]["Uniform_TA"] = {"dev": {"mean": ta_dev_res["mean"], "per_task": ta_dev_res["per_task"]}, "rel_pert_norm": 0.0}
+        phaseA_log["fair_controls"]["Uniform_TA"] = {"dev": {"mean": ta_dev_res["mean"], "per_task": ta_dev_res["per_task"]}, "rel_pert_norm": 0.0}
         print(f"  [Dev] Uniform_TA: {ta_dev_res['mean']:.3f}% {ta_dev_res['per_task']}", flush=True)
 
-    # Control 1: TaskScalar_EC (D = 3)
-    if args.resume and "TaskScalar_EC" in locked_deltas and "TaskScalar_EC" in phaseA_log.get("controls", {}):
-        ts_best_x = torch.tensor(phaseA_log["controls"]["TaskScalar_EC"]["best_x"], dtype=torch.float32)
-        print(f"  [RESUME] TaskScalar_EC: {phaseA_log['controls']['TaskScalar_EC']['dev']['mean']:.3f}%", flush=True)
+    # Separate Unconstrained Reference: Ref_TaskScalar_Unconstrained (D = 3, full exp incl. db2, eps=None)
+    if args.resume and "Ref_TaskScalar_Unconstrained" in locked_deltas and "Ref_TaskScalar_Unconstrained" in phaseA_log.get("reference_unconstrained", {}):
+        ref_ts_x = torch.tensor(phaseA_log["reference_unconstrained"]["Ref_TaskScalar_Unconstrained"]["best_x"], dtype=torch.float32)
+        print(f"  [RESUME] Ref_TaskScalar_Unconstrained: {phaseA_log['reference_unconstrained']['Ref_TaskScalar_Unconstrained']['dev']['mean']:.3f}%", flush=True)
     else:
-        ts_basis = [
+        ref_ts_basis = [
             (deltas["exp_dW1"][t].float(), deltas["exp_db1"][t].float(), deltas["exp_dW2"][t].float(), deltas["exp_db2"][t].float())
             for t in range(T)
         ]
-        ts_res = run_elitist_de(
-            make_block_perturbation_eval(wrapper, head_list, hb4_inner_list, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, ts_basis, alpha_star, ta_frob_norm, eps_budget=None, bs=args.bs),
-            make_block_perturbation_eval(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, ts_basis, alpha_star, ta_frob_norm, eps_budget=None, bs=args.bs),
-            dim=len(ts_basis), alpha_star=alpha_star, seeds_init=[], seed_rng=2026,
+        ref_ts_res = run_elitist_de(
+            make_block_perturbation_eval(wrapper, head_list, hb4_inner_cat, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, ref_ts_basis, alpha_star, ta_frob_norm, eps_budget=None, bs=bs_inner, slices_concat=slices_inner),
+            make_block_perturbation_eval(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, ref_ts_basis, alpha_star, ta_frob_norm, eps_budget=None, bs=args.bs),
+            dim=len(ref_ts_basis), alpha_star=alpha_star, seeds_init=[], seed_rng=2026,
         )
-        w1_ts, b1_ts, w2_ts, b2_ts, _, ts_rel, _ = apply_budget_and_assemble(
-            dW1_ta, db1_ta, dW2_ta, db2_ta, ts_basis, ts_res["best_x"], alpha_star, ta_frob_norm, eps_budget=None
+        w1_rts, b1_rts, w2_rts, b2_rts, _, rts_rel, _ = apply_budget_and_assemble(
+            dW1_ta, db1_ta, dW2_ta, db2_ta, ref_ts_basis, ref_ts_res["best_x"], alpha_star, ta_frob_norm, eps_budget=None
         )
-        locked_deltas["TaskScalar_EC"] = (w1_ts.cpu(), b1_ts.cpu(), w2_ts.cpu(), b2_ts.cpu())
-        phaseA_log["controls"]["TaskScalar_EC"] = {
-            "dim": len(ts_basis), "best_x": ts_res["best_x"].tolist(),
-            "rel_pert_norm": ts_rel, "fell_back_to_ta": ts_res["fell_back_to_ta"], "dev": ts_res["best_full_dev"],
+        locked_deltas["Ref_TaskScalar_Unconstrained"] = (w1_rts.cpu(), b1_rts.cpu(), w2_rts.cpu(), b2_rts.cpu())
+        phaseA_log["reference_unconstrained"]["Ref_TaskScalar_Unconstrained"] = {
+            "dim": len(ref_ts_basis), "best_x": ref_ts_res["best_x"].tolist(),
+            "carrier": "full_expert_delta_incl_residual_and_db2", "eps_budget": None,
+            "rel_pert_norm": rts_rel, "fell_back_to_ta": ref_ts_res["fell_back_to_ta"], "dev": ref_ts_res["best_full_dev"],
         }
-        ts_best_x = ts_res["best_x"]
-        print(f"  [Dev] TaskScalar_EC (D=3, rel={ts_rel:.3f}): {ts_res['best_full_dev']['mean']:.3f}% {ts_res['best_full_dev']['per_task']}", flush=True)
-        del ts_basis
+        ref_ts_x = ref_ts_res["best_x"]
+        print(f"  [Dev][Ref] Ref_TaskScalar_Unconstrained (D=3, full, unconst, rel={rts_rel:.3f}): {ref_ts_res['best_full_dev']['mean']:.3f}% {ref_ts_res['best_full_dev']['per_task']}", flush=True)
+        del ref_ts_basis
         torch.cuda.empty_cache()
 
-    # Control 2: LayerTask_EC (D = 24)
-    if args.resume and "LayerTask_EC" in locked_deltas and "LayerTask_EC" in phaseA_log.get("controls", {}):
-        print(f"  [RESUME] LayerTask_EC: {phaseA_log['controls']['LayerTask_EC']['dev']['mean']:.3f}%", flush=True)
+    # Fair Control 1: Fair_TaskScalar_Active (D = 3, act_dW1/db1/dW2 only, res & db2 locked at alpha*, eps_budget = 0.35)
+    if args.resume and "Fair_TaskScalar_Active" in locked_deltas and "Fair_TaskScalar_Active" in phaseA_log.get("fair_controls", {}):
+        fts_best_x = torch.tensor(phaseA_log["fair_controls"]["Fair_TaskScalar_Active"]["best_x"], dtype=torch.float32)
+        print(f"  [RESUME] Fair_TaskScalar_Active: {phaseA_log['fair_controls']['Fair_TaskScalar_Active']['dev']['mean']:.3f}%", flush=True)
     else:
-        lt_basis = []
+        fts_basis = [(act_dW1[t], act_db1[t], act_dW2[t], None) for t in range(T)]
+        fts_red = compute_basis_redundancy(fts_basis)
+        fts_res = run_elitist_de(
+            make_block_perturbation_eval(wrapper, head_list, hb4_inner_cat, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, fts_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=bs_inner, slices_concat=slices_inner),
+            make_block_perturbation_eval(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, fts_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=args.bs),
+            dim=len(fts_basis), alpha_star=alpha_star, seeds_init=[ref_ts_x.clone()], seed_rng=2026,
+        )
+        w1_fts, b1_fts, w2_fts, b2_fts, _, fts_rel, _ = apply_budget_and_assemble(
+            dW1_ta, db1_ta, dW2_ta, db2_ta, fts_basis, fts_res["best_x"], alpha_star, ta_frob_norm, eps_budget=args.eps_budget
+        )
+        locked_deltas["Fair_TaskScalar_Active"] = (w1_fts.cpu(), b1_fts.cpu(), w2_fts.cpu(), b2_fts.cpu())
+        phaseA_log["fair_controls"]["Fair_TaskScalar_Active"] = {
+            "dim": len(fts_basis), "controlled_energy_frac": 1.0, "basis_redundancy": fts_red,
+            "carrier": "active_W1_b1_W2_only__res_db2_locked", "eps_budget": float(args.eps_budget),
+            "best_x": fts_res["best_x"].tolist(), "rel_pert_norm": fts_rel,
+            "was_budget_projected": fts_res["was_budget_projected"],
+            "fell_back_to_ta": fts_res["fell_back_to_ta"], "dev": fts_res["best_full_dev"],
+        }
+        fts_best_x = fts_res["best_x"]
+        print(f"  [Dev][Fair] Fair_TaskScalar_Active (D=3, e_frac=1.000, rel={fts_rel:.3f}, proj={fts_res['was_budget_projected']}): {fts_res['best_full_dev']['mean']:.3f}% {fts_res['best_full_dev']['per_task']}", flush=True)
+        del fts_basis
+        torch.cuda.empty_cache()
+
+    # Fair Control 2: Fair_LayerTask_Active (D = 24, act_dW1/db1/dW2 only, res & db2 locked at alpha*, eps_budget = 0.35)
+    if args.resume and "Fair_LayerTask_Active" in locked_deltas and "Fair_LayerTask_Active" in phaseA_log.get("fair_controls", {}):
+        flt_best_x = torch.tensor(phaseA_log["fair_controls"]["Fair_LayerTask_Active"]["best_x"], dtype=torch.float32)
+        print(f"  [RESUME] Fair_LayerTask_Active: {phaseA_log['fair_controls']['Fair_LayerTask_Active']['dev']['mean']:.3f}%", flush=True)
+    else:
+        flt_basis = []
         for t in range(T):
             for l in range(L):
-                z1 = torch.zeros_like(dW1_ta); z1[l] = deltas["exp_dW1"][t, l].float()
-                zb1 = torch.zeros_like(db1_ta); zb1[l] = deltas["exp_db1"][t, l].float()
-                z2 = torch.zeros_like(dW2_ta); z2[l] = deltas["exp_dW2"][t, l].float()
-                zb2 = torch.zeros_like(db2_ta); zb2[l] = deltas["exp_db2"][t, l].float()
-                lt_basis.append((z1, zb1, z2, zb2))
-        lt_seeds = [torch.cat([torch.full((L,), ts_best_x[t].item()) for t in range(T)])]
-        lt_res = run_elitist_de(
-            make_block_perturbation_eval(wrapper, head_list, hb4_inner_list, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, lt_basis, alpha_star, ta_frob_norm, eps_budget=None, bs=args.bs),
-            make_block_perturbation_eval(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, lt_basis, alpha_star, ta_frob_norm, eps_budget=None, bs=args.bs),
-            dim=len(lt_basis), alpha_star=alpha_star, seeds_init=lt_seeds, seed_rng=2026,
+                z1 = torch.zeros_like(dW1_ta); z1[l] = act_dW1[t, l]
+                zb1 = torch.zeros_like(db1_ta); zb1[l] = act_db1[t, l]
+                z2 = torch.zeros_like(dW2_ta); z2[l] = act_dW2[t, l]
+                flt_basis.append((z1, zb1, z2, None))
+        flt_red = compute_basis_redundancy(flt_basis)
+        flt_seeds = [torch.cat([torch.full((L,), fts_best_x[t].item()) for t in range(T)])]
+        flt_res = run_elitist_de(
+            make_block_perturbation_eval(wrapper, head_list, hb4_inner_cat, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, flt_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=bs_inner, slices_concat=slices_inner),
+            make_block_perturbation_eval(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, flt_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=args.bs),
+            dim=len(flt_basis), alpha_star=alpha_star, seeds_init=flt_seeds, seed_rng=2026,
         )
-        w1_lt, b1_lt, w2_lt, b2_lt, _, lt_rel, _ = apply_budget_and_assemble(
-            dW1_ta, db1_ta, dW2_ta, db2_ta, lt_basis, lt_res["best_x"], alpha_star, ta_frob_norm, eps_budget=None
+        w1_flt, b1_flt, w2_flt, b2_flt, _, flt_rel, _ = apply_budget_and_assemble(
+            dW1_ta, db1_ta, dW2_ta, db2_ta, flt_basis, flt_res["best_x"], alpha_star, ta_frob_norm, eps_budget=args.eps_budget
         )
-        locked_deltas["LayerTask_EC"] = (w1_lt.cpu(), b1_lt.cpu(), w2_lt.cpu(), b2_lt.cpu())
-        phaseA_log["controls"]["LayerTask_EC"] = {
-            "dim": len(lt_basis), "best_x": lt_res["best_x"].tolist(),
-            "rel_pert_norm": lt_rel, "fell_back_to_ta": lt_res["fell_back_to_ta"], "dev": lt_res["best_full_dev"],
+        locked_deltas["Fair_LayerTask_Active"] = (w1_flt.cpu(), b1_flt.cpu(), w2_flt.cpu(), b2_flt.cpu())
+        phaseA_log["fair_controls"]["Fair_LayerTask_Active"] = {
+            "dim": len(flt_basis), "controlled_energy_frac": 1.0, "basis_redundancy": flt_red,
+            "carrier": "active_W1_b1_W2_only__res_db2_locked", "eps_budget": float(args.eps_budget),
+            "best_x": flt_res["best_x"].tolist(), "rel_pert_norm": flt_rel,
+            "was_budget_projected": flt_res["was_budget_projected"],
+            "fell_back_to_ta": flt_res["fell_back_to_ta"], "dev": flt_res["best_full_dev"],
         }
-        print(f"  [Dev] LayerTask_EC (D=24, rel={lt_rel:.3f}): {lt_res['best_full_dev']['mean']:.3f}% {lt_res['best_full_dev']['per_task']}", flush=True)
-        del lt_basis
+        flt_best_x = flt_res["best_x"]
+        print(f"  [Dev][Fair] Fair_LayerTask_Active (D=24, e_frac=1.000, rel={flt_rel:.3f}, proj={flt_res['was_budget_projected']}): {flt_res['best_full_dev']['mean']:.3f}% {flt_res['best_full_dev']['per_task']}", flush=True)
+        del flt_basis
         torch.cuda.empty_cache()
         torch.save({"phaseA_log": phaseA_log, "locked_deltas": locked_deltas}, args.out_locked)
 
-    # All 5 Models: Causal-Prune-Only, EC-Region (t,u), EC-LayerRegion (t,l,u)
+    # All 5 Models: Matched Fair Non-Null Task/LayerTask Controls, Causal-Prune-Only, EC-Region (t,u), EC-LayerRegion (t,l,u)
     model_tags: List[str] = []
     for cp in args.ckpts:
         cp_meta = torch.load(cp, map_location="cpu", weights_only=False)
         tag_probe = cp_meta.get("args", {}).get("tag", os.path.basename(cp))
         del cp_meta
         model_tags.append(tag_probe)
-        req_keys = (f"{tag_probe}__CausalPrune", f"{tag_probe}__EC_Region", f"{tag_probe}__EC_LayerRegion")
+        req_keys = (
+            f"{tag_probe}__Fair_TaskScalar_NonNull",
+            f"{tag_probe}__Fair_LayerTask_NonNull",
+            f"{tag_probe}__CausalPrune",
+            f"{tag_probe}__EC_Region",
+            f"{tag_probe}__EC_LayerRegion",
+        )
         if args.resume and tag_probe in phaseA_log.get("models", {}) and all(k in locked_deltas for k in req_keys):
             print(f"\n[RESUME] Skipping completed model [{tag_probe}]", flush=True)
             continue
@@ -565,6 +681,84 @@ def main():
         assert cons_err < 1e-5, f"Additive partition conservation violated for {tag}: {cons_err}"
         m_rank = ranks_data["models"][tag]
         print(f"\n[Dev EC] [{tag}] (partition cons_err={cons_err:.2e})...", flush=True)
+
+        attr_mass = a_hard.sum(dim=-1).clamp(0.0, 1.0)  # [T, L, 3072] == 1 - a_null on active neurons
+        zero_null_carrier = float(a_null[bundle["act_mask"].bool().view(T, L, 3072)].abs().max().item()) < 1e-4
+
+        # Matched Fair TaskScalar (D=3) & LayerTask (D=24) on exact non-null attributed active carrier (res, null, db2 locked at alpha*)
+        if zero_null_carrier:
+            locked_deltas[f"{tag}__Fair_TaskScalar_NonNull"] = locked_deltas["Fair_TaskScalar_Active"]
+            locked_deltas[f"{tag}__Fair_LayerTask_NonNull"] = locked_deltas["Fair_LayerTask_Active"]
+            fts_nn_log = dict(phaseA_log["fair_controls"]["Fair_TaskScalar_Active"])
+            fts_nn_log["reused_fair_active_zero_null"] = True
+            flt_nn_log = dict(phaseA_log["fair_controls"]["Fair_LayerTask_Active"])
+            flt_nn_log["reused_fair_active_zero_null"] = True
+            print(f"  [{tag}] Matched NonNull TaskScalar/LayerTask: exact zero-Null match -> reused Fair_Active", flush=True)
+        else:
+            nn_ts_basis = []
+            nn_ts_e = 0.0
+            for t in range(T):
+                am = attr_mass[t]
+                z1 = am.unsqueeze(-1) * act_dW1[t]
+                zb1 = am * act_db1[t]
+                z2 = am.unsqueeze(1) * act_dW2[t]
+                nn_ts_basis.append((z1, zb1, z2, None))
+                nn_ts_e += float((z1 ** 2).sum().item() + (zb1 ** 2).sum().item() + (z2 ** 2).sum().item())
+            nn_ts_red = compute_basis_redundancy(nn_ts_basis)
+            nn_ts_res = run_elitist_de(
+                make_block_perturbation_eval(wrapper, head_list, hb4_inner_cat, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, nn_ts_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=bs_inner, slices_concat=slices_inner),
+                make_block_perturbation_eval(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, nn_ts_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=args.bs),
+                dim=len(nn_ts_basis), alpha_star=alpha_star, seeds_init=[fts_best_x.clone()], seed_rng=2026,
+            )
+            w1_nnt, b1_nnt, w2_nnt, b2_nnt, _, nnt_rel, _ = apply_budget_and_assemble(
+                dW1_ta, db1_ta, dW2_ta, db2_ta, nn_ts_basis, nn_ts_res["best_x"], alpha_star, ta_frob_norm, eps_budget=args.eps_budget
+            )
+            locked_deltas[f"{tag}__Fair_TaskScalar_NonNull"] = (w1_nnt.cpu(), b1_nnt.cpu(), w2_nnt.cpu(), b2_nnt.cpu())
+            fts_nn_log = {
+                "dim": len(nn_ts_basis), "controlled_energy_frac": nn_ts_e / max(tot_act_energy, 1e-12),
+                "basis_redundancy": nn_ts_red, "reused_fair_active_zero_null": False,
+                "best_x": nn_ts_res["best_x"].tolist(), "rel_pert_norm": nnt_rel,
+                "was_budget_projected": nn_ts_res["was_budget_projected"],
+                "fell_back_to_ta": nn_ts_res["fell_back_to_ta"], "dev": nn_ts_res["best_full_dev"],
+            }
+            print(f"  [{tag}] Fair_TaskScalar_NonNull (D=3, e_frac={fts_nn_log['controlled_energy_frac']:.3f}, rel={nnt_rel:.3f}): {nn_ts_res['best_full_dev']['mean']:.3f}%", flush=True)
+            del nn_ts_basis
+            torch.cuda.empty_cache()
+
+            nn_lt_basis = []
+            nn_lt_e = 0.0
+            for t in range(T):
+                for l in range(L):
+                    am = attr_mass[t, l]
+                    z1 = torch.zeros_like(dW1_ta); z1[l] = am.unsqueeze(-1) * act_dW1[t, l]
+                    zb1 = torch.zeros_like(db1_ta); zb1[l] = am * act_db1[t, l]
+                    z2 = torch.zeros_like(dW2_ta); z2[l] = am.unsqueeze(0) * act_dW2[t, l]
+                    nn_lt_basis.append((z1, zb1, z2, None))
+                    nn_lt_e += float((z1 ** 2).sum().item() + (zb1 ** 2).sum().item() + (z2 ** 2).sum().item())
+            nn_lt_red = compute_basis_redundancy(nn_lt_basis)
+            nn_lt_seeds = [
+                torch.cat([torch.full((L,), nn_ts_res["best_x"][t].item()) for t in range(T)]),
+                flt_best_x.clone(),
+            ]
+            nn_lt_res = run_elitist_de(
+                make_block_perturbation_eval(wrapper, head_list, hb4_inner_cat, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, nn_lt_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=bs_inner, slices_concat=slices_inner),
+                make_block_perturbation_eval(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, nn_lt_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=args.bs),
+                dim=len(nn_lt_basis), alpha_star=alpha_star, seeds_init=nn_lt_seeds, seed_rng=2026,
+            )
+            w1_nnl, b1_nnl, w2_nnl, b2_nnl, _, nnl_rel, _ = apply_budget_and_assemble(
+                dW1_ta, db1_ta, dW2_ta, db2_ta, nn_lt_basis, nn_lt_res["best_x"], alpha_star, ta_frob_norm, eps_budget=args.eps_budget
+            )
+            locked_deltas[f"{tag}__Fair_LayerTask_NonNull"] = (w1_nnl.cpu(), b1_nnl.cpu(), w2_nnl.cpu(), b2_nnl.cpu())
+            flt_nn_log = {
+                "dim": len(nn_lt_basis), "controlled_energy_frac": nn_lt_e / max(tot_act_energy, 1e-12),
+                "basis_redundancy": nn_lt_red, "reused_fair_active_zero_null": False,
+                "best_x": nn_lt_res["best_x"].tolist(), "rel_pert_norm": nnl_rel,
+                "was_budget_projected": nn_lt_res["was_budget_projected"],
+                "fell_back_to_ta": nn_lt_res["fell_back_to_ta"], "dev": nn_lt_res["best_full_dev"],
+            }
+            print(f"  [{tag}] Fair_LayerTask_NonNull (D=24, e_frac={flt_nn_log['controlled_energy_frac']:.3f}, rel={nnl_rel:.3f}): {nn_lt_res['best_full_dev']['mean']:.3f}%", flush=True)
+            del nn_lt_basis
+            torch.cuda.empty_cache()
 
         # Zero-search Causal-Prune-Only on Full Dev: prune (t, l, u) with cat in {true_conflict, harmful_to_merge}
         best_prune_obj = -1e9
@@ -597,9 +791,6 @@ def main():
         locked_deltas[f"{tag}__CausalPrune"] = tuple(x.cpu() for x in best_prune_deltas)
         print(f"  [{tag}] Causal-Prune-Only ({best_prune_rule}, rel={best_prune_rel:.3f}): {best_prune_dev['mean']:.3f}%", flush=True)
 
-        # Keep null, idle residual & db2 strictly locked at alpha* across ALL 5 models (pure D=32 capability control!)
-        tot_act_energy = float((act_dW1 ** 2).sum().item() + (act_dW2 ** 2).sum().item())
-
         # 1) EC-Region (t, u), strictly D = 32 unique capability blocks
         tu_top = m_rank["tu_ranked"][:32]
         assert len({(r["t"], r["u"]) for r in tu_top}) == len(tu_top) == 32, f"Expected 32 unique (t,u) blocks for {tag}"
@@ -613,7 +804,7 @@ def main():
             zb1 = au * act_db1[bt]
             z2 = au.unsqueeze(1) * act_dW2[bt]
             tu_basis.append((z1, zb1, z2, None))
-            tu_energy_ctrl += float((z1 ** 2).sum().item() + (z2 ** 2).sum().item())
+            tu_energy_ctrl += float((z1 ** 2).sum().item() + (zb1 ** 2).sum().item() + (z2 ** 2).sum().item())
             if r["cat_raw"] in ("true_conflict", "harmful_to_merge"):
                 seed_a_tu.append(0.0); seed_b_tu.append(0.25)
             elif r["cat_raw"] in ("source_beneficial", "shared_beneficial"):
@@ -623,7 +814,7 @@ def main():
 
         tu_red = compute_basis_redundancy(tu_basis)
         ec_tu_res = run_elitist_de(
-            make_block_perturbation_eval(wrapper, head_list, hb4_inner_list, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, tu_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=args.bs),
+            make_block_perturbation_eval(wrapper, head_list, hb4_inner_cat, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, tu_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=bs_inner, slices_concat=slices_inner),
             make_block_perturbation_eval(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, tu_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=args.bs),
             dim=len(tu_basis), alpha_star=alpha_star,
             seeds_init=[torch.tensor(seed_a_tu), torch.tensor(seed_b_tu)],
@@ -657,7 +848,7 @@ def main():
             zb1 = torch.zeros_like(db1_ta); zb1[bl] = au * act_db1[bt, bl]
             z2 = torch.zeros_like(dW2_ta); z2[bl] = au.unsqueeze(0) * act_dW2[bt, bl]
             tlu_basis.append((z1, zb1, z2, None))
-            tlu_energy_ctrl += float((z1 ** 2).sum().item() + (z2 ** 2).sum().item())
+            tlu_energy_ctrl += float((z1 ** 2).sum().item() + (zb1 ** 2).sum().item() + (z2 ** 2).sum().item())
             if r["cat_raw"] in ("true_conflict", "harmful_to_merge"):
                 seed_a_tlu.append(0.0); seed_b_tlu.append(0.25)
             elif r["cat_raw"] in ("source_beneficial", "shared_beneficial"):
@@ -667,7 +858,7 @@ def main():
 
         tlu_red = compute_basis_redundancy(tlu_basis)
         ec_tlu_res = run_elitist_de(
-            make_block_perturbation_eval(wrapper, head_list, hb4_inner_list, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, tlu_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=args.bs),
+            make_block_perturbation_eval(wrapper, head_list, hb4_inner_cat, lbl_inner_list, dW1_ta, db1_ta, dW2_ta, db2_ta, tlu_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=bs_inner, slices_concat=slices_inner),
             make_block_perturbation_eval(wrapper, head_list, hb4_full_list, lbl_full_list, dW1_ta, db1_ta, dW2_ta, db2_ta, tlu_basis, alpha_star, ta_frob_norm, eps_budget=args.eps_budget, bs=args.bs),
             dim=len(tlu_basis), alpha_star=alpha_star,
             seeds_init=[torch.tensor(seed_a_tlu), torch.tensor(seed_b_tlu)],
@@ -688,6 +879,9 @@ def main():
 
         phaseA_log["models"][tag] = {
             "partition_cons_err": cons_err,
+            "method_role": "Capability-region parameter reweighting (top-32 causal-impact blocks; not full capability hybridization)",
+            "fair_task_scalar_non_null": fts_nn_log,
+            "fair_layer_task_non_null": flt_nn_log,
             "causal_prune": {"selected_rule": best_prune_rule, "rel_pert_norm": best_prune_rel, "rules": prune_details, "dev": best_prune_dev},
             "ec_region": {
                 "dim": tu_dim, "controlled_energy_frac": tu_efrac,
@@ -714,7 +908,7 @@ def main():
 
     # Free dev GPU & Phase 0 fingerprint tensors cleanly before loading Full Official Test (19,921 imgs)
     n_dev_per_task = list(dev_probe["n_per_task"])
-    del hb4_full_list, hb4_inner_list, dev_probe, act_dW1, act_db1, act_dW2
+    del hb4_full_list, hb4_inner_list, hb4_inner_cat, dev_probe, act_dW1, act_db1, act_dW2
     for bk in ("A_fp", "B_fp_bf16", "H0_mid", "H0_last", "cache"):
         if bk in bundle:
             del bundle[bk]
@@ -762,15 +956,32 @@ def main():
 
     # Exact paired McNemar & Stratified Bootstrap statistical tests on Official Test
     sig_vs_ta = {}
-    sig_vs_taskscalar = {}
-    sig_vs_layertask = {}
+    sig_vs_fair_taskscalar = {}
+    sig_vs_fair_layertask = {}
+    sig_matched_nonnull = {}
     for key in locked_deltas.keys():
-        if key != "Uniform_TA":
+        if key not in ("Uniform_TA", "Ref_TaskScalar_Unconstrained"):
             sig_vs_ta[key] = paired_test_vs_ref(test_corr[key], test_corr["Uniform_TA"], n_test)
-        if key not in ("Uniform_TA", "TaskScalar_EC"):
-            sig_vs_taskscalar[key] = paired_test_vs_ref(test_corr[key], test_corr["TaskScalar_EC"], n_test)
-        if key not in ("Uniform_TA", "TaskScalar_EC", "LayerTask_EC"):
-            sig_vs_layertask[key] = paired_test_vs_ref(test_corr[key], test_corr["LayerTask_EC"], n_test)
+        if key not in ("Uniform_TA", "Ref_TaskScalar_Unconstrained", "Fair_TaskScalar_Active"):
+            sig_vs_fair_taskscalar[key] = paired_test_vs_ref(test_corr[key], test_corr["Fair_TaskScalar_Active"], n_test)
+        if key not in ("Uniform_TA", "Ref_TaskScalar_Unconstrained", "Fair_TaskScalar_Active", "Fair_LayerTask_Active"):
+            sig_vs_fair_layertask[key] = paired_test_vs_ref(test_corr[key], test_corr["Fair_LayerTask_Active"], n_test)
+
+    ref_unconstrained_tests = {
+        "Ref_TaskScalar_Unconstrained__vs__Uniform_TA": paired_test_vs_ref(test_corr["Ref_TaskScalar_Unconstrained"], test_corr["Uniform_TA"], n_test),
+        "Ref_TaskScalar_Unconstrained__vs__Fair_TaskScalar_Active": paired_test_vs_ref(test_corr["Ref_TaskScalar_Unconstrained"], test_corr["Fair_TaskScalar_Active"], n_test),
+    }
+
+    # Exact carrier-matched tests per model: Region / LayerRegion vs same-model NonNull TaskScalar & LayerTask
+    for tag in model_tags:
+        for fam in ("EC_Region", "EC_LayerRegion"):
+            fk = f"{tag}__{fam}"
+            sig_matched_nonnull[f"{fk}__vs__Fair_TaskScalar_NonNull"] = paired_test_vs_ref(
+                test_corr[fk], test_corr[f"{tag}__Fair_TaskScalar_NonNull"], n_test
+            )
+            sig_matched_nonnull[f"{fk}__vs__Fair_LayerTask_NonNull"] = paired_test_vs_ref(
+                test_corr[fk], test_corr[f"{tag}__Fair_LayerTask_NonNull"], n_test
+            )
 
     # BH-FDR over the 5 models vs Uniform TA (separately for EC_Region and EC_LayerRegion)
     for fam in ("EC_Region", "EC_LayerRegion", "CausalPrune"):
@@ -803,8 +1014,10 @@ def main():
         "phaseB_official_test": {
             "metrics": test_metrics,
             "significance_vs_Uniform_TA": sig_vs_ta,
-            "significance_vs_TaskScalar_EC": sig_vs_taskscalar,
-            "significance_vs_LayerTask_EC": sig_vs_layertask,
+            "significance_vs_Fair_TaskScalar_Active": sig_vs_fair_taskscalar,
+            "significance_vs_Fair_LayerTask_Active": sig_vs_fair_layertask,
+            "significance_matched_nonnull_carrier": sig_matched_nonnull,
+            "reference_unconstrained_tests": ref_unconstrained_tests,
             "pairwise_model_tests": pairwise_models,
         },
         "elapsed_sec": time.time() - t0,
@@ -814,8 +1027,9 @@ def main():
         json.dump(out_payload, f, indent=2)
     print(f"SAVED PILLAR 3 -> {args.out} ({time.time()-t0:.1f}s)", flush=True)
 
-    # Combine Pillars 1 + 2 + 3 into a compact consolidated summary JSON
+    # Combine Pillars 0 + 1 + 2 + 3 into a compact consolidated summary JSON
     out_dir = os.path.dirname(os.path.abspath(args.out))
+    p0_path = os.path.join(out_dir, "v50_param_attribution_ledger.json")
     p1_path = os.path.join(out_dir, "v50_sealoff_p1_org.json")
     p2_path = os.path.join(out_dir, "v50_sealoff_p2_causal.json")
     sum_path = os.path.join(out_dir, "v50_final_sealoff_summary.json")
@@ -828,10 +1042,23 @@ def main():
         "pillar3_dev_summary": phaseA_log,
         "pillar3_test_metrics": test_metrics,
         "pillar3_sig_vs_Uniform_TA": sig_vs_ta,
-        "pillar3_sig_vs_TaskScalar_EC": sig_vs_taskscalar,
-        "pillar3_sig_vs_LayerTask_EC": sig_vs_layertask,
+        "pillar3_sig_vs_Fair_TaskScalar_Active": sig_vs_fair_taskscalar,
+        "pillar3_sig_vs_Fair_LayerTask_Active": sig_vs_fair_layertask,
+        "pillar3_sig_matched_nonnull_carrier": sig_matched_nonnull,
+        "pillar3_reference_unconstrained_tests": ref_unconstrained_tests,
         "pillar3_pairwise_models": pairwise_models,
     }
+    if os.path.exists(p0_path):
+        with open(p0_path, "r") as f0:
+            p0 = json.load(f0)
+        summary["pillar0_param_ledger_highlights"] = {
+            tag: {
+                "K_active": m["K_active"],
+                "conservation_checks": m["conservation_checks"],
+                "global_energy_accounting": m["global_energy_accounting"],
+            }
+            for tag, m in p0.get("models", {}).items()
+        }
     if os.path.exists(p1_path):
         with open(p1_path, "r") as f1:
             p1 = json.load(f1)
@@ -852,10 +1079,12 @@ def main():
             p2 = json.load(f2)
         summary["pillar2_highlights"] = {
             tag: {
+                "unit_check_b": m.get("unit_check_b", {}),
                 "n_tlu_blocks": m["n_tlu_blocks"],
                 "n_tu_blocks": m["n_tu_blocks"],
                 "tlu_taxonomy_counts": m["tlu_taxonomy_counts"],
                 "tu_taxonomy_counts": m["tu_taxonomy_counts"],
+                "harmful_strict_ge0_comparison": m.get("harmful_strict_ge0_comparison", {}),
                 "cross_layer_consistency": m["cross_layer_consistency"],
             }
             for tag, m in p2.get("models", {}).items()
