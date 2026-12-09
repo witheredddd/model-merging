@@ -1,0 +1,76 @@
+{
+  "G0.1_conservation": {
+    "err": 0.0,
+    "outside_max": 0.0,
+    "dormant_max": 0.0,
+    "pass": true
+  },
+  "G0.2_zero_ghost": {
+    "ghost_err": 0.0,
+    "pass": true
+  },
+  "G0.3_factorized_and_gram": {
+    "fac_diff": 4.656612873077393e-10,
+    "gram_rel_err": 0.0,
+    "pass": true
+  },
+  "G0.4_no_passthru": {
+    "pass": true
+  },
+  "G0.5_parity_symmetry": {
+    "z_even": 0.0,
+    "p_odd": 0.0,
+    "C_odd": 0.0,
+    "F_odd": 0.0,
+    "b_fp_zero_frac": 0.0,
+    "pass": true
+  },
+  "G0.6_radial_bounds": {
+    "min_margin": 0.019999980926513672,
+    "max_r_u": 1.5150272846221924,
+    "min_rp": 1.0086089372634888,
+    "max_rp": 1.3762582540512085,
+    "pass": true
+  },
+  "G0.7_cone_no_nan": {
+    "coinc_infeasible": true,
+    "has_nan_grad": false,
+    "pass": true
+  },
+  "G0.8_routing_grad": {
+    "grad_enc": 6.392787688103141e-11,
+    "grad_udir": 9.514628668272351e-11,
+    "grad_rho": 1.8508653810977993e-12,
+    "pass": true
+  },
+  "G0.9_slot_reset": {
+    "dorm_drift": 0.0,
+    "mom_slot0": 0.0,
+    "mom_dorm": 0.0,
+    "pass": true
+  },
+  "G0.10_batch_indep_eval": {
+    "diff": 0.0,
+    "pass": true
+  },
+  "G5_ledger_writeback": {
+    "max_err_b5_b11": 0.0,
+    "max_err_b12": 0.0,
+    "per_task": {
+      "0": {
+        "b5_b11_max_err": 0.0,
+        "b12_max_err": 0.0
+      },
+      "1": {
+        "b5_b11_max_err": 0.0,
+        "b12_max_err": 0.0
+      },
+      "2": {
+        "b5_b11_max_err": 0.0,
+        "b12_max_err": 0.0
+      }
+    },
+    "pass": true
+  },
+  "ALL_G0_PASS": true
+}
