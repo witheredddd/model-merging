@@ -114,6 +114,8 @@ def compute_C_S_and_Rgeo(
 
     num_mod_tot = 0.0
     den_base_tot = 0.0
+    cross_tot = 0.0
+    full_tot = 0.0
     rgeo_by_layer: List[float] = []
     cancel_by_layer: List[float] = []
     sum_signed_layer: List[float] = []
@@ -134,6 +136,8 @@ def compute_C_S_and_Rgeo(
         nz_t, nz_m = torch.where(el > 0)
         mod_sq_l = 0.0
         base_sq_l = 0.0
+        cross_l = 0.0
+        full_sq_l = 0.0
         C_l_act = C_b_act.clone()
         S_l_act = torch.zeros((T, K_act, cc.q_max), dtype=torch.float32, device=device)
 
@@ -159,6 +163,8 @@ def compute_C_S_and_Rgeo(
             ae2 = a_nz * (e_nz * e_nz).unsqueeze(-1)  # [N_nz, K_act]
             base_sq_l = float((ae2 * (c_base_nz * c_base_nz).sum(dim=-1)).sum().item())
             mod_sq_l = float((ae2 * (c_mod_nz * c_mod_nz).sum(dim=-1)).sum().item())
+            cross_l = float(2.0 * (ae2 * (c_base_nz * c_mod_nz).sum(dim=-1)).sum().item())
+            full_sq_l = float((ae2 * (c_full_nz * c_full_nz).sum(dim=-1)).sum().item())
 
             C_mod_act = torch.zeros((T, K_act, cc.q_max), dtype=torch.float32, device=device)
             C_mod_act.index_add_(0, nz_t, w_nz.unsqueeze(-1) * c_mod_nz)
@@ -168,6 +174,8 @@ def compute_C_S_and_Rgeo(
 
         num_mod_tot += mod_sq_l
         den_base_tot += base_sq_l
+        cross_tot += cross_l
+        full_tot += full_sq_l
         rgeo_by_layer.append(mod_sq_l / max(base_sq_l, 1e-12))
 
         C_full[:, l, act_idx] = C_l_act
@@ -194,6 +202,9 @@ def compute_C_S_and_Rgeo(
         "R_geo_by_layer": rgeo_by_layer,
         "mod_energy_total": num_mod_tot,
         "base_energy_total": den_base_tot,
+        "cross_energy_total": cross_tot,
+        "full_energy_total": full_tot,
+        "R_geo_note": "Branch squared-norm ratio mod_energy/base_energy only; excludes cross term and region routing.",
         "M0_frob_mean": sum(M0_frob) / max(1, len(M0_frob)),
         "M0_frob_max": max(M0_frob) if M0_frob else 0.0,
         "M0_spec_mean": sum(M0_spec) / max(1, len(M0_spec)),
@@ -313,6 +324,8 @@ def eval_layer_and_local_with_C(
     k_max_cap: int,
     use_sparsity: bool,
     compute_local: bool = True,
+    fixed_f_sp_list: Optional[List[torch.Tensor]] = None,
+    fixed_D_eff_list: Optional[List[torch.Tensor]] = None,
 ) -> Dict[str, object]:
     T, L = cc.T, cc.L
     W1_0, b1_0, w0_eff, dw_eff = bundle["W1_0"], bundle["b1_0"], bundle["w0_eff"], bundle["dw_eff"]
@@ -323,20 +336,33 @@ def eval_layer_and_local_with_C(
     per_l_fvu, per_l_l0 = [], []
     eloc_mid, eloc_b12 = [], []
     preds_all: List[torch.Tensor] = []
+    f_sp_all: List[torch.Tensor] = []
+    d_eff_all: List[torch.Tensor] = []
 
     for l in range(L):
         hl = h_val[l]
-        if theta_custom is None:
-            out_f = cc.encode_layer_f(
-                l, hl, C_sal[:, l], router.active_region_mask,
-                k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sparsity, eval_mode=True,
-            )
+        if fixed_f_sp_list is not None and fixed_D_eff_list is not None:
+            f_sp_l = fixed_f_sp_list[l]
+            d_eff_l = fixed_D_eff_list[l]
+            l0_l = float((f_sp_l > 0).float().sum(dim=(-2, -1)).mean().item())
         else:
-            out_f = encode_with_custom_saliency(
-                cc, l, hl, C_sal[:, l], router.active_region_mask, theta_custom,
-                k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sparsity,
-            )
-        pred = cc.forward_layer_pred(l, out_f["f_sp"], C_pred[:, l], router.active_region_mask, out_f["D_eff_act"])
+            if theta_custom is None:
+                out_f = cc.encode_layer_f(
+                    l, hl, C_sal[:, l], router.active_region_mask,
+                    k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sparsity, eval_mode=True,
+                )
+            else:
+                out_f = encode_with_custom_saliency(
+                    cc, l, hl, C_sal[:, l], router.active_region_mask, theta_custom,
+                    k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sparsity,
+                )
+            f_sp_l = out_f["f_sp"]
+            d_eff_l = out_f["D_eff_act"]
+            l0_l = float(out_f["l0_mean"].item())
+        f_sp_all.append(f_sp_l)
+        d_eff_all.append(d_eff_l)
+
+        pred = cc.forward_layer_pred(l, f_sp_l, C_pred[:, l], router.active_region_mask, d_eff_l)
         preds_all.append(pred)
         a0 = gelu_fns[l](F.linear(hl, W1_0[l], b1_0[l]))
         ml, vl = 0.0, 0.0
@@ -346,7 +372,7 @@ def eval_layer_and_local_with_C(
             ml += float(((pred[t] - tgt) ** 2).sum().item())
             vl += float((tgt ** 2).sum().item())
         per_l_fvu.append(ml / max(vl, 1e-12))
-        per_l_l0.append(float(out_f["l0_mean"].item()))
+        per_l_l0.append(l0_l)
         if l < 7:
             ms_mid += ml; vs_mid += vl
         else:
@@ -356,7 +382,7 @@ def eval_layer_and_local_with_C(
             torch.manual_seed(12345 + l)
             s0, s1 = l * 3072, (l + 1) * 3072
             el = float(cc.compute_local_loss_gram(
-                l, hl, out_f["f_sp"], out_f["D_eff_act"], z_ev[:, s0:s1], p_ev[:, s0:s1],
+                l, hl, f_sp_l, d_eff_l, z_ev[:, s0:s1], p_ev[:, s0:s1],
                 eta_flat[:, s0:s1], act_mask[:, s0:s1], as_ev["a_hard_reg"][:, s0:s1],
                 as_ev["scores_u"][:, s0:s1], as_ev["u_centers"], router, W1_0[l], b1_0[l],
                 act_dW1[:, l], act_db1[:, l], w0_eff[l], dw_eff[:, l], gelu_fns[l],
@@ -377,6 +403,8 @@ def eval_layer_and_local_with_C(
         "e_local_b5_b11": sum(eloc_mid) / max(1, len(eloc_mid)) if eloc_mid else 0.0,
         "e_local_b12": eloc_b12[0] if eloc_b12 else 0.0,
         "preds": preds_all,
+        "f_sp_list": f_sp_all,
+        "D_eff_list": d_eff_all,
     }
 
 
@@ -624,23 +652,34 @@ def inspect_checkpoint(ckpt_path: str, bundle: dict, device: torch.device) -> Di
         bundle, h_val, as_ev, router, cc, C_full, k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sp
     )
 
-    # 5. Fixed-routing ablation: remove geometric modulation (C_base) keeping routing frozen
+    # 5. Fixed-routing ablation: ACTUALLY zero cc.W_g.data inside try/finally while keeping routing frozen
     fixed_routing_ablation: Dict[str, object] = {}
     if geom in ("lorentz", "euclidean"):
-        eval_base_fixed_th = eval_layer_and_local_with_C(
-            bundle, h_val, z_ev, p_ev, as_ev, router, cc,
-            C_pred=C_base, C_sal=C_base, theta_custom=cc.theta_cal,
-            k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sp, compute_local=True,
-        )
-        th_base_recal = (
-            calibrate_custom_thresholds(cc, h_tr_cal, C_base, router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap)
-            if use_sp else torch.zeros_like(cc.theta_cal)
-        )
-        eval_base_recal = eval_layer_and_local_with_C(
-            bundle, h_val, z_ev, p_ev, as_ev, router, cc,
-            C_pred=C_base, C_sal=C_base, theta_custom=th_base_recal,
-            k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sp, compute_local=True,
-        )
+        w_g_bak = cc.W_g.data.clone()
+        try:
+            cc.W_g.data.zero_()
+            eval_base_frozen_mask = eval_layer_and_local_with_C(
+                bundle, h_val, z_ev, p_ev, as_ev, router, cc,
+                C_pred=C_base, C_sal=C_base, theta_custom=cc.theta_cal,
+                k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sp, compute_local=True,
+                fixed_f_sp_list=eval_full["f_sp_list"], fixed_D_eff_list=eval_full["D_eff_list"],
+            )
+            eval_base_fixed_th = eval_layer_and_local_with_C(
+                bundle, h_val, z_ev, p_ev, as_ev, router, cc,
+                C_pred=C_base, C_sal=C_base, theta_custom=cc.theta_cal,
+                k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sp, compute_local=True,
+            )
+            th_base_recal = (
+                calibrate_custom_thresholds(cc, h_tr_cal, C_base, router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap)
+                if use_sp else torch.zeros_like(cc.theta_cal)
+            )
+            eval_base_recal = eval_layer_and_local_with_C(
+                bundle, h_val, z_ev, p_ev, as_ev, router, cc,
+                C_pred=C_base, C_sal=C_base, theta_custom=th_base_recal,
+                k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sp, compute_local=True,
+            )
+        finally:
+            cc.W_g.data.copy_(w_g_bak)
 
         # Relative layer output shift ||F_base - F_full|| / ||F_full||
         num_mid, den_mid, num_b12, den_b12 = 0.0, 0.0, 0.0, 0.0
@@ -655,12 +694,17 @@ def inspect_checkpoint(ckpt_path: str, bundle: dict, device: torch.device) -> Di
                 num_b12 += d2; den_b12 += f2
 
         fixed_routing_ablation = {
+            "wg_actually_zeroed": True,
             "rel_shift_b5_b11_fixed_th": math.sqrt(num_mid / max(den_mid, 1e-12)),
             "rel_shift_b12_fixed_th": math.sqrt(num_b12 / max(den_b12, 1e-12)),
             "full_fvu_b5_b11": eval_full["fvu_b5_b11"],
             "full_fvu_b12": eval_full["fvu_b12"],
             "full_elocal_b5_b11": eval_full["e_local_b5_b11"],
             "full_elocal_b12": eval_full["e_local_b12"],
+            "no_geom_mod_frozen_mask_fvu_b5_b11": eval_base_frozen_mask["fvu_b5_b11"],
+            "no_geom_mod_frozen_mask_fvu_b12": eval_base_frozen_mask["fvu_b12"],
+            "no_geom_mod_frozen_mask_elocal_b5_b11": eval_base_frozen_mask["e_local_b5_b11"],
+            "no_geom_mod_frozen_mask_elocal_b12": eval_base_frozen_mask["e_local_b12"],
             "no_geom_mod_fixed_th_fvu_b5_b11": eval_base_fixed_th["fvu_b5_b11"],
             "no_geom_mod_fixed_th_fvu_b12": eval_base_fixed_th["fvu_b12"],
             "no_geom_mod_fixed_th_elocal_b5_b11": eval_base_fixed_th["e_local_b5_b11"],
@@ -704,6 +748,9 @@ def inspect_checkpoint(ckpt_path: str, bundle: dict, device: torch.device) -> Di
             "R_geo_by_layer": cs_stats["R_geo_by_layer"],
             "mod_energy_total": cs_stats["mod_energy_total"],
             "base_energy_total": cs_stats["base_energy_total"],
+            "cross_energy_total": cs_stats["cross_energy_total"],
+            "full_energy_total": cs_stats["full_energy_total"],
+            "R_geo_note": cs_stats["R_geo_note"],
             "M0_frob_mean": cs_stats["M0_frob_mean"],
             "M0_frob_max": cs_stats["M0_frob_max"],
             "M0_spec_mean": cs_stats["M0_spec_mean"],

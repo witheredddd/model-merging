@@ -318,13 +318,16 @@
         ],
         "mod_energy_total": 0.007624164369190112,
         "base_energy_total": 0.37007036758586764,
+        "cross_energy_total": 0.04215383739210665,
+        "full_energy_total": 0.4198483694344759,
+        "R_geo_note": "Branch squared-norm ratio mod_energy/base_energy only; excludes cross term and region routing.",
         "M0_frob_mean": 4.124224675819278,
         "M0_frob_max": 8.40215015411377,
         "M0_spec_mean": 2.3862028047442436,
         "Wg_frob_mean": 2.6027423525229096,
         "Wg_frob_max": 6.893436908721924,
         "Wg_spec_mean": 2.0260949907824397,
-        "cancellation_overall": 0.40116807620279527,
+        "cancellation_overall": 0.40116807202953175,
         "cancellation_by_layer": [
           0.4871650588181414,
           0.4948765611530075,
@@ -333,28 +336,33 @@
           0.4242869317121335,
           0.31149738298480345,
           0.31200319185341785,
-          0.6351538727851378
+          0.6351538506561584
         ]
       },
       "fixed_routing_ablation": {
-        "rel_shift_b5_b11_fixed_th": 0.10594352925699871,
-        "rel_shift_b12_fixed_th": 0.11065207634915493,
-        "full_fvu_b5_b11": 0.08877612022637509,
+        "wg_actually_zeroed": true,
+        "rel_shift_b5_b11_fixed_th": 0.10594353626737239,
+        "rel_shift_b12_fixed_th": 0.11065203291064617,
+        "full_fvu_b5_b11": 0.0887761214910243,
         "full_fvu_b12": 0.022174857764667467,
         "full_elocal_b5_b11": 0.7662256104605538,
         "full_elocal_b12": 0.6979309916496277,
+        "no_geom_mod_frozen_mask_fvu_b5_b11": 0.09899542513361605,
+        "no_geom_mod_frozen_mask_fvu_b12": 0.03496502114453355,
+        "no_geom_mod_frozen_mask_elocal_b5_b11": 0.7747311847550529,
+        "no_geom_mod_frozen_mask_elocal_b12": 0.7048172950744629,
         "no_geom_mod_fixed_th_fvu_b5_b11": 0.09899542513361605,
         "no_geom_mod_fixed_th_fvu_b12": 0.03496502114453355,
-        "no_geom_mod_fixed_th_elocal_b5_b11": 0.7662256104605538,
-        "no_geom_mod_fixed_th_elocal_b12": 0.6979309916496277,
+        "no_geom_mod_fixed_th_elocal_b5_b11": 0.7747311847550529,
+        "no_geom_mod_fixed_th_elocal_b12": 0.7048172950744629,
         "no_geom_mod_recal_fvu_b5_b11": 0.09899542513361605,
         "no_geom_mod_recal_fvu_b12": 0.03496502114453355,
-        "no_geom_mod_recal_elocal_b5_b11": 0.7662256104605538,
-        "no_geom_mod_recal_elocal_b12": 0.6979309916496277
+        "no_geom_mod_recal_elocal_b5_b11": 0.7747311847550529,
+        "no_geom_mod_recal_elocal_b12": 0.7048172950744629
       },
       "region_level_eval": {
-        "region_fvu_b5_b11_weighted": 1.4754061459341803,
-        "region_fvu_b12_weighted": 1.1719799477187984,
+        "region_fvu_b5_b11_weighted": 1.4754061418326854,
+        "region_fvu_b12_weighted": 1.1719798077328931,
         "region_fvu_b5_b11_inst_stats": {
           "n": 627,
           "min": 0.006312227342277765,
@@ -370,11 +378,11 @@
         "region_fvu_b12_inst_stats": {
           "n": 40,
           "min": 0.27170509099960327,
-          "p05": 0.3022950291633606,
+          "p05": 0.3022949993610382,
           "p25": 0.9324456453323364,
           "p50": 1.262439250946045,
           "p75": 1.7519521713256836,
-          "p95": 3.009599447250366,
+          "p95": 3.0095999240875244,
           "max": 3.5065250396728516,
           "mean": 1.3898749351501465,
           "std": 0.7678905129432678
@@ -382,7 +390,7 @@
       },
       "sparsity_and_b12_probe": {
         "default": {
-          "fvu_b5_b11": 0.08877612022637509,
+          "fvu_b5_b11": 0.0887761214910243,
           "fvu_b12": 0.022174857764667467,
           "l0_b5_b11": 1028.851597377232,
           "l0_b12": 894.8440551757812,
@@ -390,13 +398,13 @@
           "e_local_b12": 0.6979309916496277
         },
         "unsigned_saliency_topk": {
-          "fvu_b5_b11": 0.09141005562157554,
+          "fvu_b5_b11": 0.09141005465803329,
           "fvu_b12": 0.022174857764667467,
           "l0_b5_b11": 247.8665270124163,
           "l0_b12": 183.61793518066406
         },
         "dense_no_topk": {
-          "fvu_b5_b11": 0.08877612022637509,
+          "fvu_b5_b11": 0.0887761214910243,
           "fvu_b12": 0.022174857764667467,
           "l0_b5_b11": 1028.851597377232,
           "l0_b12": 894.8440551757812
