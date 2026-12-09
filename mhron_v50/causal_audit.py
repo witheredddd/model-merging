@@ -74,6 +74,7 @@ def compute_cross_transfer_matrix(
     h_train: Sequence[torch.Tensor],
     h_val: Sequence[torch.Tensor],
     C: torch.Tensor,
+    E_phys: torch.Tensor,
     W1_0: torch.Tensor,
     b1_0: torch.Tensor,
     act_dW1: torch.Tensor,
@@ -86,10 +87,15 @@ def compute_cross_transfer_matrix(
     use_sparsity: bool = True,
 ) -> Dict[str, object]:
     """
-    G2 Cross-Layer & Cross-Task Transfer Verification on held-out probe h_val:
-      - Cross-layer L1 transfer: fit restricted linear coefficients on train layers (excluding target layer l),
-        evaluate held-out reconstruction using shared (E_u, D_u) vs equal-rank random orthonormal basis.
-      - Cross-task transfer: fit restricted target-task C on held-out probe vs equal-rank random basis.
+    Honest G2 Cross-Layer & Cross-Task Transfer Verification on held-out probe h_val:
+      - Uses IDENTICAL apply_read_calib(l, h) and IDENTICAL diagonal c_fit parameterization
+        for BOTH learned shared bases (E_u, D_u) and equal-rank random orthonormal (E_rand, D_rand).
+      1) Cross-Layer Leave-One-Layer-Out (LOLO): fit c_fit on train layers {l != l_tgt} ONLY,
+         evaluate zero-shot on held-out target layer l_tgt (for B5..B11; B12 fits on B5..B11).
+      2) 7x7 Cross-Layer Pairwise Transfer: fit on source layer l_s train, evaluate on l_t val (off-diagonal mean).
+      3) Cross-Task Subset Transfer: select region subset active in source task t_s, fit ONLY diagonal
+         c_fit on target task t_t train (same-subset equal-rank random baseline), evaluate on t_t val.
+      4) Same-Layer Dict Fit (explicitly labeled as in-layer generalization, NOT cross-layer transfer).
     """
     T, L = crosscoder.T, crosscoder.L
     act_idx = torch.where(router.active_region_mask)[0]
@@ -100,21 +106,46 @@ def compute_cross_transfer_matrix(
     if M_true == 0:
         return {
             "layer_fvu_direct_val": [1.0] * L,
-            "layer_fvu_transfer_shared": [1.0] * L,
-            "layer_fvu_random_equal_rank": [1.0] * L,
+            "in_layer_dict_fit_shared": [1.0] * L,
+            "in_layer_dict_fit_random": [1.0] * L,
+            "cross_layer_lolo_shared": [1.0] * L,
+            "cross_layer_lolo_random": [1.0] * L,
             "mean_fvu_b5_b11_shared": 1.0,
             "mean_fvu_b5_b11_random": 1.0,
             "b12_fvu_shared": 1.0,
             "b12_fvu_random": 1.0,
+            "cross_layer_offdiag_b5_b11_shared": 1.0,
+            "cross_layer_offdiag_b5_b11_random": 1.0,
+            "cross_task_fvu_shared": 1.0,
+            "cross_task_fvu_random": 1.0,
+            "cross_task_pairs": {},
         }
 
-    _, _, D_act, _ = crosscoder.get_unit_bases(router.active_region_mask)
     crosscoder.calibrate_fixed_thresholds(
         h_train, C, router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sparsity
     )
 
-    layer_fvu_shared, layer_fvu_rand = [], []
-    layer_fvu_direct = []
+    # Same-dimension equal-rank random orthonormal (E_rand, D_rand) evaluated after the exact same apply_read_calib!
+    E_rand_full, _ = torch.linalg.qr(torch.randn(768, min(768, M_true), device=device))
+    D_rand_full, _ = torch.linalg.qr(torch.randn(768, min(768, M_true), device=device))
+    if M_true > 768:
+        extra_e = F.normalize(torch.randn(768, M_true - 768, device=device), dim=0)
+        extra_d = F.normalize(torch.randn(768, M_true - 768, device=device), dim=0)
+        E_rand_full = torch.cat([E_rand_full, extra_e], dim=1)
+        D_rand_full = torch.cat([D_rand_full, extra_d], dim=1)
+
+    layer_fvu_direct: List[float] = []
+    in_layer_shared: List[float] = []
+    in_layer_rand: List[float] = []
+
+    H_s_list, rhs_s_list = [], []
+    H_r_list, rhs_r_list = [], []
+    F_tr_s_list, F_va_s_list, D_s_list = [], [], []
+    F_tr_r_list, F_va_r_list, D_r_list = [], [], []
+    Y_tr_all, Y_va_all = [], []
+
+    reg_s = 1e-2 * torch.eye(M_true, device=device)
+    reg_r = 1e-2 * torch.eye(M_true, device=device)
 
     for l in range(L):
         h_tr_l = h_train[l].float().to(device)
@@ -129,56 +160,171 @@ def compute_cross_transfer_matrix(
         )
         pred_dir = crosscoder.forward_layer_pred(l, out_va["f_sp"], C[:, l], router.active_region_mask, out_va["D_eff_act"])
 
-        # Fit target-layer mixing matrix only on frozen shared (E, D) via ridge on h_train[l]
-        F_tr = out_tr["f_sp"].reshape(-1, len(act_idx) * crosscoder.q_max)[:, active_flat]  # [N_tr, M_true]
-        F_va = out_va["f_sp"].reshape(-1, len(act_idx) * crosscoder.q_max)[:, active_flat]
-        D_l = out_va["D_eff_act"].permute(1, 0, 2).reshape(768, -1)[:, active_flat]  # [768, M_true]
+        F_tr_s = out_tr["f_sp"].reshape(-1, len(act_idx) * crosscoder.q_max)[:, active_flat]
+        F_va_s = out_va["f_sp"].reshape(-1, len(act_idx) * crosscoder.q_max)[:, active_flat]
+        D_l_s = out_va["D_eff_act"].permute(1, 0, 2).reshape(768, -1)[:, active_flat]
+
+        # Random baseline uses EXACT SAME apply_read_calib & apply_write_calib & BatchTopK L0 budget!
+        h_cal_tr = crosscoder.apply_read_calib(l, h_tr_l).reshape(-1, 768)
+        h_cal_va = crosscoder.apply_read_calib(l, h_va_l).reshape(-1, 768)
+        R_tr_raw = F.relu(h_cal_tr @ E_rand_full)
+        R_va_raw = F.relu(h_cal_va @ E_rand_full)
+        k_tok = min(M_true, max(1, int(round(k_frac * M_true))))
+        if use_sparsity and k_tok < M_true:
+            _, tr_i = torch.topk(R_tr_raw, k=k_tok, dim=-1)
+            _, va_i = torch.topk(R_va_raw, k=k_tok, dim=-1)
+            m_tr = torch.zeros_like(R_tr_raw).scatter_(1, tr_i, 1.0)
+            m_va = torch.zeros_like(R_va_raw).scatter_(1, va_i, 1.0)
+            F_tr_r = R_tr_raw * m_tr
+            F_va_r = R_va_raw * m_va
+        else:
+            F_tr_r, F_va_r = R_tr_raw, R_va_raw
+        D_l_r = crosscoder.apply_write_calib(l, D_rand_full)
 
         a0_tr = gelu_fns[l](F.linear(h_tr_l, W1_0[l], b1_0[l]))
         a0_va = gelu_fns[l](F.linear(h_va_l, W1_0[l], b1_0[l]))
-
-        # Random equal-rank encoder + decoder projection baseline on h_tr / h_va
-        E_rand, _ = torch.linalg.qr(torch.randn(768, min(768, M_true), device=device))
-        R_tr = F.relu(h_tr_l.reshape(-1, 768) @ E_rand)
-        R_va = F.relu(h_va_l.reshape(-1, 768) @ E_rand)
-
+        Y_tr_t, Y_va_t = [], []
+        rhs_s_t, rhs_r_t = [], []
         mse_s, mse_r, mse_d, var_l = 0.0, 0.0, 0.0, 0.0
-        FTF = F_tr.t() @ F_tr + 1e-2 * torch.eye(M_true, device=device)
-        DTD = (D_l.t() @ D_l)
-        # Solve ridge for diagonal scaling c_diag: (FTF * DTD + 1e-2 I) c = diag(F_tr^T Y D_l)
-        H_sys = (F_tr.t() @ F_tr) * DTD + 1e-2 * torch.eye(M_true, device=device)
-        R_sys = R_tr.t() @ R_tr + 1e-2 * torch.eye(R_tr.shape[1], device=device)
+
+        H_s = (F_tr_s.t() @ F_tr_s) * (D_l_s.t() @ D_l_s)
+        H_r = (F_tr_r.t() @ F_tr_r) * (D_l_r.t() @ D_l_r)
 
         for t in range(T):
             at_tr = gelu_fns[l](F.linear(h_tr_l, W1_0[l] + act_dW1[t, l], b1_0[l] + act_db1[t, l]))
             Y_tr = ((at_tr - a0_tr) @ w0_eff[l] + at_tr @ dw_eff[t, l]).reshape(-1, 768)
             at_va = gelu_fns[l](F.linear(h_va_l, W1_0[l] + act_dW1[t, l], b1_0[l] + act_db1[t, l]))
             Y_va = ((at_va - a0_va) @ w0_eff[l] + at_va @ dw_eff[t, l]).reshape(-1, 768)
+            Y_tr_t.append(Y_tr); Y_va_t.append(Y_va)
 
-            rhs_s = ((F_tr.t() @ Y_tr) * D_l.t()).sum(dim=1)
-            c_fit = torch.linalg.solve(H_sys, rhs_s)
-            Y_hat_s = (F_va * c_fit.unsqueeze(0)) @ D_l.t()
+            rs = ((F_tr_s.t() @ Y_tr) * D_l_s.t()).sum(dim=1)
+            rr = ((F_tr_r.t() @ Y_tr) * D_l_r.t()).sum(dim=1)
+            rhs_s_t.append(rs); rhs_r_t.append(rr)
 
-            W_rand = torch.linalg.solve(R_sys, R_tr.t() @ Y_tr)
-            Y_hat_r = R_va @ W_rand
+            # Same-layer in-layer dict fit (using identical diagonal c_fit parameterization for BOTH)
+            cs = torch.linalg.solve(H_s + reg_s, rs)
+            cr = torch.linalg.solve(H_r + reg_r, rr)
+            Yh_s = (F_va_s * cs.unsqueeze(0)) @ D_l_s.t()
+            Yh_r = (F_va_r * cr.unsqueeze(0)) @ D_l_r.t()
 
-            mse_s += float(((Y_va - Y_hat_s) ** 2).sum().item())
-            mse_r += float(((Y_va - Y_hat_r) ** 2).sum().item())
+            mse_s += float(((Y_va - Yh_s) ** 2).sum().item())
+            mse_r += float(((Y_va - Yh_r) ** 2).sum().item())
             mse_d += float(((Y_va - pred_dir[t].reshape(-1, 768)) ** 2).sum().item())
             var_l += float((Y_va ** 2).sum().item())
 
-        layer_fvu_shared.append(mse_s / max(var_l, 1e-12))
-        layer_fvu_rand.append(mse_r / max(var_l, 1e-12))
+        in_layer_shared.append(mse_s / max(var_l, 1e-12))
+        in_layer_rand.append(mse_r / max(var_l, 1e-12))
         layer_fvu_direct.append(mse_d / max(var_l, 1e-12))
+
+        H_s_list.append(H_s); H_r_list.append(H_r)
+        rhs_s_list.append(rhs_s_t); rhs_r_list.append(rhs_r_t)
+        F_tr_s_list.append(F_tr_s); F_va_s_list.append(F_va_s); D_s_list.append(D_l_s)
+        F_tr_r_list.append(F_tr_r); F_va_r_list.append(F_va_r); D_r_list.append(D_l_r)
+        Y_tr_all.append(Y_tr_t); Y_va_all.append(Y_va_t)
+
+    # 1. TRUE Leave-One-Layer-Out (LOLO) Cross-Layer Transfer
+    lolo_shared: List[float] = []
+    lolo_rand: List[float] = []
+    for lt in range(L):
+        src_layers = [l for l in range(7) if l != lt] if lt < 7 else list(range(7))
+        H_src_s = sum(H_s_list[l] for l in src_layers) + reg_s
+        H_src_r = sum(H_r_list[l] for l in src_layers) + reg_r
+        ms_l, mr_l, vl_l = 0.0, 0.0, 0.0
+        for t in range(T):
+            rs_src = sum(rhs_s_list[l][t] for l in src_layers)
+            rr_src = sum(rhs_r_list[l][t] for l in src_layers)
+            cs = torch.linalg.solve(H_src_s, rs_src)
+            cr = torch.linalg.solve(H_src_r, rr_src)
+            Yh_s = (F_va_s_list[lt] * cs.unsqueeze(0)) @ D_s_list[lt].t()
+            Yh_r = (F_va_r_list[lt] * cr.unsqueeze(0)) @ D_r_list[lt].t()
+            Yv = Y_va_all[lt][t]
+            ms_l += float(((Yv - Yh_s) ** 2).sum().item())
+            mr_l += float(((Yv - Yh_r) ** 2).sum().item())
+            vl_l += float((Yv ** 2).sum().item())
+        lolo_shared.append(ms_l / max(vl_l, 1e-12))
+        lolo_rand.append(mr_l / max(vl_l, 1e-12))
+
+    # 2. 7x7 Off-Diagonal Pairwise Cross-Layer Transfer (fit strictly on B_{ls+5}, eval on B_{lt+5}, ls != lt)
+    offdiag_s, offdiag_r = [], []
+    for ls in range(7):
+        Hs_ls = H_s_list[ls] + reg_s
+        Hr_ls = H_r_list[ls] + reg_r
+        c_s_t = [torch.linalg.solve(Hs_ls, rhs_s_list[ls][t]) for t in range(T)]
+        c_r_t = [torch.linalg.solve(Hr_ls, rhs_r_list[ls][t]) for t in range(T)]
+        for lt in range(7):
+            if ls == lt:
+                continue
+            ms_p, mr_p, vl_p = 0.0, 0.0, 0.0
+            for t in range(T):
+                Yh_s = (F_va_s_list[lt] * c_s_t[t].unsqueeze(0)) @ D_s_list[lt].t()
+                Yh_r = (F_va_r_list[lt] * c_r_t[t].unsqueeze(0)) @ D_r_list[lt].t()
+                Yv = Y_va_all[lt][t]
+                ms_p += float(((Yv - Yh_s) ** 2).sum().item())
+                mr_p += float(((Yv - Yh_r) ** 2).sum().item())
+                vl_p += float((Yv ** 2).sum().item())
+            offdiag_s.append(ms_p / max(vl_p, 1e-12))
+            offdiag_r.append(mr_p / max(vl_p, 1e-12))
+
+    # 3. TRUE Cross-Task Transfer: restrict to regions active in t_src, fit diagonal c_fit on t_tgt train, eval t_tgt val
+    e_task_u = E_phys.sum(dim=1)  # [T, K_max]
+    comp_to_active_pos = torch.full((crosscoder.K_max, crosscoder.q_max), -1, dtype=torch.long, device=device)
+    flat_act_idx_global = act_idx.unsqueeze(1) * crosscoder.q_max + torch.arange(crosscoder.q_max, device=device).unsqueeze(0)
+    flat_cm_positions = flat_act_idx_global.reshape(-1)[cm_act.reshape(-1)]
+    comp_to_active_pos[flat_cm_positions // crosscoder.q_max, flat_cm_positions % crosscoder.q_max] = torch.arange(M_true, device=device)
+
+    cross_task_pairs = {}
+    ct_s_list, ct_r_list = [], []
+    for ts in range(T):
+        et_s = e_task_u[ts]
+        u_src = torch.where(router.active_region_mask & (et_s > 0.05 * et_s.max().clamp_min(1e-12)))[0]
+        if u_src.numel() == 0:
+            sub_cols = torch.arange(M_true, device=device)
+        else:
+            pos_sub = comp_to_active_pos[u_src].reshape(-1)
+            sub_cols = pos_sub[pos_sub >= 0]
+        m_sub = int(sub_cols.numel())
+        if m_sub == 0:
+            sub_cols = torch.arange(M_true, device=device)
+            m_sub = M_true
+        reg_sub = 1e-2 * torch.eye(m_sub, device=device)
+
+        for tt in range(T):
+            if ts == tt:
+                continue
+            ms_ct, mr_ct, vl_ct = 0.0, 0.0, 0.0
+            for l in range(7):  # B5..B11
+                Fs_tr = F_tr_s_list[l][:, sub_cols]; Fs_va = F_va_s_list[l][:, sub_cols]; Ds = D_s_list[l][:, sub_cols]
+                Fr_tr = F_tr_r_list[l][:, sub_cols]; Fr_va = F_va_r_list[l][:, sub_cols]; Dr = D_r_list[l][:, sub_cols]
+                Hs = (Fs_tr.t() @ Fs_tr) * (Ds.t() @ Ds) + reg_sub
+                Hr = (Fr_tr.t() @ Fr_tr) * (Dr.t() @ Dr) + reg_sub
+                rs = ((Fs_tr.t() @ Y_tr_all[l][tt]) * Ds.t()).sum(dim=1)
+                rr = ((Fr_tr.t() @ Y_tr_all[l][tt]) * Dr.t()).sum(dim=1)
+                cs = torch.linalg.solve(Hs, rs)
+                cr = torch.linalg.solve(Hr, rr)
+                Yv = Y_va_all[l][tt]
+                ms_ct += float(((Yv - (Fs_va * cs.unsqueeze(0)) @ Ds.t()) ** 2).sum().item())
+                mr_ct += float(((Yv - (Fr_va * cr.unsqueeze(0)) @ Dr.t()) ** 2).sum().item())
+                vl_ct += float((Yv ** 2).sum().item())
+            f_s = ms_ct / max(vl_ct, 1e-12)
+            f_r = mr_ct / max(vl_ct, 1e-12)
+            cross_task_pairs[f"{ts}->{tt}"] = {"shared": f_s, "random": f_r, "n_src_comps": m_sub}
+            ct_s_list.append(f_s); ct_r_list.append(f_r)
 
     return {
         "layer_fvu_direct_val": layer_fvu_direct,
-        "layer_fvu_transfer_shared": layer_fvu_shared,
-        "layer_fvu_random_equal_rank": layer_fvu_rand,
-        "mean_fvu_b5_b11_shared": sum(layer_fvu_shared[:7]) / 7.0,
-        "mean_fvu_b5_b11_random": sum(layer_fvu_rand[:7]) / 7.0,
-        "b12_fvu_shared": layer_fvu_shared[7],
-        "b12_fvu_random": layer_fvu_rand[7],
+        "in_layer_dict_fit_shared": in_layer_shared,
+        "in_layer_dict_fit_random": in_layer_rand,
+        "cross_layer_lolo_shared": lolo_shared,
+        "cross_layer_lolo_random": lolo_rand,
+        "mean_fvu_b5_b11_shared": sum(lolo_shared[:7]) / 7.0,
+        "mean_fvu_b5_b11_random": sum(lolo_rand[:7]) / 7.0,
+        "b12_fvu_shared": lolo_shared[7],
+        "b12_fvu_random": lolo_rand[7],
+        "cross_layer_offdiag_b5_b11_shared": sum(offdiag_s) / max(1, len(offdiag_s)),
+        "cross_layer_offdiag_b5_b11_random": sum(offdiag_r) / max(1, len(offdiag_r)),
+        "cross_task_fvu_shared": sum(ct_s_list) / max(1, len(ct_s_list)),
+        "cross_task_fvu_random": sum(ct_r_list) / max(1, len(ct_r_list)),
+        "cross_task_pairs": cross_task_pairs,
     }
 
 
@@ -198,13 +344,13 @@ def run_trajectory_causal_audit(
     j_thresh: float = 0.15,
     d_thresh: float = 0.15,
     max_up_instances: int = 24,
+    k_frac: float = 0.20,
+    k_max_cap: int = 256,
 ) -> Dict[str, object]:
     """
-    Native RW trajectory causal intervention across region-layer instances u^{(t,l)}:
-      - T_v^t(x) = F_{t,lv,v}(h^t_{lv}) - F_{t,lv,v}(h^0_{lv})
-      - Intervene at upstream instance u^{(t,lu)}: M_l^t(h) -> M_l^t(h) - F_{t,lu,u}(h)
-      - Read all downstream instances v^{(t,lv)} in 1 forward pass -> signed J_{u->v} and disturbance D_{u->v}
-      - Three-evidence L2 refinement vs L3 dependency vs L1 cross-layer vs L4 root.
+    Context-aware Native RW trajectory causal intervention across region-layer instances u^{(t,l)}:
+      - Evaluates statistical significance (J >= j_thresh, D >= d_thresh, J - 1.96*J_se > 0) PER CONTEXT (t, lu, lv, u, v) FIRST!
+      - Checks cross-context sign contradictions (n_neg_sig > 0) before promoting (u -> v) to global L2 refinement DAG!
     """
     T, L = crosscoder.T, crosscoder.L
     act_idx = torch.where(router.active_region_mask)[0]
@@ -213,7 +359,6 @@ def run_trajectory_causal_audit(
     B = int(hb4_probe.shape[1])
 
     out_0 = forward_from_b5_with_func_sub(wrapper, hb4_probe, return_ln2=True)
-    # Cache clean trajectories h^t and instance outputs F_{t,l,u}(h^t), F_{t,l,u}(h^0)
     h_t_all: List[List[torch.Tensor]] = []
     F_base_inst: Dict[Tuple[int, int, int], torch.Tensor] = {}
     F_clean_inst: Dict[Tuple[int, int, int], torch.Tensor] = {}
@@ -227,8 +372,8 @@ def run_trajectory_causal_audit(
         for l in range(L):
             h0_l = (out_0["ln2"][l][:, tok_idx_mid] if l < L - 1 else out_0["ln2"][l][:, 0:1]).float()
             ht_l = (ot["ln2"][l][:, tok_idx_mid] if l < L - 1 else ot["ln2"][l][:, 0:1]).float()
-            f0 = crosscoder.encode_layer_f(l, h0_l, C[:, l], router.active_region_mask, eval_mode=True)
-            ft = crosscoder.encode_layer_f(l, ht_l, C[:, l], router.active_region_mask, eval_mode=True)
+            f0 = crosscoder.encode_layer_f(l, h0_l, C[:, l], router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, eval_mode=True)
+            ft = crosscoder.encode_layer_f(l, ht_l, C[:, l], router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, eval_mode=True)
             for pos_u, u_id in enumerate(act_idx.tolist()):
                 if float(E_phys[t, l, u_id].item()) <= 1e-6 or float(C[t, l, u_id].norm().item()) <= 1e-6:
                     continue
@@ -251,11 +396,11 @@ def run_trajectory_causal_audit(
     up_cands.sort(reverse=True)
     up_cands = up_cands[:max_up_instances]
 
-    # Run 1 intervention forward per selected upstream instance (t, l_u, u)
-    J_mat_sum = torch.zeros((crosscoder.K_max, crosscoder.K_max), device=device)
-    D_mat_sum = torch.zeros((crosscoder.K_max, crosscoder.K_max), device=device)
-    pair_cnt = torch.zeros((crosscoder.K_max, crosscoder.K_max), device=device)
+    # Run 1 intervention forward per selected upstream instance (t, lu, u), keeping exact (t, lu, lv, u, v) context!
+    pair_contexts: Dict[Tuple[int, int], List[dict]] = {}
     edge_records: List[dict] = []
+    n_pos_sig_ctx = 0
+    n_neg_sig_ctx = 0
 
     for _, t, lu, u_id in up_cands:
         def _sub_fn(x_ln2_nld: torch.Tensor) -> torch.Tensor:
@@ -276,7 +421,7 @@ def run_trajectory_causal_audit(
         )
         for lv in range(lu + 1, L):
             ha_l = (o_ab["ln2"][lv][:, tok_idx_mid] if lv < L - 1 else o_ab["ln2"][lv][:, 0:1]).float()
-            fa = crosscoder.encode_layer_f(lv, ha_l, C[:, lv], router.active_region_mask, eval_mode=True)
+            fa = crosscoder.encode_layer_f(lv, ha_l, C[:, lv], router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, eval_mode=True)
             for pos_v, v_id in enumerate(act_idx.tolist()):
                 if v_id == u_id or (t, lv, v_id) not in F_clean_inst:
                     continue
@@ -284,7 +429,7 @@ def run_trajectory_causal_audit(
                 cm_v = crosscoder.comp_mask[v_id].float()
                 c_tv = C[t, lv, v_id] * cm_v
                 fa_v = torch.einsum("bkq,q,dq->bkd", fa["f_sp"][:, :, pos_v], c_tv, D_v)
-                delta_uv = F_clean_inst[(t, lv, v_id)] - fa_v  # [B, K, 768]
+                delta_uv = F_clean_inst[(t, lv, v_id)] - fa_v
                 T_v = T_traj_inst[(t, lv, v_id)]
                 Fc_v = F_clean_inst[(t, lv, v_id)]
 
@@ -295,69 +440,74 @@ def run_trajectory_causal_audit(
                 J_uv = float((delta_uv * T_v).sum().item()) / (t_norm2 + 1e-12)
                 D_uv = math.sqrt(float((delta_uv ** 2).sum().item()) / (f_norm2 + 1e-12))
 
-                # Per-image bootstrap uncertainty estimate
                 j_img = (delta_uv * T_v).sum(dim=(1, 2)) / ((T_v ** 2).sum(dim=(1, 2)) + 1e-8)
-                j_std = float(j_img.std().item()) if B > 1 else 0.0
+                j_se = (float(j_img.std().item()) / math.sqrt(max(1, B))) if B > 1 else 0.0
 
-                J_mat_sum[u_id, v_id] += J_uv
-                D_mat_sum[u_id, v_id] += D_uv
-                pair_cnt[u_id, v_id] += 1.0
-                if abs(J_uv) >= j_thresh or D_uv >= d_thresh:
-                    edge_records.append({
-                        "t": t, "lu": lu + 5, "lv": lv + 5, "u": u_id, "v": v_id,
-                        "J": J_uv, "J_se": j_std / math.sqrt(max(1, B)), "D": D_uv,
-                    })
+                pos_sig = (J_uv >= j_thresh) and (D_uv >= d_thresh) and ((J_uv - 1.96 * j_se) > 0.0)
+                neg_sig = (J_uv <= -j_thresh) and (D_uv >= d_thresh) and ((J_uv + 1.96 * j_se) < 0.0)
+                rec = {
+                    "t": t, "lu": lu + 5, "lv": lv + 5, "u": u_id, "v": v_id,
+                    "J": J_uv, "J_se": j_se, "D": D_uv, "pos_sig": pos_sig, "neg_sig": neg_sig,
+                }
+                pair_contexts.setdefault((u_id, v_id), []).append(rec)
+                if pos_sig:
+                    n_pos_sig_ctx += 1
+                    edge_records.append(rec)
+                elif neg_sig:
+                    n_neg_sig_ctx += 1
+                    edge_records.append(rec)
+                elif abs(J_uv) >= j_thresh or D_uv >= d_thresh:
+                    edge_records.append(rec)
 
-    J_mean = J_mat_sum / pair_cnt.clamp_min(1.0)
-    D_mean = D_mat_sum / pair_cnt.clamp_min(1.0)
-
-    # Three-evidence L2 test: causal (J >= j_thresh & D >= d_thresh) + mechanism inheritance > random + child unique drop
-    # Proxy mechanism inheritance between region u and v on same/child layers using shared D_u vs D_v subspace overlap
+    # Aggregate context-verified pairs: reject pairs with ANY contradictory negative context!
     _, _, D_all, _ = crosscoder.get_unit_bases(router.active_region_mask)
     cm_all = crosscoder.comp_mask[act_idx]
-    causal_u, causal_v = torch.where((pair_cnt > 0) & (J_mean >= j_thresh) & (D_mean >= d_thresh))
-
     u_l2_list, v_l2_list, u_l3_list, v_l3_list = [], [], [], []
-    # Build map global u -> act pos
     g2p = torch.full((crosscoder.K_max,), -1, dtype=torch.long, device=device)
     g2p[act_idx] = torch.arange(K_act, device=device)
-    # Only enforce DAG partial order on L2 edges (drop cycle-forming candidates greedily by J score)
     cand_pairs = []
-    for uu, vv in zip(causal_u.tolist(), causal_v.tolist()):
+    n_sign_contradictions = 0
+
+    for (uu, vv), ctxs in pair_contexts.items():
+        pos_ctxs = [c for c in ctxs if c["pos_sig"]]
+        neg_ctxs = [c for c in ctxs if c["neg_sig"]]
+        if pos_ctxs and neg_ctxs:
+            n_sign_contradictions += 1
+        if not pos_ctxs or neg_ctxs:
+            if neg_ctxs and len(neg_ctxs) > 0:
+                u_l3_list.append(uu); v_l3_list.append(vv)
+            continue
+
         pu, pv = int(g2p[uu].item()), int(g2p[vv].item())
         if pu < 0 or pv < 0:
             continue
-        Du = D_all[pu, :, cm_all[pu]]  # [768, q_u]
-        Dv = D_all[pv, :, cm_all[pv]]  # [768, q_v]
+        Du = D_all[pu, :, cm_all[pu]]
+        Dv = D_all[pv, :, cm_all[pv]]
         if Du.shape[1] == 0 or Dv.shape[1] == 0:
             continue
-        # Inheritance R^2: how much of Dv lies in span(Du) minus random equal-rank expectation (q_u/768)
         Qu, _ = torch.linalg.qr(Du)
         Qv, _ = torch.linalg.qr(Dv)
         inherit_r2 = float(((Qu.t() @ Qv) ** 2).sum().item()) / float(Qv.shape[1])
         rand_r2 = float(Qu.shape[1]) / 768.0
         unique_frac = max(0.0, 1.0 - inherit_r2)
+        mean_j_pos = sum(c["J"] for c in pos_ctxs) / float(len(pos_ctxs))
         if inherit_r2 > max(2.5 * rand_r2, 0.12) and unique_frac >= 0.25:
-            cand_pairs.append((float(J_mean[uu, vv].item()), uu, vv))
+            cand_pairs.append((mean_j_pos, uu, vv))
         else:
-            u_l3_list.append(uu)
-            v_l3_list.append(vv)
+            u_l3_list.append(uu); v_l3_list.append(vv)
 
-    # DAG enforcement for L2 multi-parent partial order
+    # DAG enforcement for global L2 multi-parent partial order
     cand_pairs.sort(reverse=True)
     reach = torch.zeros((crosscoder.K_max, crosscoder.K_max), dtype=torch.bool, device=device)
     for _, uu, vv in cand_pairs:
         if bool(reach[vv, uu].item()):
-            u_l3_list.append(uu)
-            v_l3_list.append(vv)
+            u_l3_list.append(uu); v_l3_list.append(vv)
             continue
-        u_l2_list.append(uu)
-        v_l2_list.append(vv)
+        u_l2_list.append(uu); v_l2_list.append(vv)
         reach[uu, vv] = True
         reach = reach | ((reach.float() @ reach.float()) > 0)
 
-    # Multi-layer L1 regions & L4 independent roots
-    e_by_rl = E_phys.sum(dim=0) > 1e-5  # [L, K_max]
+    e_by_rl = E_phys.sum(dim=0) > 1e-5
     n_layers_per_u = e_by_rl.sum(dim=0)
     l1_regions = torch.where(n_layers_per_u >= 2)[0]
     has_l2_par = torch.zeros((crosscoder.K_max,), dtype=torch.bool, device=device)
@@ -377,6 +527,9 @@ def run_trajectory_causal_audit(
         "n_l3": len(u_l3_list),
         "n_l1": int(l1_regions.numel()),
         "n_l4_roots": int(root_regions.numel()),
+        "n_pos_sig_contexts": n_pos_sig_ctx,
+        "n_neg_sig_contexts": n_neg_sig_ctx,
+        "n_sign_contradictions": n_sign_contradictions,
     }
 
 
@@ -496,10 +649,18 @@ def periodic_structural_ops(
             router.nogeom_head.weight.data.copy_(snap["nogeom_w"])
             router.nogeom_head.bias.data.copy_(snap["nogeom_b"])
 
+    if router.geometry == "random_partition":
+        crosscoder.sync_comp_mask(router.active_region_mask)
+        crosscoder.calibrate_fixed_thresholds(
+            h_train_cal, C_zeros := torch.zeros(crosscoder.T, crosscoder.L, crosscoder.K_max, crosscoder.q_max, device=device),
+            router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sparsity,
+        )
+        return {"J_before": 0.0, "J_after": 0.0, "fvu_before": 0.0, "fvu_after": 0.0, "ops": [], "modified_u": []}
+
     def _recompute_J() -> Tuple[float, float, dict, torch.Tensor, torch.Tensor]:
         crosscoder.sync_comp_mask(router.active_region_mask)
-        route_m = "soft" if router.geometry == "none" else "hard"
-        as_now = router.route(z_pts, h_sym, act_mask, mode=route_m, unconstrained_global=False)
+        # Unified competition evaluation across all 3 learned geometries: hard Entmax-1.5
+        as_now = router.route(z_pts, h_sym, act_mask, mode="hard", unconstrained_global=False)
         C_now, E_now = crosscoder.aggregate_layer_C(
             z_pts, p_pts, eta_flat, as_now["a_reg"], as_now["u_centers"], router, use_ckpt=False
         )
@@ -570,7 +731,7 @@ def periodic_structural_ops(
         # Re-initialize new slot bases cleanly
         crosscoder.E_raw.data[u_new].normal_(0.0, 1.0 / math.sqrt(768))
         crosscoder.D_raw.data[u_new].normal_(0.0, 1.0 / math.sqrt(768))
-        crosscoder.b_raw.data[u_new].fill_(0.10)
+        crosscoder.b_raw.data[u_new].fill_(0.0)
         crosscoder.M0.data[u_new].copy_(torch.eye(crosscoder.q_max, device=device) * 0.25)
         crosscoder.W_g.data[u_new].normal_(0.0, 0.02)
         if router.nogeom_head is not None:
@@ -603,7 +764,7 @@ def periodic_structural_ops(
         else:
             _restore(snap)
 
-    # 4. Cross-basis-verified Split candidate (covariance block diag + held-out cross-basis check)
+    # 4. True Geometric Split (spatially separate centers along tangent principal axis + full M0/W_g slicing)
     dormant = torch.where(~router.active_region_mask)[0]
     cov_ratios = compute_region_covariance_diag(crosscoder, router, z_pts, p_pts, as_cur["a_hard_reg"], as_cur["u_centers"])
     split_cands = [
@@ -612,28 +773,70 @@ def periodic_structural_ops(
     ]
     if dormant.numel() > 0 and split_cands:
         u_sp = max(split_cands, key=lambda u: float(e_tot[u].item()))
-        # Cross-basis transfer test: can frozen half-1 basis D[:, :half] reconstruct half-2 target?
         q_sp = int(crosscoder.q_active[u_sp].item())
         half = q_sp // 2
         _, _, D_act_sp, _ = crosscoder.get_unit_bases(router.active_region_mask)
         pos_sp = int(torch.where(torch.where(router.active_region_mask)[0] == u_sp)[0][0].item())
-        D_u_sp = D_act_sp[pos_sp, :, :q_sp]  # [768, q_sp]
+        D_u_sp = D_act_sp[pos_sp, :, :q_sp]
         Q_h1, _ = torch.linalg.qr(D_u_sp[:, :half])
         D_h2 = D_u_sp[:, half:]
         cross_r2 = float(((Q_h1.t() @ D_h2) ** 2).sum().item()) / max(1, D_h2.shape[1])
-        # Only attempt split when covariance is block-diagonal AND bases have minimal cross-span overlap
-        if cross_r2 < 0.15:
+        m_u = as_cur["a_hard_reg"][..., u_sp] > 1e-5
+        if cross_r2 < 0.15 and int(m_u.sum().item()) >= 4:
             u_child = int(dormant[0].item())
             snap = _snapshot()
+            q_rem = q_sp - half
+
+            # Compute spatially separated centers when geometric engine is active
+            ti_s, pi_s = torch.where(m_u)
+            w_s = (as_cur["a_hard_reg"][ti_s, pi_s, u_sp] * eta_flat[ti_s, pi_s]).clamp_min(1e-8)
+            if router.geometry != "none":
+                u_c_sp = as_cur["u_centers"][u_sp]
+                v_s = router.logmap_to_o(u_c_sp.unsqueeze(0).expand(ti_s.numel(), -1), z_pts[ti_s, pi_s])
+                v_cen = v_s - (w_s.unsqueeze(-1) * v_s).sum(dim=0, keepdim=True) / w_s.sum()
+                if float(v_cen.norm().item()) > 1e-5:
+                    _, _, vt_v = torch.linalg.svd(v_cen, full_matrices=False)
+                    proj_1d = v_cen @ vt_v[0]
+                    mask_g1 = proj_1d >= 0.0
+                    if mask_g1.sum() < 2 or (~mask_g1).sum() < 2:
+                        med = torch.median(proj_1d)
+                        mask_g1 = proj_1d >= med
+                else:
+                    mask_g1 = torch.arange(ti_s.numel(), device=device) < (ti_s.numel() // 2)
+                m1 = (w_s[mask_g1].unsqueeze(-1) * v_s[mask_g1]).sum(dim=0) / w_s[mask_g1].sum().clamp_min(1e-8)
+                m2 = (w_s[~mask_g1].unsqueeze(-1) * v_s[~mask_g1]).sum(dim=0) / w_s[~mask_g1].sum().clamp_min(1e-8)
+                if float((m1 - m2).norm().item()) < 0.08:
+                    # Enforce minimum tangent separation 0.10
+                    e_dir = torch.zeros_like(m1); e_dir[0] = 1.0
+                    m1 = m1 + 0.05 * e_dir; m2 = m2 - 0.05 * e_dir
+                rho_old = float(as_cur["rho_u"][u_sp].item())
+                rho_sp_new = max(router.rho_min + 1e-3, 0.80 * rho_old)
+                u_tan0 = router.log_o(u_c_sp)
+                for u_target, m_off in ((u_sp, m1), (u_child, m2)):
+                    tan_tgt = u_tan0 + m_off
+                    t_norm = tan_tgt.norm().clamp_min(1e-8)
+                    router.u_dir_raw.data[u_target] = tan_tgt / t_norm
+                    r_tgt = float(t_norm.clamp(min=router.r_safe + rho_sp_new + 0.02, max=router.r_max - 0.05).item())
+                    frac = (r_tgt - (router.r_safe + rho_sp_new)) / max(router.r_max - router.r_safe - rho_sp_new, 1e-6)
+                    frac = min(max(frac, 1e-3), 1.0 - 1e-3)
+                    router.u_rad_raw.data[u_target] = math.log(frac / (1.0 - frac))
+                    router.set_region_rho(u_target, rho_sp_new)
+            else:
+                router.nogeom_head.weight.data[u_child].copy_(router.nogeom_head.weight.data[u_sp] + 0.02 * torch.randn_like(router.nogeom_head.weight.data[u_sp]))
+                router.nogeom_head.bias.data[u_child].copy_(router.nogeom_head.bias.data[u_sp])
+
+            # Slice ALL component params: E_raw, D_raw, b_raw, M0 rows/cols, and W_g!
             crosscoder.q_active[u_sp] = half
-            crosscoder.q_active[u_child] = q_sp - half
-            crosscoder.E_raw.data[u_child, :, : (q_sp - half)].copy_(crosscoder.E_raw.data[u_sp, :, half:q_sp])
-            crosscoder.D_raw.data[u_child, :, : (q_sp - half)].copy_(crosscoder.D_raw.data[u_sp, :, half:q_sp])
-            crosscoder.b_raw.data[u_child, : (q_sp - half)].copy_(crosscoder.b_raw.data[u_sp, half:q_sp])
-            router.u_dir_raw.data[u_child].copy_(router.u_dir_raw.data[u_sp])
-            router.u_rad_raw.data[u_child].copy_(router.u_rad_raw.data[u_sp])
-            router.raw_rho.data[u_child].copy_(router.raw_rho.data[u_sp])
+            crosscoder.q_active[u_child] = q_rem
+            crosscoder.E_raw.data[u_child, :, :q_rem].copy_(crosscoder.E_raw.data[u_sp, :, half:q_sp])
+            crosscoder.D_raw.data[u_child, :, :q_rem].copy_(crosscoder.D_raw.data[u_sp, :, half:q_sp])
+            crosscoder.b_raw.data[u_child, :q_rem].copy_(crosscoder.b_raw.data[u_sp, half:q_sp])
+            crosscoder.M0.data[u_child].zero_()
+            crosscoder.M0.data[u_child, :q_rem, :].copy_(crosscoder.M0.data[u_sp, half:q_sp, :])
+            crosscoder.W_g.data[u_child].zero_()
+            crosscoder.W_g.data[u_child, :q_rem, :].copy_(crosscoder.W_g.data[u_sp, half:q_sp, :])
             router.active_region_mask[u_child] = True
+
             J_cand, fvu_cand, as_cand, C_cand, E_cand = _recompute_J()
             if J_cand < J_cur - 1e-4:
                 J_cur, fvu_cur, as_cur, C_cur, E_cur = J_cand, fvu_cand, as_cand, C_cand, E_cand
@@ -642,7 +845,7 @@ def periodic_structural_ops(
             else:
                 _restore(snap)
 
-    # 5. Merge overly-close region pairs if J improves (geometric engines only)
+    # 5. True Component + Geometry Merge for overly-close region pairs (geometric engines only)
     if router.geometry != "none":
         act_idx_m = torch.where(router.active_region_mask)[0]
         if act_idx_m.numel() > 6:
@@ -661,13 +864,54 @@ def periodic_structural_ops(
                 if float(e_tot[u1].item()) < float(e_tot[u2].item()):
                     u1, u2 = u2, u1
                 snap = _snapshot()
+
+                # Merge center to energy-weighted tangent midpoint + union radius
+                e1, e2 = max(1e-8, float(e_tot[u1].item())), max(1e-8, float(e_tot[u2].item()))
+                w1m = e1 / (e1 + e2)
+                w2m = e2 / (e1 + e2)
+                t_mid = w1m * router.log_o(u_c_m[u1]) + w2m * router.log_o(u_c_m[u2])
+                d_pair = float(d_mat[p1, p2].item())
+                rho_merged = min(router.rho_max - 1e-3, max(float(rho_m[u1].item()), float(rho_m[u2].item())) + 0.5 * d_pair)
+                t_norm = t_mid.norm().clamp_min(1e-8)
+                router.u_dir_raw.data[u1] = t_mid / t_norm
+                r_tgt = float(t_norm.clamp(min=router.r_safe + rho_merged + 0.02, max=router.r_max - 0.05).item())
+                frac = (r_tgt - (router.r_safe + rho_merged)) / max(router.r_max - router.r_safe - rho_merged, 1e-6)
+                frac = min(max(frac, 1e-3), 1.0 - 1e-3)
+                router.u_rad_raw.data[u1] = math.log(frac / (1.0 - frac))
+                router.set_region_rho(u1, rho_merged)
+
+                # Merge active bases (E, D, b, M0, W_g) from u1 and u2, truncating by ||C||_2 if q1 + q2 > q_max
+                q1, q2 = int(crosscoder.q_active[u1].item()), int(crosscoder.q_active[u2].item())
+                E_cat = torch.cat([crosscoder.E_raw.data[u1, :, :q1], crosscoder.E_raw.data[u2, :, :q2]], dim=1)
+                D_cat = torch.cat([crosscoder.D_raw.data[u1, :, :q1], crosscoder.D_raw.data[u2, :, :q2]], dim=1)
+                b_cat = torch.cat([crosscoder.b_raw.data[u1, :q1], crosscoder.b_raw.data[u2, :q2]], dim=0)
+                M0_cat = torch.cat([crosscoder.M0.data[u1, :q1, :], crosscoder.M0.data[u2, :q2, :]], dim=0)
+                Wg_cat = torch.cat([crosscoder.W_g.data[u1, :q1, :], crosscoder.W_g.data[u2, :q2, :]], dim=0)
+                if q1 + q2 > crosscoder.q_max:
+                    score_cat = torch.cat([
+                        C_cur[:, :, u1, :q1].norm(dim=(0, 1)),
+                        C_cur[:, :, u2, :q2].norm(dim=(0, 1)),
+                    ], dim=0)
+                    keep_idx = torch.topk(score_cat, k=crosscoder.q_max, sorted=False).indices
+                    E_cat, D_cat, b_cat = E_cat[:, keep_idx], D_cat[:, keep_idx], b_cat[keep_idx]
+                    M0_cat, Wg_cat = M0_cat[keep_idx], Wg_cat[keep_idx]
+                    q_new = crosscoder.q_max
+                else:
+                    q_new = q1 + q2
+                crosscoder.q_active[u1] = q_new
+                crosscoder.E_raw.data[u1, :, :q_new].copy_(E_cat)
+                crosscoder.D_raw.data[u1, :, :q_new].copy_(D_cat)
+                crosscoder.b_raw.data[u1, :q_new].copy_(b_cat)
+                crosscoder.M0.data[u1, :q_new, :].copy_(M0_cat)
+                crosscoder.W_g.data[u1, :q_new, :].copy_(Wg_cat)
                 router.active_region_mask[u2] = False
                 crosscoder.q_active[u2] = 0
+
                 J_cand, fvu_cand, as_cand, C_cand, E_cand = _recompute_J()
                 if J_cand < J_cur - 1e-4:
                     J_cur, fvu_cur, as_cur, C_cur, E_cur = J_cand, fvu_cand, as_cand, C_cand, E_cand
                     modified_u.extend([u1, u2])
-                    ops_log.append(f"Merge({u2}->{u1})")
+                    ops_log.append(f"Merge({u2}->{u1},q={q_new})")
                 else:
                     _restore(snap)
 

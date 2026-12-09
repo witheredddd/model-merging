@@ -236,10 +236,32 @@ def run_g0_suite(
     g0_6_pass = (min_margin >= -1e-6) and (max_ru <= router.r_max + 1e-6) and (min_rp >= enc.r_safe - 1e-6) and (max_rp <= enc.r_max + 1e-6) and zero_dir_ok
     print(f"[G0.6] min(r_u-rho_u-r_safe)={min_margin:.4f}, max_r_u={max_ru:.3f}, r_pts in [{min_rp:.3f},{max_rp:.3f}], zero_dir_ok={zero_dir_ok} -> PASS={g0_6_pass}")
 
-    # === G0.7: Exact No-Tanh Ball-in-Cone & Zero NaN Gradients (Infeasible + Coincident + Feasible) ===
-    u_test = torch.tensor([0, 0, 1], device=device)
-    v_test = torch.tensor([0, 1, 2], device=device)  # [coincident(0->0), pair(0->1), pair(1->2)]
-    # Force pair 1 to be close (< rho_v) and pair 2 to be far
+    # === G0.7: Exact No-Tanh Ball-in-Cone Across ALL 4 Controlled Regimes ===
+    # 0: Coincident (d=0), 1: Non-coincident infeasible (d=0.12 < rho_v=0.25),
+    # 2: Feasible & inside cone (radially outward d=0.70, Xi=0 < omega),
+    # 3: Feasible & outside cone (orthogonal at d=0.70, Xi~pi/2 > omega)
+    router.set_region_rho(0, 0.25)
+    router.set_region_rho(1, 0.25)
+    router.set_region_rho(2, 0.25)
+    router.set_region_rho(3, 0.25)
+    with torch.no_grad():
+        e0 = torch.zeros(16, device=device); e0[0] = 1.0
+        e1 = torch.zeros(16, device=device); e1[1] = 1.0
+        def _set_ball(uid: int, tan_vec: torch.Tensor, rho_v_val: float):
+            tn = tan_vec.norm().clamp_min(1e-8)
+            router.u_dir_raw.data[uid] = tan_vec / tn
+            frac = (float(tn.item()) - (router.r_safe + rho_v_val)) / max(router.r_max - router.r_safe - rho_v_val, 1e-6)
+            frac = min(max(frac, 1e-4), 1.0 - 1e-4)
+            router.u_rad_raw.data[uid] = math.log(frac / (1.0 - frac))
+        _set_ball(0, e0 * 0.90, 0.25)
+        _set_ball(1, e0 * 1.02, 0.25)  # d(0,1) = 0.12 < 0.25 = rho_v
+        _set_ball(2, e0 * 1.60, 0.25)  # d(0,2) = 0.70 > 0.25, Xi=0, inside cone
+        # Place slot 3 at r=0.90 along e1 (~90 deg off e0 => geodesic dist > 0.70, Xi~pi/2 > omega)
+        _set_ball(3, e1 * 0.90, 0.25)
+
+    u_c, r_u_b, rho_b = router.get_balls()
+    u_test = torch.tensor([0, 0, 0, 0], device=device)
+    v_test = torch.tensor([0, 1, 2, 3], device=device)
     res_cone_tr = router.ball_in_cone_exact(u_test, v_test, u_c, rho_b, delta=0.05, for_train=True)
     res_cone_ev = router.ball_in_cone_exact(u_test, v_test, u_c, rho_b, for_train=False)
     res_cone_tr["loss"].backward(retain_graph=True)
@@ -247,10 +269,13 @@ def run_g0_suite(
         (p.grad is not None) and (torch.isnan(p.grad).any().item() or torch.isinf(p.grad).any().item())
         for p in router.parameters()
     )
-    coinc_detected = bool(res_cone_ev["infeas_mask"][0].item())
-    g0_7_pass = (not has_nan_grad) and coinc_detected and (not torch.isnan(res_cone_tr["loss"]).item())
+    exp_infeas = [True, True, False, False]
+    exp_viol = [True, True, False, True]
+    got_infeas = [bool(x) for x in res_cone_ev["infeas_mask"].tolist()]
+    got_viol = [bool(x) for x in res_cone_ev["viol_mask"].tolist()]
+    g0_7_pass = (not has_nan_grad) and (got_infeas == exp_infeas) and (got_viol == exp_viol) and (float(res_cone_tr["loss"].item()) > 0.0) and (not torch.isnan(res_cone_tr["loss"]).item())
     router.zero_grad()
-    print(f"[G0.7] coinc_infeasible_reported={coinc_detected}, cone_nan_grad={has_nan_grad} -> PASS={g0_7_pass}")
+    print(f"[G0.7] infeas={got_infeas}, viol={got_viol}, loss={float(res_cone_tr['loss'].item()):.4f}, nan_grad={has_nan_grad} -> PASS={g0_7_pass}")
 
     # === G0.8: Routing Gradients Reach Encoder, Region Centers, AND Unfrozen Radii ===
     router.set_freeze_rho(False)
@@ -305,6 +330,19 @@ def run_g0_suite(
     g0_10_pass = batch_dep_diff < 1e-6
     print(f"[G0.10] Eval batch-independence diff={batch_dep_diff:.2e} -> PASS={g0_10_pass}")
 
+    # === G0.11: Exact BatchTopK L0 Cap Under Tied Zeros & Eval Threshold Margin ===
+    C_tied = C_r.clone()
+    C_tied[:, :, 1::2, :] = 0.0  # force half of regions to have exact zero saliency ties!
+    M_act_tie = int(cc.comp_mask[router.active_region_mask].sum().item())
+    k_budget = min(256, max(1, int(round(0.20 * M_act_tie))))
+    f_tie_tr = cc.encode_layer_f(0, h_cal[0], C_tied[:, 0], router.active_region_mask, k_frac=0.20, k_max_cap=256, use_sparsity=True, eval_mode=False)
+    cc.calibrate_fixed_thresholds(h_cal, C_tied, router.active_region_mask, k_frac=0.20, k_max_cap=256, use_sparsity=True)
+    f_tie_ev = cc.encode_layer_f(0, h_cal[0], C_tied[:, 0], router.active_region_mask, k_frac=0.20, k_max_cap=256, use_sparsity=True, eval_mode=True)
+    l0_tr_tie = float(f_tie_tr["l0_mean"].item())
+    l0_ev_tie = float(f_tie_ev["l0_mean"].item())
+    g0_11_pass = (l0_tr_tie <= float(k_budget) + 1e-5) and (l0_ev_tie <= 256.0) and (float(cc.theta_cal[0, 0, 0].item()) > 0.0)
+    print(f"[G0.11] Tied-zero BatchTopK train_L0={l0_tr_tie:.1f} (cap={k_budget}), eval_L0={l0_ev_tie:.1f} -> PASS={g0_11_pass}")
+
     # === G5: Native CapabilityLedger Algebraic Exact Writeback (B5..B11 and B12) ===
     dW1_s = torch.randn(T, L, 3072, 768, device=device) * 0.01
     db1_s = torch.randn(T, L, 3072, device=device) * 0.01
@@ -321,7 +359,7 @@ def run_g0_suite(
 
     all_pass = all([
         g0_1_pass, g0_2_pass, g0_3_pass, g0_4_pass, g0_5_pass,
-        g0_6_pass, g0_7_pass, g0_8_pass, g0_9_pass, g0_10_pass, g5_pass,
+        g0_6_pass, g0_7_pass, g0_8_pass, g0_9_pass, g0_10_pass, g0_11_pass, g5_pass,
     ])
     report = {
         "G0.1_conservation": {"err": cons_err, "outside_max": out_max, "dormant_max": dorm_max, "pass": g0_1_pass},
@@ -330,11 +368,12 @@ def run_g0_suite(
         "G0.4_no_passthru": {"pass": g0_4_pass},
         "G0.5_parity_symmetry": {"z_even": d_z_even, "p_odd": d_p_odd, "C_odd": d_C_odd, "F_odd": d_F_odd, "b_fp_zero_frac": b_fp_zero_frac, "pass": g0_5_pass},
         "G0.6_radial_bounds": {"min_margin": min_margin, "max_r_u": max_ru, "min_rp": min_rp, "max_rp": max_rp, "pass": g0_6_pass},
-        "G0.7_cone_no_nan": {"coinc_infeasible": coinc_detected, "has_nan_grad": has_nan_grad, "pass": g0_7_pass},
+        "G0.7_cone_no_nan": {"infeas": got_infeas, "viol": got_viol, "has_nan_grad": has_nan_grad, "pass": g0_7_pass},
         "G0.8_routing_grad": {"grad_enc": g_enc, "grad_udir": g_udir, "grad_rho": g_rho, "pass": g0_8_pass},
         "G0.9_slot_reset": {"dorm_drift": dorm_drift, "mom_slot0": mom_slot0, "mom_dorm": mom_dorm, "pass": g0_9_pass},
         "G0.10_batch_indep_eval": {"diff": batch_dep_diff, "pass": g0_10_pass},
-        "G5_ledger_writeback": g5_res,
+        "G0.11_exact_batchtopk": {"train_l0_tied": l0_tr_tie, "eval_l0_tied": l0_ev_tie, "cap": k_budget, "pass": g0_11_pass},
+        "G5_partition_conservation_invariant": g5_res,
         "ALL_G0_PASS": all_pass,
     }
     os.makedirs(os.path.dirname(save_json_path), exist_ok=True)

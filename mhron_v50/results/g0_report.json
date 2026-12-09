@@ -10,7 +10,7 @@
     "pass": true
   },
   "G0.3_factorized_and_gram": {
-    "fac_diff": 4.656612873077393e-10,
+    "fac_diff": 6.984919309616089e-10,
     "gram_rel_err": 0.0,
     "pass": true
   },
@@ -26,21 +26,32 @@
     "pass": true
   },
   "G0.6_radial_bounds": {
-    "min_margin": 0.019999980926513672,
-    "max_r_u": 1.5150272846221924,
+    "min_margin": 0.020000040531158447,
+    "max_r_u": 1.85828697681427,
     "min_rp": 1.0086089372634888,
     "max_rp": 1.3762582540512085,
     "pass": true
   },
   "G0.7_cone_no_nan": {
-    "coinc_infeasible": true,
+    "infeas": [
+      true,
+      true,
+      false,
+      false
+    ],
+    "viol": [
+      true,
+      true,
+      false,
+      true
+    ],
     "has_nan_grad": false,
     "pass": true
   },
   "G0.8_routing_grad": {
-    "grad_enc": 6.392787688103141e-11,
-    "grad_udir": 9.514628668272351e-11,
-    "grad_rho": 1.8508653810977993e-12,
+    "grad_enc": 6.013856079789548e-08,
+    "grad_udir": 7.083860253942476e-08,
+    "grad_rho": 6.140951080979562e-10,
     "pass": true
   },
   "G0.9_slot_reset": {
@@ -53,7 +64,13 @@
     "diff": 0.0,
     "pass": true
   },
-  "G5_ledger_writeback": {
+  "G0.11_exact_batchtopk": {
+    "train_l0_tied": 10.0,
+    "eval_l0_tied": 10.0,
+    "cap": 10,
+    "pass": true
+  },
+  "G5_partition_conservation_invariant": {
     "max_err_b5_b11": 0.0,
     "max_err_b12": 0.0,
     "per_task": {

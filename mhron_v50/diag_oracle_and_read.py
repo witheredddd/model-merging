@@ -65,7 +65,7 @@ def load_phase0_bundle(device: torch.device, phase0_dir: str = "/root/autodl-tmp
         "cache": cache,
         "wrapper": wrapper,
         "val_preprocess": enc.val_preprocess,
-        "W1_0": W1_0, "b1_0": b1_0, "w0_eff": w0_eff, "dw_eff": dw_eff,
+        "W1_0": W1_0, "b1_0": b1_0, "w0_eff": w0_eff, "dw_eff": dw_eff, "ls2": ls2,
         "act_dW1": act_dW1, "act_db1": act_db1,
         "ln2_w": ln2_w, "ln2_b": ln2_b, "gelu_fns": gelu_fns,
         "A_fp": A_fp, "B_fp_bf16": B_fp_bf16, "act_mask": act_mask, "eta_flat": eta_flat,
@@ -210,14 +210,14 @@ def run_short_trial(
     # Evaluate cleanly on strictly held-out 3-domain balanced validation probe (eval_mode=True)
     with torch.no_grad():
         val_idx = bundle["val_all_idx"]
-        tr_cal_idx = torch.cat([td[:128] for td in train_dom])[:256]
+        tr_cal_idx = torch.cat([td[:128] for td in train_dom])  # 384 balanced images (128 DTD + 128 Cars + 128 MNIST)
         h_tr_cal = [H0_mid[l][tr_cal_idx].float().to(device) for l in range(L - 1)] + [H0_last[tr_cal_idx].float().to(device)]
         h_val = [H0_mid[l][val_idx].float().to(device) for l in range(L - 1)] + [H0_last[val_idx].float().to(device)]
 
         z_ev, p_ev, hs_ev = project_chunked(enc, bundle["A_fp"], bundle["B_fp_bf16"])
         eval_mode_route = "hard" if (use_ste or not unconstrained_global) else "soft"
         as_ev = router.route(z_ev, hs_ev, bundle["act_mask"], mode=eval_mode_route, unconstrained_global=unconstrained_global)
-        C_ev, _ = cc.aggregate_layer_C(z_ev, p_ev, bundle["eta_flat"], as_ev["a_reg"], as_ev["u_centers"], router, use_ckpt=False)
+        C_ev, E_ev = cc.aggregate_layer_C(z_ev, p_ev, bundle["eta_flat"], as_ev["a_reg"], as_ev["u_centers"], router, use_ckpt=False)
 
         k_cap = max(256, K_init * q_init // 2)
         cc.calibrate_fixed_thresholds(h_tr_cal, C_ev, router.active_region_mask, k_frac=k_frac, k_max_cap=k_cap, use_sparsity=use_sparsity)
@@ -249,7 +249,7 @@ def run_short_trial(
 
         # Also run G2 cross-transfer check on held-out val for Read-mode comparison
         tr_res = compute_cross_transfer_matrix(
-            cc, router, h_tr_cal, h_val, C_ev, W1_0, b1_0, act_dW1, act_db1, w0_eff, dw_eff, gelu_fns,
+            cc, router, h_tr_cal, h_val, C_ev, E_ev, W1_0, b1_0, act_dW1, act_db1, w0_eff, dw_eff, gelu_fns,
             k_frac=k_frac, k_max_cap=k_cap, use_sparsity=use_sparsity,
         )
 

@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import os
 import time
 from typing import Dict, List, Sequence, Tuple
@@ -80,11 +81,14 @@ def evaluate_heldout_g1_to_g5(
 
     train_dom = bundle["train_idx_by_dom"]
     val_idx = bundle["val_all_idx"]
-    tr_cal_idx = torch.cat([td[:128] for td in train_dom])[:256]
+    tr_cal_idx = torch.cat([td[:128] for td in train_dom])
+    cal_dom_cnts = [int((bundle["cache"]["dom_sh"][tr_cal_idx] == t).sum().item()) for t in range(T)]
+    assert cal_dom_cnts == [128, 128, 128], f"Unbalanced calibration split: {cal_dom_cnts}"
     h_tr_cal = [H0_mid[l][tr_cal_idx].float().to(device) for l in range(L - 1)] + [H0_last[tr_cal_idx].float().to(device)]
     h_val = [H0_mid[l][val_idx].float().to(device) for l in range(L - 1)] + [H0_last[val_idx].float().to(device)]
 
-    eval_route_mode = "soft" if args.geometry == "none" else "hard"
+    # Fair unified evaluation routing across ALL geometries (hard Entmax-1.5; random_partition returns exact fixed partition)
+    eval_route_mode = "hard"
     with torch.no_grad():
         z_ev, p_ev, hs_ev = project_chunked(enc, bundle["A_fp"], bundle["B_fp_bf16"])
         as_ev = router.route(z_ev, hs_ev, act_mask, mode=eval_route_mode, unconstrained_global=False)
@@ -174,9 +178,9 @@ def evaluate_heldout_g1_to_g5(
             "M_act": M_act,
         }
 
-        # G2: Cross-layer/Cross-task Transfer + Sharing + Physical Index Jaccard + Polarity Cancellation Ratio
+        # G2: True Cross-Layer (LOLO & Pairwise) + True Cross-Task Transfer + Sharing + Physical Index Jaccard
         tr_res = compute_cross_transfer_matrix(
-            cc, router, h_tr_cal, h_val, C_ev, W1_0, b1_0, act_dW1, act_db1, w0_eff, dw_eff, gelu_fns,
+            cc, router, h_tr_cal, h_val, C_ev, E_ev, W1_0, b1_0, act_dW1, act_db1, w0_eff, dw_eff, gelu_fns,
             k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True,
         )
         act_ids = torch.where(router.active_region_mask)[0].tolist()
@@ -223,11 +227,11 @@ def evaluate_heldout_g1_to_g5(
             "signed_to_phys_norm_ratio_polarity_state_only": c_signed_norm / max(e_phys_norm, 1e-8),
         })
 
-        # G3: Live Native RW Trajectory Causal Audit
+        # G3: Context-Aware Live Native RW Trajectory Causal Audit
         audit = run_trajectory_causal_audit(
             bundle["wrapper"], router, cc, C_ev, E_ev, hb4_probe,
             deltas["exp_dW1"], deltas["exp_db1"], deltas["exp_dW2"], deltas["exp_db2"],
-            tok_idx_mid,
+            tok_idx_mid, k_frac=args.k_frac, k_max_cap=args.k_max_cap,
         )
         e_by_lu = E_ev.sum(dim=0)  # [8, K_max]
         n_deep_roots = 0
@@ -244,13 +248,16 @@ def evaluate_heldout_g1_to_g5(
             "n_l3": audit["n_l3"],
             "n_l4_roots": audit["n_l4_roots"],
             "n_deep_roots_ge_b8": n_deep_roots,
+            "n_pos_sig_contexts": audit["n_pos_sig_contexts"],
+            "n_neg_sig_contexts": audit["n_neg_sig_contexts"],
+            "n_sign_contradictions": audit["n_sign_contradictions"],
             "mean_edge_J": (sum(j_l2) / len(j_l2)) if j_l2 else 0.0,
             "mean_edge_D": (sum(d_l2) / len(d_l2)) if d_l2 else 0.0,
             "n_edge_records": len(audit["edge_records"]),
         }
 
         # G4: Exact No-Tanh Ball-in-Cone + Tangent Perturbation + Coordinate-Shuffle Control
-        if args.geometry != "none" and audit["u_l2"].numel() > 0:
+        if args.geometry not in ("none", "random_partition") and audit["u_l2"].numel() > 0:
             cone_ev = router.ball_in_cone_exact(
                 audit["u_l2"], audit["v_l2"], as_ev["u_centers"], as_ev["rho_u"], for_train=False
             )
@@ -284,7 +291,7 @@ def evaluate_heldout_g1_to_g5(
 
         # Tangent coordinate perturbation probe on held-out B8 (l=3)
         pert_shifts = {}
-        if args.geometry != "none":
+        if args.geometry not in ("none", "random_partition"):
             hl_b8 = h_val[3]
             of_b8 = cc.encode_layer_f(3, hl_b8, C_ev[:, 3], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True, eval_mode=True)
             pred_b8 = cc.forward_layer_pred(3, of_b8["f_sp"], C_ev[:, 3], router.active_region_mask, of_b8["D_eff_act"])
@@ -307,7 +314,7 @@ def evaluate_heldout_g1_to_g5(
             "tangent_perturb_rel_shift_b8": pert_shifts,
         }
 
-        # G5: Native CapabilityLedger + Exact Algebraic Writeback Verification
+        # G5 (Algebraic partition conservation invariant ONLY — does NOT prove capability discovery) + Stage-3 Null Policy Audit
         ledger = CapabilityLedger(
             as_ev["u_centers"], as_ev["rho_u"], router.active_region_mask, cc.q_active,
             z_ev, p_ev, as_ev["a_hard_reg"], as_ev["a_hard_null"], eta_flat, act_mask,
@@ -315,6 +322,10 @@ def evaluate_heldout_g1_to_g5(
             deltas["res_dW1"], deltas["res_db1"], deltas["res_dW2"],
         )
         g5 = ledger.verify_g5_writeback(tol=1e-6)
+        g5["note"] = "Algebraic partition conservation invariant ONLY; does NOT prove capability discovery or cross-task sharing."
+        null_audit = ledger.audit_null_policies(
+            h_val, W1_0, b1_0, w0_eff, gelu_fns, ls2=bundle.get("ls2"),
+        )
 
     report = {
         "tag": args.tag,
@@ -324,12 +335,15 @@ def evaluate_heldout_g1_to_g5(
         "steps": args.steps,
         "k_frac": args.k_frac,
         "tau": args.tau,
+        "calibration_domain_counts": cal_dom_cnts,
         "G0_10_batch_indep_diff": g010_diff,
         "G1": g1,
         "G2": g2,
         "G3": g3,
         "G4": g4,
+        "G5_partition_conservation_invariant": g5,
         "G5": g5,
+        "stage3_null_policy_audit": null_audit,
     }
     plot_data = {
         "u_centers": as_ev["u_centers"].detach().cpu(),
@@ -349,7 +363,7 @@ def evaluate_heldout_g1_to_g5(
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--geometry", type=str, required=True, choices=["lorentz", "euclidean", "none"])
+    parser.add_argument("--geometry", type=str, required=True, choices=["lorentz", "euclidean", "none", "random_partition"])
     parser.add_argument("--tag", type=str, required=True)
     parser.add_argument("--read_mode", type=str, default="C_inv_ln2_ortho")
     parser.add_argument("--write_mode", type=str, default="ortho")
@@ -404,7 +418,10 @@ def main():
 
     with torch.no_grad():
         z0, _, _ = project_chunked(enc, bundle["A_fp"], bundle["B_fp_bf16"])
-        if args.geometry != "none":
+        if args.geometry == "random_partition":
+            router.init_random_partition(bundle["act_mask"], target_null_frac=0.05, seed=42)
+            print(f"  Random partition initialized: K_init={args.K_init}, q_init={args.q_init}, null_frac=0.05", flush=True)
+        elif args.geometry != "none":
             rho0 = router.init_centers_global(z0, bundle["act_mask"], bundle["eta_flat"])
             print(f"  Global init rho_eff={rho0:.4f}, K_init={args.K_init}, q_init={args.q_init}", flush=True)
 
@@ -428,7 +445,9 @@ def main():
 
     train_dom = bundle["train_idx_by_dom"]
     val_idx = bundle["val_all_idx"]
-    tr_cal_idx = torch.cat([td[:128] for td in train_dom])[:256]
+    tr_cal_idx = torch.cat([td[:128] for td in train_dom])
+    cal_dom_cnts = [int((bundle["cache"]["dom_sh"][tr_cal_idx] == t).sum().item()) for t in range(T)]
+    assert cal_dom_cnts == [128, 128, 128], f"Unbalanced calibration split: {cal_dom_cnts}"
     H0_mid, H0_last = bundle["H0_mid"], bundle["H0_last"]
     h_tr_cal = [H0_mid[l][tr_cal_idx].float().to(device) for l in range(L - 1)] + [H0_last[tr_cal_idx].float().to(device)]
     h_val = [H0_mid[l][val_idx].float().to(device) for l in range(L - 1)] + [H0_last[val_idx].float().to(device)]
@@ -441,11 +460,24 @@ def main():
     n_per_d = max(1, args.bs_train // T)
     t0 = time.time()
     soft_hard_l1 = 0.0
+    traj_log: List[dict] = []
+
+    def _pnorm(plist):
+        sq = sum(float((p * p).sum().item()) for p in plist if p.requires_grad)
+        return math.sqrt(max(sq, 1e-18))
+
+    def _gnorm(plist):
+        sq = sum(float((p.grad * p.grad).sum().item()) for p in plist if p.grad is not None)
+        return math.sqrt(max(sq, 0.0))
+
+    enc_geom_ps = list(enc.parameters())
+    center_ps = [router.u_dir_raw, router.u_rad_raw, router.raw_rho] + (list(router.nogeom_head.parameters()) if router.nogeom_head is not None else [])
+    base_cc_ps = [cc.E_raw, cc.D_raw, cc.b_raw, cc.M0, cc.W_g]
 
     for step in range(args.steps):
         opt.zero_grad()
-        if args.geometry == "none":
-            mode_now = "soft"
+        if args.geometry == "random_partition":
+            mode_now = "hard"
         else:
             mode_now = "soft" if step < args.warm_steps else "ste"
 
@@ -493,8 +525,8 @@ def main():
             )
             l_local = l_local + ll / float(L)
 
-        # Hierarchy loss ONLY on causal-verified L2 edges (zero on L3/L4 or geometry=="none")
-        if args.geometry != "none" and causal_state["u_l2"].numel() > 0:
+        # Hierarchy loss ONLY on causal-verified L2 edges (zero on L3/L4 or non-geometric baselines)
+        if args.geometry not in ("none", "random_partition") and causal_state["u_l2"].numel() > 0:
             cone_res = router.ball_in_cone_exact(
                 causal_state["u_l2"], causal_state["v_l2"],
                 assign["u_centers"], assign["rho_u"], delta=0.05, for_train=True,
@@ -510,7 +542,13 @@ def main():
             + args.lambda_hier * l_hier
         )
         loss.backward()
+        gn_enc_geom = _gnorm(enc_geom_ps)
+        gn_centers = _gnorm(center_ps)
+        gn_bases = _gnorm(base_cc_ps)
         grad_norm = float(torch.nn.utils.clip_grad_norm_(all_opt_params, 5.0).item())
+        with torch.no_grad():
+            enc_before = [p.detach().clone() for p in enc_geom_ps]
+            base_before = [p.detach().clone() for p in base_cc_ps]
         opt.step()
         sched.step()
         zero_dormant_and_sync(router, cc, opt)
@@ -519,11 +557,24 @@ def main():
             with torch.no_grad():
                 soft_hard_l1 = float((assign["a_hard_reg"][act_mask] - assign["a_soft_reg"][act_mask]).abs().sum(dim=-1).mean().item())
                 a_null_m = float(assign["a_hard_null"][act_mask].mean().item())
+                upd_geom = math.sqrt(sum(float(((p - b) ** 2).sum().item()) for p, b in zip(enc_geom_ps, enc_before))) / max(_pnorm(enc_geom_ps), 1e-8)
+                upd_bases = math.sqrt(sum(float(((p - b) ** 2).sum().item()) for p, b in zip(base_cc_ps, base_before))) / max(_pnorm(base_cc_ps), 1e-8)
+                M_act_now = int(cc.comp_mask.sum().item())
+                k_bud_now = min(args.k_max_cap, max(1, int(round(args.k_frac * M_act_now)))) if M_act_now > 0 else 0
+            rec_st = {
+                "step": step + 1, "mode": mode_now,
+                "L_loc": float(l_local.item()), "L_lay": float(l_layer.item()), "L_hier": float(l_hier.item()),
+                "L0": l0_sum / L, "k_budget": k_bud_now, "K": int(router.active_region_mask.sum()), "M": M_act_now,
+                "null": a_null_m, "shL1": soft_hard_l1,
+                "gn_enc": gn_enc_geom, "gn_cent": gn_centers, "gn_base": gn_bases,
+                "upd_geom": upd_geom, "upd_base": upd_bases,
+            }
+            traj_log.append(rec_st)
             print(
                 f"  [{args.tag}] step {step+1:4d}/{args.steps} ({mode_now}) | "
-                f"L_loc={float(l_local.item()):.4f} L_lay={float(l_layer.item()):.4f} L_hier={float(l_hier.item()):.4f} | "
-                f"L0={l0_sum/L:5.1f} K={int(router.active_region_mask.sum())} M={int(cc.comp_mask.sum())} "
-                f"null={a_null_m:.3f} shL1={soft_hard_l1:.3f} gn={grad_norm:.2f} | {time.time()-t0:.1f}s",
+                f"L_loc={rec_st['L_loc']:.4f} L_lay={rec_st['L_lay']:.4f} L_hier={rec_st['L_hier']:.4f} | "
+                f"L0={rec_st['L0']:5.1f}/{k_bud_now} K={rec_st['K']} M={M_act_now} null={a_null_m:.3f} shL1={soft_hard_l1:.3f} | "
+                f"gn(e={gn_enc_geom:.2e},c={gn_centers:.2e},b={gn_bases:.2f}) upd(g={upd_geom:.1e},b={upd_bases:.1e}) | {time.time()-t0:.1f}s",
                 flush=True,
             )
 
@@ -536,7 +587,7 @@ def main():
                     W1_0, b1_0, act_dW1, act_db1, w0_eff, dw_eff, gelu_fns,
                     k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True,
                 )
-                as_s = router.route(z_s, hs_s, act_mask, mode=("soft" if args.geometry == "none" else "hard"), unconstrained_global=False)
+                as_s = router.route(z_s, hs_s, act_mask, mode="hard", unconstrained_global=False)
                 C_s, E_s = cc.aggregate_layer_C(z_s, p_s, eta_flat, as_s["a_reg"], as_s["u_centers"], router, use_ckpt=False)
                 cc.calibrate_fixed_thresholds(
                     h_tr_cal, C_s, router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True,
@@ -544,20 +595,22 @@ def main():
                 aud = run_trajectory_causal_audit(
                     bundle["wrapper"], router, cc, C_s, E_s, hb4_probe,
                     deltas["exp_dW1"], deltas["exp_db1"], deltas["exp_dW2"], deltas["exp_db2"],
-                    tok_idx_mid,
+                    tok_idx_mid, k_frac=args.k_frac, k_max_cap=args.k_max_cap,
                 )
                 causal_state["u_l2"] = aud["u_l2"]
                 causal_state["v_l2"] = aud["v_l2"]
                 print(
                     f"  [STRUCT@{step+1}] J:{st_res['J_before']:.4f}->{st_res['J_after']:.4f} "
                     f"FVU:{st_res['fvu_before']:.4f}->{st_res['fvu_after']:.4f} ops={st_res['ops']} | "
-                    f"Causal: L1={aud['n_l1']} L2={aud['n_l2']} L3={aud['n_l3']} L4_roots={aud['n_l4_roots']}",
+                    f"Causal: L1={aud['n_l1']} L2={aud['n_l2']} L3={aud['n_l3']} L4={aud['n_l4_roots']} "
+                    f"(ctx+={aud['n_pos_sig_contexts']},ctx-={aud['n_neg_sig_contexts']},contra={aud['n_sign_contradictions']})",
                     flush=True,
                 )
 
     report, plot_data, ledger = evaluate_heldout_g1_to_g5(
         args, bundle, deltas, enc, router, cc, causal_state, hb4_probe, tok_idx_mid, soft_hard_l1
     )
+    report["training_trajectory"] = traj_log
     rep_path = os.path.join(args.out_dir, f"{prefix}{args.tag}_report.json")
     plt_path = os.path.join(args.out_dir, f"{prefix}{args.tag}_plot_data.pt")
     with open(rep_path, "w") as f:
@@ -565,7 +618,15 @@ def main():
     torch.save(plot_data, plt_path)
     if not args.smoke:
         led_path = os.path.join(args.out_dir, f"{prefix}{args.tag}_ledger.pt")
+        ckpt_path = os.path.join(args.out_dir, f"{prefix}{args.tag}_checkpoint.pt")
         torch.save(ledger.state_dict(), led_path)
+        torch.save({
+            "enc_state_dict": enc.state_dict(),
+            "router_state_dict": router.state_dict(),
+            "crosscoder_state_dict": cc.state_dict(),
+            "causal_state": {k: v.detach().cpu() if isinstance(v, torch.Tensor) else v for k, v in causal_state.items()},
+            "args": vars(args),
+        }, ckpt_path)
 
     print(
         f"=== DONE [{args.tag}] | B5-11={report['G1']['fvu_b5_b11']:.4f} B12={report['G1']['fvu_b12']:.4f} "

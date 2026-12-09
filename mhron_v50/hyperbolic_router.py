@@ -100,7 +100,7 @@ class ParitySeparatedEncoder(nn.Module):
         self.dim_B_comp = dim_B_comp
         self.pol_dim = pol_dim
         self.geom_dim = geom_dim
-        self.geometry = "euclidean" if geometry == "none" else geometry
+        self.geometry = "euclidean" if geometry in ("none", "random_partition") else geometry
         self.k_cone = k_cone
         self.r_safe = (
             math.asinh(2.0 * k_cone) if self.geometry == "lorentz" else 2.0 * k_cone
@@ -185,13 +185,13 @@ class GlobalHyperbolicRouter(nn.Module):
         r_margin: float = 0.08,
         r_max: float = 3.5,
         rho_min: float = 0.08,
-        rho_max: float = 0.70,
+        rho_max: float = 1.10,
         rho_init: float = 0.42,
         tau: float = 0.08,
         freeze_rho: bool = True,
     ):
         super().__init__()
-        assert geometry in ("lorentz", "euclidean", "none")
+        assert geometry in ("lorentz", "euclidean", "none", "random_partition")
         self.K_max = K_max
         self.K_init = K_init
         self.D = geom_dim
@@ -210,6 +210,8 @@ class GlobalHyperbolicRouter(nn.Module):
         act_mask = torch.zeros(K_max, dtype=torch.bool)
         act_mask[:K_init] = True
         self.register_buffer("active_region_mask", act_mask)
+        self.register_buffer("rand_a_hard", torch.empty(0))
+        self.register_buffer("rand_null", torch.empty(0))
 
         # Region direction, bounded center radius above r_safe+rho_u, and bounded ball radius
         self.u_dir_raw = nn.Parameter(torch.randn(K_max, geom_dim) * 0.5)
@@ -221,8 +223,13 @@ class GlobalHyperbolicRouter(nn.Module):
             requires_grad=not freeze_rho,
         )
 
-        # Geometry-free control head (only used when geometry == "none")
-        self.nogeom_head = nn.Linear(h_sym_dim, K_max) if geometry == "none" else None
+        # Geometry-free control head (only used when geometry == "none"; starts cleanly above null=0)
+        if geometry == "none":
+            self.nogeom_head = nn.Linear(h_sym_dim, K_max)
+            nn.init.normal_(self.nogeom_head.weight, mean=0.0, std=0.05)
+            nn.init.constant_(self.nogeom_head.bias, 1.5)
+        else:
+            self.nogeom_head = None
 
     def set_freeze_rho(self, flag: bool) -> None:
         self.freeze_rho = flag
@@ -327,6 +334,40 @@ class GlobalHyperbolicRouter(nn.Module):
             self.u_rad_raw.data[u_id] = math.log(frac / (1.0 - frac))
         return float(rho_eff)
 
+    @torch.no_grad()
+    def init_random_partition(
+        self,
+        act_mask: torch.Tensor,
+        target_null_frac: float = 0.05,
+        seed: int = 42,
+    ) -> None:
+        """
+        Fixed equal-capacity random neuron partition baseline:
+        randomly assigns each active (t, p) RW neuron to one active region with conservation
+        sum_u a_{i,u} + a_{i,null} == 1.0.
+        """
+        T, P = act_mask.shape
+        device = act_mask.device
+        act_idx = torch.where(self.active_region_mask)[0]
+        K_act = int(act_idx.numel())
+        gen = torch.Generator(device="cpu").manual_seed(seed)
+
+        a_hard = torch.zeros((T, P, self.K_max), dtype=torch.float32, device=device)
+        a_null = torch.ones((T, P), dtype=torch.float32, device=device)
+
+        ti, pi = torch.where(act_mask)
+        n_act = int(ti.numel())
+        if n_act > 0 and K_act > 0:
+            is_null = torch.rand((n_act,), generator=gen) < target_null_frac
+            rand_pos = torch.randint(0, K_act, (n_act,), generator=gen).to(device)
+            u_pick = act_idx[rand_pos]
+            keep = ~is_null.to(device)
+            a_hard[ti[keep], pi[keep], u_pick[keep]] = 1.0
+            a_null[ti[keep], pi[keep]] = 0.0
+
+        self.rand_a_hard = a_hard
+        self.rand_null = a_null
+
     def route(
         self,
         z_pts: torch.Tensor,
@@ -345,6 +386,26 @@ class GlobalHyperbolicRouter(nn.Module):
         u_centers, r_u, rho_u = self.get_balls()
         act_idx = torch.where(self.active_region_mask)[0]
         K_act = int(act_idx.numel())
+
+        if self.geometry == "random_partition":
+            assert self.rand_a_hard.numel() > 0, "Call init_random_partition() first"
+            a_r = self.rand_a_hard
+            a_n = self.rand_null
+            scores_r = torch.where(a_r > 0.5, torch.full_like(a_r, 5.0), torch.full_like(a_r, -5.0))
+            return {
+                "a_reg": a_r,
+                "a_null": a_n,
+                "a_hard_reg": a_r,
+                "a_hard_null": a_n,
+                "a_soft_reg": a_r,
+                "a_soft_null": a_n,
+                "scores_u": scores_r,
+                "d2": torch.zeros_like(a_r),
+                "u_centers": u_centers,
+                "r_u": r_u,
+                "rho_u": rho_u,
+                "act_idx": act_idx,
+            }
 
         if self.geometry == "none":
             s_act = self.nogeom_head(h_sym)[..., act_idx]
@@ -477,7 +538,7 @@ class GlobalHyperbolicRouter(nn.Module):
             Does NOT force parent-child non-overlap (only requires d(u,v) > rho_v + delta).
         """
         device = u_centers.device
-        if u_idx.numel() == 0 or self.geometry == "none":
+        if u_idx.numel() == 0 or self.geometry in ("none", "random_partition"):
             z0 = u_centers.sum() * 0.0
             empty_b = torch.zeros((0,), dtype=torch.bool, device=device)
             return {

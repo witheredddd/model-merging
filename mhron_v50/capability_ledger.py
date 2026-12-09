@@ -120,16 +120,32 @@ class CapabilityLedger:
 
     def apply_ec_field(
         self,
-        lambda_fn: Callable[[int, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor],
-        lambda_null: float = 0.0,
+        lambda_fn: Optional[Callable[[int, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor]] = None,
+        null_policy: str = "keep_avg",
+        lambda_null: Optional[float] = None,
         task_weights_res: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """
         Stage-3 EC native merge control interface:
           Delta p_merge = sum_t [sum_u a_{t,l,i,u} Lambda_xi(t, z_i, p_i, u) + a_{t,null} lam_null] * Delta p_act + res
+        Explicit `null_policy` in {"drop", "keep_avg", "keep_full"} unless `lambda_null` is set explicitly:
+          - "drop":      lambda_null = 0.0 (explicit filtering of unassigned parameters)
+          - "keep_avg":  lambda_null = 1.0 / T (average unassigned residual across tasks)
+          - "keep_full": lambda_null = 1.0 (full sum of unassigned parameters)
         """
         T, L = self.num_tasks, self.num_layers
-        w_tp = self._effective_slot_scales(lambda_fn=lambda_fn, lambda_null=lambda_null)
+        if lambda_null is None:
+            assert null_policy in ("drop", "keep_avg", "keep_full")
+            if null_policy == "drop":
+                lam_n = 0.0
+            elif null_policy == "keep_avg":
+                lam_n = 1.0 / float(T)
+            else:
+                lam_n = 1.0
+        else:
+            lam_n = float(lambda_null)
+
+        w_tp = self._effective_slot_scales(lambda_fn=lambda_fn, lambda_null=lam_n)
         act_dW1 = self.dW1_exp - self.res_dW1
         act_db1 = self.db1_exp - self.res_db1
         act_dW2 = self.dW2_exp - self.res_dW2
@@ -140,6 +156,50 @@ class CapabilityLedger:
         dW2_m = (w_tp.unsqueeze(2) * act_dW2).sum(dim=0) + (rw.unsqueeze(2) * self.res_dW2).sum(dim=0)
         db2_m = (rw * self.db2_exp).sum(dim=0)
         return dW1_m, db1_m, dW2_m, db2_m
+
+    @torch.no_grad()
+    def audit_null_policies(
+        self,
+        h_val: Sequence[torch.Tensor],
+        W1_0: torch.Tensor,
+        b1_0: torch.Tensor,
+        w0_eff: torch.Tensor,
+        gelu_fns: Sequence[object],
+        ls2: Optional[torch.Tensor] = None,
+    ) -> Dict[str, object]:
+        """
+        Explicit Stage-3 Null policy sensitivity audit (drop vs keep_avg vs keep_full) under uniform region weights:
+        measures Null carrier parameter energy share and downstream layer MLP functional delta vs keep_avg.
+        """
+        T, L = self.num_tasks, self.num_layers
+        device = W1_0.device
+        act_dW1 = self.dW1_exp - self.res_dW1
+        act_db1 = self.db1_exp - self.res_db1
+        act_dW2 = self.dW2_exp - self.res_dW2
+        tot_p2 = float((act_dW1 ** 2).sum().item() + (act_dW2 ** 2).sum().item() + 1e-12)
+        null_m = self.a_hard_null.view(T, L, 3072)
+        null_p2 = float(((null_m.unsqueeze(-1) * act_dW1) ** 2).sum().item() + ((null_m.unsqueeze(2) * act_dW2) ** 2).sum().item())
+
+        res_out = {"null_param_energy_share": null_p2 / tot_p2, "null_mean_weight": float(self.a_hard_null[self.act_mask].mean().item())}
+        outs_by_pol = {}
+        for pol in ("drop", "keep_avg", "keep_full"):
+            dw1_m, db1_m, dw2_m, db2_m = self.apply_ec_field(lambda_fn=None, null_policy=pol)
+            dw1_m, db1_m, dw2_m, db2_m = dw1_m.to(device), db1_m.to(device), dw2_m.to(device), db2_m.to(device)
+            layer_vecs = []
+            for l in range(L):
+                hl = h_val[l].float().to(device)
+                a0 = gelu_fns[l](torch.nn.functional.linear(hl, W1_0[l], b1_0[l]))
+                am = gelu_fns[l](torch.nn.functional.linear(hl, W1_0[l] + dw1_m[l], b1_0[l] + db1_m[l]))
+                dw2_eff_l = dw2_m[l].t() * ls2[l].unsqueeze(0) if ls2 is not None else dw2_m[l].t()
+                db2_eff_l = db2_m[l] * ls2[l] if ls2 is not None else db2_m[l]
+                y_l = (am - a0) @ w0_eff[l] + am @ dw2_eff_l + db2_eff_l
+                layer_vecs.append(y_l.reshape(-1))
+            outs_by_pol[pol] = torch.cat(layer_vecs)
+
+        ref_norm = outs_by_pol["keep_avg"].norm().clamp_min(1e-8)
+        res_out["rel_func_diff_drop_vs_keep_avg"] = float(((outs_by_pol["drop"] - outs_by_pol["keep_avg"]).norm() / ref_norm).item())
+        res_out["rel_func_diff_keep_full_vs_keep_avg"] = float(((outs_by_pol["keep_full"] - outs_by_pol["keep_avg"]).norm() / ref_norm).item())
+        return res_out
 
     def verify_g5_writeback(self, tol: float = 1e-6) -> Dict[str, object]:
         """

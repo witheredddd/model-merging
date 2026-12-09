@@ -154,7 +154,7 @@ class MultiComponentRWCrosscoder(nn.Module):
         P_agg = torch.einsum("tmu,tmj->tuj", w_ae, p_l)  # [T, K_act, pol_dim]
         C_base = torch.einsum("uqj,tuj->tuq", M0_act, P_agg)  # [T, K_act, q_max]
 
-        if self.geometry != "none":
+        if self.geometry not in ("none", "random_partition"):
             nz_t, nz_m = torch.where(eta_l > 0)
             if nz_t.numel() > 0:
                 z_nz = z_l[nz_t, nz_m]  # [N_nz, D]
@@ -276,16 +276,28 @@ class MultiComponentRWCrosscoder(nn.Module):
             f_sp = f_raw
         elif eval_mode:
             th_act = self.theta_cal[layer_idx, act_idx].view(1, 1, K_act, self.q_max)
-            mask_th = (s_agg >= th_act) & (s_agg > 0.0) & cm_act.view(1, 1, K_act, self.q_max)
+            mask_th = (s_agg > th_act) & (s_agg > 0.0) & cm_act.view(1, 1, K_act, self.q_max)
             f_sp = f_raw * mask_th.float()
+            # Strictly batch-independent per-token cap guard (only triggers if a single token exceeds k_max_cap)
+            if M_act > k_max_cap:
+                s_tok = (s_agg * mask_th.float()).view(N_tok, K_act * self.q_max)[:, cm_act.view(-1)]
+                _, topk_tok_idx = torch.topk(s_tok, k=k_max_cap, dim=-1)
+                cap_act = torch.zeros_like(s_tok, dtype=torch.bool)
+                cap_act.scatter_(1, topk_tok_idx, s_tok.gather(1, topk_tok_idx) > 0.0)
+                cap_full = torch.zeros((N_tok, K_act * self.q_max), dtype=torch.bool, device=s_agg.device)
+                cap_full[:, cm_act.view(-1)] = cap_act
+                f_sp = f_sp * cap_full.view_as(f_sp).float()
         else:
             k_per_tok = min(k_max_cap, max(1, int(round(k_frac * M_act))))
             k_tot = min(N_tok * M_act, N_tok * k_per_tok)
             s_flat = s_agg.view(N_tok, K_act * self.q_max)[:, cm_act.view(-1)]
-            topk_vals = torch.topk(s_flat.reshape(-1), k=k_tot, sorted=False).values
-            thresh = topk_vals.min()
-            mask_btk = (s_agg >= thresh) & cm_act.view(1, 1, K_act, self.q_max) & (f_raw > 0)
-            f_sp = f_raw * mask_btk.float()
+            flat_1d = s_flat.reshape(-1)
+            topk_vals, topk_idx = torch.topk(flat_1d, k=k_tot, sorted=False)
+            keep_1d = torch.zeros_like(flat_1d, dtype=torch.bool)
+            keep_1d.scatter_(0, topk_idx, topk_vals > 0.0)
+            mask_full = torch.zeros((N_tok, K_act * self.q_max), dtype=torch.bool, device=s_agg.device)
+            mask_full[:, cm_act.view(-1)] = keep_1d.view(N_tok, M_act)
+            f_sp = f_raw * mask_full.view_as(f_raw).float()
 
         l0_mean = (f_sp > 0).float().sum(dim=(-2, -1)).mean()
         return {
@@ -330,13 +342,17 @@ class MultiComponentRWCrosscoder(nn.Module):
                 k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=True, eval_mode=False,
             )
             s_flat = out["s_agg"].reshape(-1, len(act_idx) * self.q_max)[:, cm_act.view(-1)]
+            flat_1d = s_flat.reshape(-1)
             N_tok = s_flat.shape[0]
             k_per_tok = min(k_max_cap, max(1, int(round(k_frac * M_act))))
             k_tot = min(N_tok * M_act, N_tok * k_per_tok)
-            if k_tot >= N_tok * M_act:
-                th_val = 0.0
+            if k_tot >= flat_1d.numel():
+                th_val = 1e-12
             else:
-                th_val = float(torch.topk(s_flat.reshape(-1), k=k_tot, sorted=False).values.min().item())
+                sorted_vals, _ = torch.sort(flat_1d, descending=True)
+                v_k = float(sorted_vals[k_tot - 1].item())
+                v_next = float(sorted_vals[k_tot].item())
+                th_val = max(1e-12, 0.5 * (v_k + v_next))
             self.theta_cal[l].fill_(th_val)
         self.theta_cal_ready.fill_(True)
 
@@ -485,7 +501,7 @@ class MultiComponentRWCrosscoder(nn.Module):
 
         # c_{i, u} for consistent candidates ONLY ([N_s, m_cand, q_max])
         p_base = torch.einsum("nmqj,nj->nmq", self.M0[cand_idx], p_s)
-        if self.geometry != "none":
+        if self.geometry not in ("none", "random_partition"):
             u_c = u_centers[cand_idx].reshape(-1, self.geom_dim)
             z_e = z_s.unsqueeze(1).expand(N_s, m_cand, self.geom_dim).reshape(-1, self.geom_dim)
             v_iu = router.logmap_to_o(u_c, z_e).view(N_s, m_cand, self.geom_dim)

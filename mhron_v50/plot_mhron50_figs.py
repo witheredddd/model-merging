@@ -139,19 +139,19 @@ def plot_all_figs(out_dir: str, prefix: str = "") -> List[str]:
     plt.close(fig)
     saved.append(p_fig2)
 
-    # --- Fig 3: Held-Out Reconstruction & Cross-Transfer + 3-Geometry Comparison ---
+    # --- Fig 3: Held-Out Reconstruction & True LOLO Cross-Layer Transfer + 4-Arm Ablation ---
     g2_lor = lor_rep["G2"]
     layers_x = np.arange(8)
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), dpi=180)
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 4.8), dpi=180)
     axes[0].plot(layers_x, g2_lor["layer_fvu_direct_val"], "o-", lw=2.0, label="Direct Held-Out Val FVU (lor_16d)")
-    axes[0].plot(layers_x, g2_lor["layer_fvu_transfer_shared"], "s--", lw=1.8, label="Shared Basis Ridge Transfer (lor_16d)")
-    axes[0].plot(layers_x, g2_lor["layer_fvu_random_equal_rank"], "^:", lw=1.8, label="Equal-Rank Random Orthonormal Basis")
+    axes[0].plot(layers_x, g2_lor["cross_layer_lolo_shared"], "s--", lw=1.8, label="LOLO Cross-Layer Transfer (lor_16d)")
+    axes[0].plot(layers_x, g2_lor["cross_layer_lolo_random"], "^:", lw=1.8, label="LOLO Equal-Rank Random Baseline")
     axes[0].axvline(6.5, color="gray", linestyle="--", alpha=0.6)
-    axes[0].text(6.55, max(g2_lor["layer_fvu_random_equal_rank"]) * 0.9, "B12 [CLS]", fontsize=8, color="gray")
+    axes[0].text(6.55, max(g2_lor["cross_layer_lolo_random"]) * 0.9, "B12 [CLS]", fontsize=8, color="gray")
     axes[0].set_xticks(layers_x)
     axes[0].set_xticklabels(y_labels)
     axes[0].set_ylabel("Fraction of Variance Unexplained (FVU)")
-    axes[0].set_title("Per-Layer Held-Out FVU vs Equal-Rank Random Baseline")
+    axes[0].set_title("True Cross-Layer LOLO Transfer vs Equal-Rank Random Baseline")
     axes[0].grid(alpha=0.25)
     axes[0].legend(fontsize=8)
 
@@ -159,6 +159,7 @@ def plot_all_figs(out_dir: str, prefix: str = "") -> List[str]:
         ("lor_16d", "16D Lorentz"),
         ("euc_16d", "16D Euclidean"),
         ("nogeom_cc", "No-Geom CC"),
+        ("rand_part", "Random Part"),
     ]
     labels, val_mid, val_b12, trans_mid = [], [], [], []
     for tag, nice in comp_tags:
@@ -175,11 +176,11 @@ def plot_all_figs(out_dir: str, prefix: str = "") -> List[str]:
     w = 0.25
     axes[1].bar(x_pos - w, val_mid, width=w, label="Held-Out Val FVU (B5-B11)")
     axes[1].bar(x_pos, val_b12, width=w, label="Held-Out Val FVU (B12)")
-    axes[1].bar(x_pos + w, trans_mid, width=w, label="Shared Transfer FVU (B5-B11)")
+    axes[1].bar(x_pos + w, trans_mid, width=w, label="LOLO Transfer FVU (B5-B11)")
     axes[1].set_xticks(x_pos)
     axes[1].set_xticklabels(labels)
     axes[1].set_ylabel("FVU (Lower is Better)")
-    axes[1].set_title("Matched-L0 Geometry Ablation Comparison")
+    axes[1].set_title("Fair 4-Arm Matched-L0 Geometry Ablation Comparison")
     axes[1].grid(axis="y", alpha=0.25)
     axes[1].legend(fontsize=8)
 
