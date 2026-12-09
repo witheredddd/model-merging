@@ -346,6 +346,7 @@ def run_trajectory_causal_audit(
     max_up_instances: int = 24,
     k_frac: float = 0.20,
     k_max_cap: int = 256,
+    use_sparsity: bool = True,
 ) -> Dict[str, object]:
     """
     Context-aware Native RW trajectory causal intervention across region-layer instances u^{(t,l)}:
@@ -372,8 +373,8 @@ def run_trajectory_causal_audit(
         for l in range(L):
             h0_l = (out_0["ln2"][l][:, tok_idx_mid] if l < L - 1 else out_0["ln2"][l][:, 0:1]).float()
             ht_l = (ot["ln2"][l][:, tok_idx_mid] if l < L - 1 else ot["ln2"][l][:, 0:1]).float()
-            f0 = crosscoder.encode_layer_f(l, h0_l, C[:, l], router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, eval_mode=True)
-            ft = crosscoder.encode_layer_f(l, ht_l, C[:, l], router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, eval_mode=True)
+            f0 = crosscoder.encode_layer_f(l, h0_l, C[:, l], router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sparsity, eval_mode=True)
+            ft = crosscoder.encode_layer_f(l, ht_l, C[:, l], router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sparsity, eval_mode=True)
             for pos_u, u_id in enumerate(act_idx.tolist()):
                 if float(E_phys[t, l, u_id].item()) <= 1e-6 or float(C[t, l, u_id].norm().item()) <= 1e-6:
                     continue
@@ -406,13 +407,13 @@ def run_trajectory_causal_audit(
         def _sub_fn(x_ln2_nld: torch.Tensor) -> torch.Tensor:
             if lu == L - 1:
                 cls_delta = crosscoder.predict_region_instances(
-                    lu, t, u_id, x_ln2_nld[:, 0:1], C, router.active_region_mask, eval_mode=True
+                    lu, t, u_id, x_ln2_nld[:, 0:1], C, router.active_region_mask, use_sparsity=use_sparsity, eval_mode=True
                 )
                 out_full = torch.zeros_like(x_ln2_nld)
                 out_full[:, 0:1] = cls_delta
                 return out_full
             return crosscoder.predict_region_instances(
-                lu, t, u_id, x_ln2_nld, C, router.active_region_mask, eval_mode=True
+                lu, t, u_id, x_ln2_nld, C, router.active_region_mask, use_sparsity=use_sparsity, eval_mode=True
             )
 
         o_ab = forward_from_b5_with_func_sub(
@@ -421,7 +422,7 @@ def run_trajectory_causal_audit(
         )
         for lv in range(lu + 1, L):
             ha_l = (o_ab["ln2"][lv][:, tok_idx_mid] if lv < L - 1 else o_ab["ln2"][lv][:, 0:1]).float()
-            fa = crosscoder.encode_layer_f(lv, ha_l, C[:, lv], router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, eval_mode=True)
+            fa = crosscoder.encode_layer_f(lv, ha_l, C[:, lv], router.active_region_mask, k_frac=k_frac, k_max_cap=k_max_cap, use_sparsity=use_sparsity, eval_mode=True)
             for pos_v, v_id in enumerate(act_idx.tolist()):
                 if v_id == u_id or (t, lv, v_id) not in F_clean_inst:
                     continue

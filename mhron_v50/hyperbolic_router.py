@@ -93,6 +93,7 @@ class ParitySeparatedEncoder(nn.Module):
         k_cone: float = 0.22,
         r_margin: float = 0.08,
         r_max: float = 3.5,
+        free_geometry: bool = False,
     ):
         super().__init__()
         self.dim_A = dim_A
@@ -105,6 +106,8 @@ class ParitySeparatedEncoder(nn.Module):
         self.r_safe = (
             math.asinh(2.0 * k_cone) if self.geometry == "lorentz" else 2.0 * k_cone
         ) + r_margin
+        self.free_geometry = free_geometry
+        self.r_floor = 0.05 if free_geometry else self.r_safe
         self.r_max = r_max
         assert self.r_max > self.r_safe + 0.5
 
@@ -129,8 +132,8 @@ class ParitySeparatedEncoder(nn.Module):
             nn.SiLU(),
             nn.Linear(64, 1),
         )
-        # Initialize radius head near middle-inner shell (~0.9 - 1.2)
-        nn.init.constant_(self.rad_head[-1].bias, -1.2)
+        # Initialize radius head near middle-inner shell (~0.9 - 1.2) or near free center (-0.4)
+        nn.init.constant_(self.rad_head[-1].bias, -0.4 if free_geometry else -1.2)
 
     def exp_o(self, v: torch.Tensor) -> torch.Tensor:
         return lorentz_exp_o(v) if self.geometry == "lorentz" else euc_exp_o(v)
@@ -155,7 +158,8 @@ class ParitySeparatedEncoder(nn.Module):
 
         ah = torch.cat([A, h_sym], dim=-1)
         u_dir = safe_unit_dir(self.chi(ah))
-        r = self.r_safe + (self.r_max - self.r_safe) * torch.sigmoid(self.rad_head(ah))
+        r_min = self.r_floor if getattr(self, "free_geometry", False) else self.r_safe
+        r = r_min + (self.r_max - r_min) * torch.sigmoid(self.rad_head(ah))
         z = self.exp_o(r * u_dir)
 
         # Odd branch: strictly equivariant p(A, -B) == -p(A, B)
@@ -189,6 +193,7 @@ class GlobalHyperbolicRouter(nn.Module):
         rho_init: float = 0.42,
         tau: float = 0.08,
         freeze_rho: bool = True,
+        free_geometry: bool = False,
     ):
         super().__init__()
         assert geometry in ("lorentz", "euclidean", "none", "random_partition")
@@ -200,10 +205,13 @@ class GlobalHyperbolicRouter(nn.Module):
         self.r_safe = (
             math.asinh(2.0 * k_cone) if geometry == "lorentz" else 2.0 * k_cone
         ) + r_margin
+        self.free_geometry = free_geometry
+        self.r_floor = 0.05 if free_geometry else None
         self.r_max = r_max
         self.rho_min = rho_min
         self.rho_max = rho_max
-        assert rho_max < (r_max - self.r_safe - 0.1), "rho_max must leave room inside [r_safe, r_max]"
+        if not free_geometry:
+            assert rho_max < (r_max - self.r_safe - 0.1), "rho_max must leave room inside [r_safe, r_max]"
         self.tau = tau
         self.freeze_rho = freeze_rho
 
@@ -248,9 +256,13 @@ class GlobalHyperbolicRouter(nn.Module):
         return lorentz_logmap_to_o(p, q) if self.geometry == "lorentz" else (q - p)
 
     def get_balls(self) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Returns (u_centers [K_max, D], r_u [K_max], rho_u [K_max]) satisfying r_u - rho_u >= r_safe and r_u <= r_max."""
+        """Returns (u_centers [K_max, D], r_u [K_max], rho_u [K_max]) satisfying r_u - rho_u >= r_safe (unless free_geometry) and r_u <= r_max."""
         rho_u = self.rho_min + (self.rho_max - self.rho_min) * torch.sigmoid(self.raw_rho)
-        r_u = self.r_safe + rho_u + (self.r_max - self.r_safe - rho_u) * torch.sigmoid(self.u_rad_raw)
+        if getattr(self, "free_geometry", False):
+            r_floor = self.r_floor if self.r_floor is not None else 0.05
+            r_u = r_floor + (self.r_max - r_floor) * torch.sigmoid(self.u_rad_raw)
+        else:
+            r_u = self.r_safe + rho_u + (self.r_max - self.r_safe - rho_u) * torch.sigmoid(self.u_rad_raw)
         u_dir = safe_unit_dir(self.u_dir_raw)
         u_centers = self.exp_o(u_dir * r_u.unsqueeze(-1))
         return u_centers, r_u, rho_u
@@ -326,10 +338,16 @@ class GlobalHyperbolicRouter(nn.Module):
             tan = self.log_o(chosen[k])
             t_norm = tan.norm().clamp_min(1e-8)
             self.u_dir_raw.data[u_id] = tan / t_norm
-            low = self.r_safe + rho_eff + 0.02
-            high = self.r_max - 0.05
-            r_tgt = float(t_norm.clamp(min=low, max=high).item())
-            frac = (r_tgt - (self.r_safe + rho_eff)) / max(self.r_max - self.r_safe - rho_eff, 1e-6)
+            if getattr(self, "free_geometry", False):
+                low = self.r_floor if self.r_floor is not None else 0.05
+                high = self.r_max - 0.05
+                r_tgt = float(t_norm.clamp(min=low, max=high).item())
+                frac = (r_tgt - low) / max(self.r_max - low, 1e-6)
+            else:
+                low = self.r_safe + rho_eff + 0.02
+                high = self.r_max - 0.05
+                r_tgt = float(t_norm.clamp(min=low, max=high).item())
+                frac = (r_tgt - (self.r_safe + rho_eff)) / max(self.r_max - self.r_safe - rho_eff, 1e-6)
             frac = min(max(frac, 1e-3), 1.0 - 1e-3)
             self.u_rad_raw.data[u_id] = math.log(frac / (1.0 - frac))
         return float(rho_eff)

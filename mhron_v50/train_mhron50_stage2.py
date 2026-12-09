@@ -89,6 +89,7 @@ def evaluate_heldout_g1_to_g5(
 
     # Fair unified evaluation routing across ALL geometries (hard Entmax-1.5; random_partition returns exact fixed partition)
     eval_route_mode = "hard"
+    use_sp = not bool(getattr(args, "no_sparsity", False))
     with torch.no_grad():
         z_ev, p_ev, hs_ev = project_chunked(enc, bundle["A_fp"], bundle["B_fp_bf16"])
         as_ev = router.route(z_ev, hs_ev, act_mask, mode=eval_route_mode, unconstrained_global=False)
@@ -96,15 +97,15 @@ def evaluate_heldout_g1_to_g5(
 
         cc.calibrate_fixed_thresholds(
             h_tr_cal, C_ev, router.active_region_mask,
-            k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True,
+            k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp,
         )
 
         # G0.10 Batch-independent eval verification on h_val[0]
         x0 = h_val[0][:1]
         b_a = torch.cat([x0, h_val[0][1:8]], dim=0)
         b_b = torch.cat([x0, h_val[0][8:15] * 2.5], dim=0)
-        fa = cc.encode_layer_f(0, b_a, C_ev[:, 0], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True, eval_mode=True)
-        fb = cc.encode_layer_f(0, b_b, C_ev[:, 0], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True, eval_mode=True)
+        fa = cc.encode_layer_f(0, b_a, C_ev[:, 0], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp, eval_mode=True)
+        fb = cc.encode_layer_f(0, b_b, C_ev[:, 0], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp, eval_mode=True)
         g010_diff = float((fa["f_sp"][0] - fb["f_sp"][0]).abs().max().item())
 
         # G1: Held-out FVU (separately for B5..B11 and B12, plus per-task and per-layer L0)
@@ -120,7 +121,7 @@ def evaluate_heldout_g1_to_g5(
             hl = h_val[l]
             out_f = cc.encode_layer_f(
                 l, hl, C_ev[:, l], router.active_region_mask,
-                k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True, eval_mode=True,
+                k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp, eval_mode=True,
             )
             pred = cc.forward_layer_pred(l, out_f["f_sp"], C_ev[:, l], router.active_region_mask, out_f["D_eff_act"])
             a0 = gelu_fns[l](F.linear(hl, W1_0[l], b1_0[l]))
@@ -156,7 +157,11 @@ def evaluate_heldout_g1_to_g5(
                 eloc_b12_list.append(eloc_l)
 
         a_null_mean = float(as_ev["a_hard_null"][act_mask].mean().item())
-        a_null_efrac = float((as_ev["a_hard_null"] * eta_flat)[act_mask].sum().item() / eta_flat[act_mask].sum().clamp_min(1e-12).item())
+        eta_a = eta_flat[act_mask]
+        null_a = as_ev["a_hard_null"][act_mask]
+        eta2_a = eta_a * eta_a
+        a_null_rms_frac = float((null_a * eta_a).sum().item() / eta_a.sum().clamp_min(1e-12).item())
+        a_null_true_efrac = float((null_a * eta2_a).sum().item() / eta2_a.sum().clamp_min(1e-12).item())
         K_act = int(router.active_region_mask.sum().item())
         M_act = int(cc.comp_mask.sum().item())
 
@@ -172,7 +177,9 @@ def evaluate_heldout_g1_to_g5(
             "e_local_val_b5_b11": sum(eloc_mid_list) / max(1, len(eloc_mid_list)),
             "e_local_val_b12": eloc_b12_list[0] if eloc_b12_list else 0.0,
             "a_null_mean": a_null_mean,
-            "a_null_energy_frac": a_null_efrac,
+            "a_null_energy_frac": a_null_true_efrac,
+            "a_null_true_energy_frac": a_null_true_efrac,
+            "a_null_rms_frac": a_null_rms_frac,
             "soft_hard_l1": soft_hard_l1,
             "K_act": K_act,
             "M_act": M_act,
@@ -181,7 +188,7 @@ def evaluate_heldout_g1_to_g5(
         # G2: True Cross-Layer (LOLO & Pairwise) + True Cross-Task Transfer + Sharing + Physical Index Jaccard
         tr_res = compute_cross_transfer_matrix(
             cc, router, h_tr_cal, h_val, C_ev, E_ev, W1_0, b1_0, act_dW1, act_db1, w0_eff, dw_eff, gelu_fns,
-            k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True,
+            k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp,
         )
         act_ids = torch.where(router.active_region_mask)[0].tolist()
         e_tu = E_ev.sum(dim=1)  # [T, K_max]
@@ -231,7 +238,7 @@ def evaluate_heldout_g1_to_g5(
         audit = run_trajectory_causal_audit(
             bundle["wrapper"], router, cc, C_ev, E_ev, hb4_probe,
             deltas["exp_dW1"], deltas["exp_db1"], deltas["exp_dW2"], deltas["exp_db2"],
-            tok_idx_mid, k_frac=args.k_frac, k_max_cap=args.k_max_cap,
+            tok_idx_mid, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp,
         )
         e_by_lu = E_ev.sum(dim=0)  # [8, K_max]
         n_deep_roots = 0
@@ -279,7 +286,7 @@ def evaluate_heldout_g1_to_g5(
         ms_sh, vs_sh = 0.0, 0.0
         for l in range(7):
             hl = h_val[l]
-            of_s = cc.encode_layer_f(l, hl, C_shuf[:, l], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True, eval_mode=True)
+            of_s = cc.encode_layer_f(l, hl, C_shuf[:, l], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp, eval_mode=True)
             pr_s = cc.forward_layer_pred(l, of_s["f_sp"], C_shuf[:, l], router.active_region_mask, of_s["D_eff_act"])
             a0 = gelu_fns[l](F.linear(hl, W1_0[l], b1_0[l]))
             for t in range(T):
@@ -293,7 +300,7 @@ def evaluate_heldout_g1_to_g5(
         pert_shifts = {}
         if args.geometry not in ("none", "random_partition"):
             hl_b8 = h_val[3]
-            of_b8 = cc.encode_layer_f(3, hl_b8, C_ev[:, 3], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True, eval_mode=True)
+            of_b8 = cc.encode_layer_f(3, hl_b8, C_ev[:, 3], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp, eval_mode=True)
             pred_b8 = cc.forward_layer_pred(3, of_b8["f_sp"], C_ev[:, 3], router.active_region_mask, of_b8["D_eff_act"])
             denom_b8 = pred_b8.norm().clamp_min(1e-8)
             z_tan = router.log_o(z_ev)
@@ -303,7 +310,7 @@ def evaluate_heldout_g1_to_g5(
                 z_p = router.exp_o(z_tan + eps_p * noise_dir)
                 as_p = router.route(z_p, hs_ev, act_mask, mode=eval_route_mode, unconstrained_global=False)
                 C_p, _ = cc.aggregate_layer_C(z_p, p_ev, eta_flat, as_p["a_reg"], as_p["u_centers"], router, use_ckpt=False)
-                of_p = cc.encode_layer_f(3, hl_b8, C_p[:, 3], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True, eval_mode=True)
+                of_p = cc.encode_layer_f(3, hl_b8, C_p[:, 3], router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp, eval_mode=True)
                 pr_p = cc.forward_layer_pred(3, of_p["f_sp"], C_p[:, 3], router.active_region_mask, of_p["D_eff_act"])
                 pert_shifts[str(eps_p)] = float(((pr_p - pred_b8).norm() / denom_b8).item())
 
@@ -382,9 +389,14 @@ def main():
     parser.add_argument("--alpha_layer", type=float, default=1.0)
     parser.add_argument("--lambda_sparse", type=float, default=1e-4)
     parser.add_argument("--lambda_hier", type=float, default=0.05)
+    parser.add_argument("--free_geometry", action="store_true")
+    parser.add_argument("--no_sparsity", action="store_true")
+    parser.add_argument("--n_samp_local", type=int, default=16)
+    parser.add_argument("--rho_max", type=float, default=1.10)
     parser.add_argument("--out_dir", type=str, default="/root/autodl-tmp/mhron_v50/results")
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
+    use_sp = not bool(args.no_sparsity)
 
     if args.smoke:
         args.steps = 60
@@ -406,9 +418,11 @@ def main():
     T, L = len(TASKS_3), len(TARGET_BLOCKS)
     enc = ParitySeparatedEncoder(
         dim_A=128, dim_B=6144, dim_B_comp=256, pol_dim=args.q_max, geom_dim=16, geometry=args.geometry,
+        free_geometry=args.free_geometry,
     ).to(device)
     router = GlobalHyperbolicRouter(
-        K_max=args.K_max, K_init=args.K_init, geom_dim=16, geometry=args.geometry, tau=args.tau, freeze_rho=True,
+        K_max=args.K_max, K_init=args.K_init, geom_dim=16, geometry=args.geometry, tau=args.tau,
+        rho_max=args.rho_max, freeze_rho=True, free_geometry=args.free_geometry,
     ).to(device)
     cc = MultiComponentRWCrosscoder(
         num_tasks=T, num_layers=L, K_max=args.K_max, K_init=args.K_init, q_max=args.q_max, q_init=args.q_init,
@@ -497,7 +511,7 @@ def main():
             hl = h_b[l]
             out_f = cc.encode_layer_f(
                 l, hl, C[:, l], router.active_region_mask,
-                k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True, eval_mode=False,
+                k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp, eval_mode=False,
             )
             pred_l = cc.forward_layer_pred(l, out_f["f_sp"], C[:, l], router.active_region_mask, out_f["D_eff_act"])
             l0_sum += float(out_f["l0_mean"].item())
@@ -521,7 +535,7 @@ def main():
                 eta_flat[:, s0:s1], act_mask[:, s0:s1], assign["a_hard_reg"][:, s0:s1],
                 assign["scores_u"][:, s0:s1], assign["u_centers"], router, W1_0[l], b1_0[l],
                 act_dW1[:, l], act_db1[:, l], w0_eff[l], dw_eff[:, l], gelu_fns[l],
-                n_samp_per_task=16, k_cand=8, mode=mode_now, unconstrained_global=False,
+                n_samp_per_task=args.n_samp_local, k_cand=8, mode=mode_now, unconstrained_global=False,
             )
             l_local = l_local + ll / float(L)
 
@@ -560,7 +574,12 @@ def main():
                 upd_geom = math.sqrt(sum(float(((p - b) ** 2).sum().item()) for p, b in zip(enc_geom_ps, enc_before))) / max(_pnorm(enc_geom_ps), 1e-8)
                 upd_bases = math.sqrt(sum(float(((p - b) ** 2).sum().item()) for p, b in zip(base_cc_ps, base_before))) / max(_pnorm(base_cc_ps), 1e-8)
                 M_act_now = int(cc.comp_mask.sum().item())
-                k_bud_now = min(args.k_max_cap, max(1, int(round(args.k_frac * M_act_now)))) if M_act_now > 0 else 0
+                if M_act_now == 0:
+                    k_bud_now = 0
+                elif not use_sp:
+                    k_bud_now = M_act_now
+                else:
+                    k_bud_now = min(args.k_max_cap, max(1, int(round(args.k_frac * M_act_now))))
             rec_st = {
                 "step": step + 1, "mode": mode_now,
                 "L_loc": float(l_local.item()), "L_lay": float(l_layer.item()), "L_hier": float(l_hier.item()),
@@ -585,17 +604,17 @@ def main():
                     router, cc, opt, causal_state, h_tr_cal, h_val,
                     z_s, p_s, hs_s, act_mask, eta_flat,
                     W1_0, b1_0, act_dW1, act_db1, w0_eff, dw_eff, gelu_fns,
-                    k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True,
+                    k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp,
                 )
                 as_s = router.route(z_s, hs_s, act_mask, mode="hard", unconstrained_global=False)
                 C_s, E_s = cc.aggregate_layer_C(z_s, p_s, eta_flat, as_s["a_reg"], as_s["u_centers"], router, use_ckpt=False)
                 cc.calibrate_fixed_thresholds(
-                    h_tr_cal, C_s, router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=True,
+                    h_tr_cal, C_s, router.active_region_mask, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp,
                 )
                 aud = run_trajectory_causal_audit(
                     bundle["wrapper"], router, cc, C_s, E_s, hb4_probe,
                     deltas["exp_dW1"], deltas["exp_db1"], deltas["exp_dW2"], deltas["exp_db2"],
-                    tok_idx_mid, k_frac=args.k_frac, k_max_cap=args.k_max_cap,
+                    tok_idx_mid, k_frac=args.k_frac, k_max_cap=args.k_max_cap, use_sparsity=use_sp,
                 )
                 causal_state["u_l2"] = aud["u_l2"]
                 causal_state["v_l2"] = aud["v_l2"]
