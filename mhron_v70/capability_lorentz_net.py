@@ -361,32 +361,28 @@ class SingleHyperbolicCapabilityProjector(nn.Module):
         d_overrides: Optional[Sequence[Optional[torch.Tensor]]] = None,
         w_overrides: Optional[Sequence[Optional[torch.Tensor]]] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
-        """Project all layers' capability instances into ONE shared H^d space (zero Layer-ID)."""
-        e_list, d_list, lg_list, b_list, th_list, w_list = [], [], [], [], [], []
-        for idx, bank in enumerate(banks):
-            e_list.append(F.normalize(bank.E_raw.float(), dim=-1, eps=1e-8))
-            d_ov = None if d_overrides is None else d_overrides[idx]
-            d_list.append(F.normalize(bank.D_raw.float(), dim=-1, eps=1e-8) if d_ov is None else d_ov.float())
-            lg_list.append(bank.log_g.float().unsqueeze(-1))
-            b_list.append(bank.b_enc.float().unsqueeze(-1))
-            th_list.append(bank.theta.float().unsqueeze(-1))
-            w_ov = None if w_overrides is None else w_overrides[idx]
-            w_list.append(bank.component_importance_weights() if w_ov is None else w_ov.detach().float())
+        """Project all layers' capability instances (allowing per-layer q_l) into ONE shared H^d space (zero Layer-ID)."""
+        h_pool_list = []
+        dev = banks[0].E_raw.device
+        with torch.amp.autocast(device_type=dev.type, enabled=False):
+            for idx, bank in enumerate(banks):
+                e_hat = F.normalize(bank.E_raw.float(), dim=-1, eps=1e-8)
+                d_ov = None if d_overrides is None else d_overrides[idx]
+                d_hat = F.normalize(bank.D_raw.float(), dim=-1, eps=1e-8) if d_ov is None else d_ov.float()
+                lg = bank.log_g.float().unsqueeze(-1)
+                b = bank.b_enc.float().unsqueeze(-1)
+                th = bank.theta.float().unsqueeze(-1)
+                w_ov = None if w_overrides is None else w_overrides[idx]
+                w = bank.component_importance_weights() if w_ov is None else w_ov.detach().float()
 
-        e_all = torch.cat(e_list, dim=0)
-        d_all = torch.cat(d_list, dim=0)
-        lg_all = torch.cat(lg_list, dim=0)
-        b_all = torch.cat(b_list, dim=0)
-        th_all = torch.cat(th_list, dim=0)
-        w_all = torch.cat(w_list, dim=0)
+                C_l, q_l, _ = e_hat.shape
+                feat_pos = torch.cat([e_hat, d_hat, lg, b, th], dim=-1).view(C_l * q_l, -1)
+                feat_neg = torch.cat([e_hat, -d_hat, lg, b, th], dim=-1).view(C_l * q_l, -1)
+                h_sym = 0.5 * (self.comp_mlp(feat_pos) + self.comp_mlp(feat_neg)).view(C_l, q_l, self.comp_dim)
+                h_pool_list.append((h_sym * w.unsqueeze(-1)).sum(dim=1))
 
-        N_cap, q, _ = e_all.shape
-        with torch.amp.autocast(device_type=e_all.device.type, enabled=False):
-            feat_pos = torch.cat([e_all, d_all, lg_all, b_all, th_all], dim=-1).view(N_cap * q, -1)
-            feat_neg = torch.cat([e_all, -d_all, lg_all, b_all, th_all], dim=-1).view(N_cap * q, -1)
-            h_sym = 0.5 * (self.comp_mlp(feat_pos) + self.comp_mlp(feat_neg)).view(N_cap, q, self.comp_dim)
-            h_pool = (h_sym * w_all.unsqueeze(-1)).sum(dim=1)
-            v_raw = self.cap_head(h_pool)
+            h_pool_all = torch.cat(h_pool_list, dim=0)
+            v_raw = self.cap_head(h_pool_all)
             v_cap = smooth_tangent_cap(v_raw, r_max=self.r_max)
             z = lorentz_exp_o(v_cap)
             return z, v_cap
@@ -407,12 +403,14 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
         c_per_layer: int = 64,
         geom_dim: int = 32,
         r_max: float = 6.0,
+        beta_pop: float = 0.35,
     ):
         super().__init__()
         self.num_layers = int(num_layers)
         self.c_per_layer = int(c_per_layer)
         self.geom_dim = int(geom_dim)
         self.r_max = float(r_max)
+        self.beta_pop = float(beta_pop)
 
         self.q_head = nn.Sequential(nn.Linear(geom_dim, 128), nn.SiLU(), nn.Linear(128, geom_dim))
         self.k_head = nn.Sequential(nn.Linear(geom_dim, 128), nn.SiLU(), nn.Linear(128, geom_dim))
@@ -425,6 +423,10 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
         n_trans = max(1, num_layers - 1)
         self.log_tau = nn.Parameter(torch.zeros(n_trans, dtype=torch.float32))
         self.eta_raw = nn.Parameter(torch.full((n_trans, c_per_layer), math.log(math.exp(4.0) - 1.0), dtype=torch.float32))
+        self.register_buffer(
+            "col_pop_ema",
+            torch.full((n_trans, c_per_layer), 1.0 / float(c_per_layer), dtype=torch.float32),
+        )
 
     def encode_qk(self, v_l: torch.Tensor, is_query: bool) -> torch.Tensor:
         with torch.amp.autocast(device_type=v_l.device.type, enabled=False):
@@ -441,8 +443,9 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
         v_src: torch.Tensor,
         v_dst: torch.Tensor,
         trans_l: int,
+        update_ema: bool = False,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
-        """Returns B_l [C_dst, C_src] in R_{>=0} and pi_cap [C_dst, C_src] row-stochastic Entmax-1.5 weights."""
+        """Returns B_l [C_dst, C_src] in R_{>=0} and pi_cap [C_dst, C_src] with mild EMA column-popularity correction."""
         with torch.amp.autocast(device_type=v_src.device.type, enabled=False):
             k_src = self.encode_qk(v_src, is_query=False)
             q_dst = self.encode_qk(v_dst, is_query=True)
@@ -450,7 +453,13 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
             d_rel = d_sq - d_sq.min(dim=-1, keepdim=True).values
             d_scale = d_rel.detach().median().clamp_min(1e-4)
             tau = self.get_tau(trans_l)
-            pi_cap = Entmax15Fn.apply(-(d_rel / d_scale) / tau)
+            pop_u = self.col_pop_ema[trans_l].detach().float().clamp_min(1e-4)
+            log_pop_c = torch.log(pop_u) - torch.log(pop_u).mean()
+            logits = -(d_rel / d_scale) / tau - self.beta_pop * log_pop_c.unsqueeze(0)
+            pi_cap = Entmax15Fn.apply(logits)
+            if update_ema and self.training:
+                with torch.no_grad():
+                    self.col_pop_ema[trans_l].mul_(0.95).add_(0.05 * pi_cap.detach().mean(dim=0))
             eta = F.softplus(self.eta_raw[trans_l].float()).clamp(max=float(self.c_per_layer))
             B_l = pi_cap * eta.unsqueeze(-1)
             return B_l, pi_cap
@@ -569,29 +578,38 @@ class CapabilityHyperbolicCrosscoder(nn.Module):
         self,
         layer_indices: Sequence[int],
         c_per_layer: int = 64,
+        q_max_per_layer: Optional[Sequence[int]] = None,
         q_max: int = 32,
         n_tasks: int = 3,
         d_model: int = 768,
         geom_dim: int = 32,
+        beta_pop: float = 0.35,
     ):
         super().__init__()
         self.layer_indices = tuple(int(x) for x in layer_indices)
         self.num_layers = len(self.layer_indices)
         self.c_per_layer = int(c_per_layer)
-        self.q_max = int(q_max)
+        if q_max_per_layer is None:
+            q_list = [48 if g in (5, 6) else int(q_max) for g in self.layer_indices]
+        else:
+            q_list = [int(x) for x in q_max_per_layer]
+            assert len(q_list) == self.num_layers, f"Expected {self.num_layers} q_max values, got {len(q_list)}"
+        self.q_max_per_layer = tuple(q_list)
+        self.q_max = max(self.q_max_per_layer)
         self.n_tasks = int(n_tasks)
         self.d_model = int(d_model)
         self.geom_dim = int(geom_dim)
+        self.beta_pop = float(beta_pop)
 
         self.banks = nn.ModuleList([
             LayerCapabilityBank(
-                c_l=c_per_layer, q_max=q_max, n_tasks=n_tasks, d_model=d_model
+                c_l=c_per_layer, q_max=self.q_max_per_layer[loc_l], n_tasks=n_tasks, d_model=d_model
             )
-            for _ in self.layer_indices
+            for loc_l in range(self.num_layers)
         ])
         self.proj = SingleHyperbolicCapabilityProjector(d_model=d_model, comp_dim=256, geom_dim=geom_dim, r_max=6.0)
         self.flow = SingleHyperbolicCrossLayerFlow(
-            num_layers=self.num_layers, c_per_layer=c_per_layer, geom_dim=geom_dim, r_max=6.0
+            num_layers=self.num_layers, c_per_layer=c_per_layer, geom_dim=geom_dim, r_max=6.0, beta_pop=beta_pop
         )
 
     @property
@@ -631,7 +649,7 @@ def run_unit_tests(device: torch.device) -> None:
     torch.manual_seed(42)
 
     net = CapabilityHyperbolicCrosscoder(
-        layer_indices=[0, 1, 2], c_per_layer=8, q_max=6, n_tasks=3, d_model=64, geom_dim=32
+        layer_indices=[0, 1, 2], c_per_layer=8, q_max_per_layer=[6, 8, 6], n_tasks=3, d_model=64, geom_dim=32, beta_pop=0.35
     ).to(device)
     with torch.no_grad():
         for l_i, bank in enumerate(net.banks):
@@ -701,19 +719,21 @@ def run_unit_tests(device: torch.device) -> None:
         )
     print(f"  [Test 3 PASS] Task-agnostic gate exact invariance (diff=0.0) & co-activation max={max_co}/8.", flush=True)
 
-    # Test 4: Single-Capability Rank Bound (<= q_max)
+    # Test 4: Single-Capability Rank Bound (<= q_l) on both q=6 and q=8 layers
     with torch.no_grad():
         cm1 = torch.zeros(8, device=device)
         cm1[0] = 1.0
         h_full = torch.randn(3, 40, 64, device=device) * 2.0
-        y_1cap = (bank0.forward_layer(h_full, cap_mask=cm1)["dF_hat"] - bank0.db2_native[:, None, :]).reshape(-1, 64)
-        sv = torch.linalg.svdvals(y_1cap.float())
-        rk_1cap = int((sv > 1e-4 * sv[0].clamp_min(1e-8)).sum().item())
-        assert rk_1cap <= net.q_max, f"Single capability exceeded q_max rank bound: {rk_1cap} > {net.q_max}"
-    print(f"  [Test 4 PASS] Single-capability output rank={rk_1cap} <= q_max={net.q_max}.", flush=True)
+        for l_chk in (0, 1):
+            b_chk = net.banks[l_chk]
+            y_1cap = (b_chk.forward_layer(h_full, cap_mask=cm1)["dF_hat"] - b_chk.db2_native[:, None, :]).reshape(-1, 64)
+            sv = torch.linalg.svdvals(y_1cap.float())
+            rk_1cap = int((sv > 1e-4 * sv[0].clamp_min(1e-8)).sum().item())
+            assert rk_1cap <= b_chk.q_max, f"Single capability exceeded q_max rank bound on layer {l_chk}: {rk_1cap} > {b_chk.q_max}"
+    print(f"  [Test 4 PASS] Single-capability output rank bound verified for variable q_l={net.q_max_per_layer}.", flush=True)
 
     # Test 5: Exact FP32 CLIP Physical Transport Forward & B_l Gradient Equivalence vs Dense Reference
-    TB, S_tok, C, q, D, H = 3, 6, 8, 6, 64, 4
+    TB, S_tok, C, q, D, H = 3, 6, 8, 8, 64, 4
     Y_src = torch.randn(TB, S_tok, C, D, device=device)
     aw = torch.softmax(torch.randn(TB, H, S_tok, S_tok, device=device), dim=-1)
     std1 = torch.rand(TB, S_tok, 1, device=device) + 0.5
@@ -750,7 +770,7 @@ def run_unit_tests(device: torch.device) -> None:
         d_hats = [F.normalize(b.D_raw.float(), dim=-1) for b in net.banks]
         z_neg, _ = net.encode_all_capabilities(d_overrides=[-dh for dh in d_hats])
         par_err = float((z_neg - z_all).abs().max().item())
-        perm_q = torch.randperm(net.q_max, device=device)
+        perm_q = torch.randperm(bank0.q_max, device=device)
         orig = {k: getattr(bank0, k).data.clone() for k in ("E_raw", "D_raw", "log_g", "b_enc", "theta")}
         s_old = bank0.s.data.clone()
         for k in orig:
@@ -762,21 +782,26 @@ def run_unit_tests(device: torch.device) -> None:
         bank0.s.data.copy_(s_old)
         perm_err = float((z_perm - z_all).abs().max().item())
 
-        # Zero Layer-ID check: identical weights in two banks must map to identical z
-        net.banks[1].load_state_dict(net.banks[0].state_dict())
+        # Zero Layer-ID check: identical weights in two same-width banks (layers 0 & 2, q=6) must map to identical z
+        net.banks[2].load_state_dict(net.banks[0].state_dict())
         z_dup, _ = net.encode_all_capabilities()
-        layer_id_err = float((z_dup[net.layer_slice(1)] - z_dup[net.layer_slice(0)]).abs().max().item())
+        layer_id_err = float((z_dup[net.layer_slice(2)] - z_dup[net.layer_slice(0)]).abs().max().item())
         assert par_err < 1e-5 and perm_err < 1e-5 and layer_id_err == 0.0, (
             f"Projector symmetry failed: par={par_err}, perm={perm_err}, layer_id={layer_id_err}"
         )
     print(f"  [Test 6 PASS] Parity err={par_err:.2e}, Perm err={perm_err:.2e}, Zero-Layer-ID diff=0.0.", flush=True)
 
-    # Test 7: Unbroken End-to-End Flow Gradient Chain (L_flow -> B_l -> v -> proj + E_raw, D_raw) & Zero s/tau_cap Leak
+    # Test 7: Unbroken End-to-End Flow Gradient Chain + EMA Column-Popularity Update + Zero s/tau_cap Leak
+    net.train()
     net.zero_grad(set_to_none=True)
+    ema_before = net.flow.col_pop_ema[0].clone()
     _, v_live = net.encode_all_capabilities()
-    B_0, _ = net.flow.compute_attention(v_live[net.layer_slice(0)], v_live[net.layer_slice(1)], trans_l=0)
+    B_0, _ = net.flow.compute_attention(v_live[net.layer_slice(0)], v_live[net.layer_slice(1)], trans_l=0, update_ema=True)
+    ema_diff = float((net.flow.col_pop_ema[0] - ema_before).abs().max().item())
+    assert ema_diff > 0.0, "col_pop_ema failed to update during training attention"
     dpre_l = net.flow.apply_routed_read_transport(B_0, T_Y_fast.detach(), E_hat)
     dpre_l.pow(2).mean().backward()
+    net.eval()
 
     # Note: q_head[-1] & k_head[-1] are zero-initialized on step 0, so check final layer grad (which unlocks earlier layers on step 1)
     g_flow_q = float(net.flow.q_head[-1].weight.grad.norm().item()) if net.flow.q_head[-1].weight.grad is not None else 0.0

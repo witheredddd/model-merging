@@ -378,19 +378,21 @@ def main():
     parser.add_argument("--layers", type=str, default="0,1,2,3,4,5,6,7")
     parser.add_argument("--c_per_layer", type=int, default=64)
     parser.add_argument("--q_max", type=int, default=32)
+    parser.add_argument("--q_max_deep", type=int, default=48)
     parser.add_argument("--geom_dim", type=int, default=32)
-    parser.add_argument("--total_steps", type=int, default=1000)
+    parser.add_argument("--beta_pop", type=float, default=0.35)
+    parser.add_argument("--total_steps", type=int, default=1500)
     parser.add_argument("--b_micro", type=int, default=12)
     parser.add_argument("--b_flow", type=int, default=3)
     parser.add_argument("--flow_trans_per_step", type=int, default=4)
-    parser.add_argument("--lambda_s_l1", type=float, default=1e-2)
-    parser.add_argument("--lambda_comp_grp", type=float, default=4e-2)
-    parser.add_argument("--lambda_cap_grp", type=float, default=1.5e-1)
-    parser.add_argument("--lambda_g_sparse", type=float, default=0.02)
+    parser.add_argument("--lambda_s_l1", type=float, default=1.5e-2)
+    parser.add_argument("--lambda_comp_grp", type=float, default=6e-2)
+    parser.add_argument("--lambda_cap_grp", type=float, default=2.5e-1)
+    parser.add_argument("--lambda_g_sparse", type=float, default=0.06)
     parser.add_argument("--lambda_fp", type=float, default=1.0)
     parser.add_argument("--lambda_flow", type=float, default=0.50)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--out_dir", type=str, default="/root/autodl-tmp/mhron_v70/results_8layer_capability")
+    parser.add_argument("--out_dir", type=str, default="/root/autodl-tmp/mhron_v70/results_8layer_final")
     args = parser.parse_args()
 
     t0 = time.time()
@@ -418,8 +420,10 @@ def main():
     train_idx, dom = probe["train_idx"], probe["dom"]
     train_by_task = [train_idx[dom[train_idx] == t] for t in range(T)]
 
+    q_max_per_layer = [args.q_max_deep if g in (5, 6) else args.q_max for g in layer_indices]
     net = CapabilityHyperbolicCrosscoder(
-        layer_indices=layer_indices, c_per_layer=args.c_per_layer, q_max=args.q_max, n_tasks=T, geom_dim=args.geom_dim
+        layer_indices=layer_indices, c_per_layer=args.c_per_layer, q_max_per_layer=q_max_per_layer,
+        n_tasks=T, geom_dim=args.geom_dim, beta_pop=args.beta_pop,
     ).to(device)
     for loc_l in range(L_sel):
         net.banks[loc_l].init_functional_bank(
@@ -433,7 +437,7 @@ def main():
         )
     print(
         f"[Init Per-Layer CapabilityBanks] L={L_sel} C_l={args.c_per_layer} (N_cap={net.N_cap}) "
-        f"q_max={args.q_max} geom=H^{args.geom_dim} (clean random unit-sphere, zero clustering)",
+        f"q_max_per_layer={list(net.q_max_per_layer)} beta_pop={args.beta_pop} geom=H^{args.geom_dim}",
         flush=True,
     )
 
@@ -462,7 +466,7 @@ def main():
         (le0 / float(L_sel)).backward()
         l0_eff0 += float(le0.item()) / float(L_sel)
     gn_th0 = float(torch.sqrt(sum(b.theta.grad.pow(2).sum() for b in net.banks if b.theta.grad is not None)).item())
-    lam_l0 = 0.05 * gn_rec0 / max(gn_th0, 1e-8)
+    lam_l0 = 0.12 * gn_rec0 / max(gn_th0, 1e-8)
     net.zero_grad(set_to_none=True)
     del hb4_0, traj0
     print(f"[Step-0 Calib] l_rec={l_rec0:.5f} L0_eff={l0_eff0:.1f} lam_l0={lam_l0:.3e}", flush=True)
@@ -491,20 +495,20 @@ def main():
         {"params": [net.flow.log_tau], "lr": 1e-2, "weight_decay": 0.0},
     ], betas=(0.9, 0.99))
 
-    total_steps = 60 if args.smoke else int(args.total_steps)
-    sp_start = 8 if args.smoke else 150
-    org_start = 10 if args.smoke else max(100, int(0.10 * total_steps))
-    flow_start = 20 if args.smoke else max(org_start + 10, int(0.20 * total_steps))
-    p2_end = 40 if args.smoke else int(0.45 * total_steps)
-    fp_refresh = 6 if args.smoke else 25
+    total_steps = 40 if args.smoke else int(args.total_steps)
+    sp_start = 6 if args.smoke else max(100, int(0.10 * total_steps))
+    org_start = 8 if args.smoke else max(100, int(0.10 * total_steps))
+    flow_start = 15 if args.smoke else max(org_start + 15, int(0.20 * total_steps))
+    p2_end = 28 if args.smoke else int(0.45 * total_steps)
+    fp_refresh = 5 if args.smoke else 25
 
     rec_weights = [1.0 for _ in range(L_sel)]
     d_func_A, d_func_B, diag_A, diag_B = None, None, None, None
     monitor_history: List[dict] = []
 
     print(
-        f"[Mode] MHRON 7.0 Per-Layer Capability | layers={['B'+str(DEFAULT_BLOCKS[x]+1) for x in layer_indices]} "
-        f"C_l={args.c_per_layer} (N_cap={net.N_cap}) q_max={args.q_max} geom=H^{args.geom_dim} steps={total_steps}",
+        f"[Mode] MHRON 7.0 Final Stabilization | layers={['B'+str(DEFAULT_BLOCKS[x]+1) for x in layer_indices]} "
+        f"C_l={args.c_per_layer} q_l={list(net.q_max_per_layer)} beta_pop={args.beta_pop} geom=H^{args.geom_dim} steps={total_steps}",
         flush=True,
     )
 
@@ -610,7 +614,7 @@ def main():
                 fp_b = float(l_kl.item())
 
         # (4) L_flow: Single-H^d Cross-Layer Attention B_l + Exact FP32 CLIP Transport (NO s_birth)
-        flow_b, cap_indeg_list = 0.0, []
+        flow_b, cap_indeg_list, n_eff_list = 0.0, [], []
         shuf_real_val, shuf_perm_val = None, None
         shuf_check = (step in (flow_start + 1, p2_end, total_steps)) or (do_flow and step % 200 == 0)
 
@@ -630,10 +634,12 @@ def main():
                 tp = trans_params[glob_src]
                 bank_src = net.banks[loc_l]
                 bank_dst = net.banks[loc_l + 1]
+                q_src = bank_src.q_max
+                q_dst = bank_dst.q_max
 
                 with torch.no_grad():
                     of_s = out_flow_det[loc_l]
-                    w_src = (of_s["g_cap"].unsqueeze(-1) * of_s["ca"]).view(T * b_cur, 197, net.c_per_layer, net.q_max)
+                    w_src = (of_s["g_cap"].unsqueeze(-1) * of_s["ca"]).view(T * b_cur, 197, net.c_per_layer, q_src)
                     Y_src = torch.einsum("bncq,cqd->bncd", w_src.float(), of_s["D_hat"].float())
                     T_Y = net.flow.transport_capability_outputs(
                         Y_src,
@@ -648,34 +654,41 @@ def main():
                     E_eff_dst = bank_dst.effective_read_vectors().detach()
                     E_hat_dst = E_eff_dst - E_eff_dst.mean(dim=-1, keepdim=True)
                     h_cf_tilde = bank_dst.calibrate_h_tilde(traj["h_cf_next"][glob_src].reshape(T * n_tok, 768))
-                    pre_cf = (torch.matmul(h_cf_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T) + bank_dst.b_enc.detach().view(1, -1)).view(T * n_tok, net.c_per_layer, net.q_max)
-                    th_dst = bank_dst.theta.detach().view(1, net.c_per_layer, net.q_max)
+                    pre_cf = (torch.matmul(h_cf_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T) + bank_dst.b_enc.detach().view(1, -1)).view(T * n_tok, net.c_per_layer, q_dst)
+                    th_dst = bank_dst.theta.detach().view(1, net.c_per_layer, q_dst)
                     a_cf = native_gelu(pre_cf) * (pre_cf > th_dst).float()
-                    a_real_det = a_layers_det[loc_l + 1].float().reshape(T * n_tok, net.c_per_layer, net.q_max)
+                    a_real_det = a_layers_det[loc_l + 1].float().reshape(T * n_tok, net.c_per_layer, q_dst)
 
-                    s_act_dst = (bank_dst.s.detach().abs() > bank_dst.eps_s).any(dim=0)  # [C_l, q_max]
+                    s_act_dst = (bank_dst.s.detach().abs() > bank_dst.eps_s).any(dim=0)  # [C_l, q_dst]
                     m_u = s_act_dst.unsqueeze(0).float() * ((a_real_det.abs() > 0.0) | (a_cf.abs() > 0.0)).float()
                     dh_step = (traj["h_ln2"][glob_src + 1] - traj["h_cf_next"][glob_src]).reshape(T * n_tok, 768).float()
                     dh_tilde = dh_step / (bank_dst.ln2_w * bank_dst.h_bar_rms.clamp_min(1e-6))
-                    dpre_true = torch.matmul(dh_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T).view(T * n_tok, net.c_per_layer, net.q_max)
+                    dpre_true = torch.matmul(dh_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T).view(T * n_tok, net.c_per_layer, q_dst)
                     den_pre = ((dpre_true * m_u) ** 2).sum().clamp_min(1e-8)
                     da_true = (a_real_det - a_cf) * s_act_dst.unsqueeze(0).float()
                     den_act = (da_true ** 2).sum().clamp_min(1e-8)
 
                 # Unbroken gradient chain: L_flow -> B_l -> v_src, v_dst -> proj + (E_raw, D_raw)
                 _, v_live = net.encode_all_capabilities()
-                B_l, _ = net.flow.compute_attention(v_live[net.layer_slice(loc_l)], v_live[net.layer_slice(loc_l + 1)], loc_l)
+                B_l, _ = net.flow.compute_attention(
+                    v_live[net.layer_slice(loc_l)], v_live[net.layer_slice(loc_l + 1)], loc_l, update_ema=True
+                )
 
                 with torch.no_grad():
                     act_src = (bank_src.s.detach().abs() > bank_src.eps_s).any(dim=(0, 2))
                     act_dst = s_act_dst.any(dim=-1)
                     if act_dst.any() and act_src.any():
-                        cap_indeg_list.append(float((B_l[act_dst][:, act_src] > 1e-3).sum(dim=1).float().mean().item()))
+                        B_sub = B_l[act_dst][:, act_src]
+                        cap_indeg_list.append(float((B_sub > 1e-3).sum(dim=1).float().mean().item()))
+                        col_s = B_sub.sum(dim=0).clamp_min(0.0)
+                        if col_s.sum() > 1e-8:
+                            p_col = col_s / col_s.sum()
+                            n_eff_list.append(float(torch.exp(-(p_col * p_col.clamp_min(1e-12).log()).sum()).item()))
 
                 dpre_hat = net.flow.apply_routed_read_transport(B_l, T_Y, E_hat_dst)
                 l_pre = (((dpre_true - dpre_hat) * m_u) ** 2).sum() / den_pre
                 u_hat_flat = (pre_cf + dpre_hat).reshape(T * n_tok, bank_dst.M_tot)
-                a_hat = JumpGELUFn.apply(u_hat_flat, bank_dst.theta.detach().view(bank_dst.M_tot), bank_dst.eps_j).view(T * n_tok, net.c_per_layer, net.q_max)
+                a_hat = JumpGELUFn.apply(u_hat_flat, bank_dst.theta.detach().view(bank_dst.M_tot), bank_dst.eps_j).view(T * n_tok, net.c_per_layer, q_dst)
                 l_act = (((da_true - (a_hat - a_cf) * s_act_dst.unsqueeze(0).float()) ** 2).sum()) / den_act
                 l_fl = 0.5 * l_pre + 0.5 * l_act
 
@@ -717,12 +730,13 @@ def main():
         net.project_unit_norms_and_clamp_()
         _project_bank_adamw_momentum_(opt_rw_vec, net)
 
-        log_every = 15 if args.smoke else 100
+        log_every = 10 if args.smoke else 100
         if step % log_every == 0 or step in (1, sp_start + 1, org_start + 1, flow_start + 1, total_steps):
             ind_s = f"{sum(cap_indeg_list)/len(cap_indeg_list):.2f}" if cap_indeg_list else "n/a"
+            neff_s = f"{sum(n_eff_list)/len(n_eff_list):.1f}" if n_eff_list else "n/a"
             print(
                 f"[Step {step:4d}/{total_steps}] fvu_b={fvu_b:.5f} L0_eff={l0e_b:.1f} L_fp={fp_b:.4f} L_flow={flow_b:.5f} "
-                f"g_sp={g_sp_b:.3f} cap_deg={ind_s} lk={lk_g:.0e} t={time.time()-t_train:.1f}s",
+                f"g_sp={g_sp_b:.3f} cap_deg={ind_s} N_eff={neff_s} lk={lk_g:.0e} t={time.time()-t_train:.1f}s",
                 flush=True,
             )
 
@@ -762,11 +776,13 @@ def main():
     ckpt_name = "capability_crosscoder_smoke.pt" if args.smoke else "capability_crosscoder.pt"
     ckpt_path = os.path.join(args.out_dir, ckpt_name)
     torch.save({
-        "version": "mhron_v70_per_layer_capability_crosscoder",
+        "version": "mhron_v70_final_stabilization",
         "layer_indices": list(layer_indices),
         "c_per_layer": int(args.c_per_layer),
-        "q_max": int(args.q_max),
+        "q_max_per_layer": list(net.q_max_per_layer),
+        "q_max": int(net.q_max),
         "geom_dim": int(args.geom_dim),
+        "beta_pop": float(args.beta_pop),
         "banks_state_dict": net.banks.state_dict(),
         "proj_state_dict": net.proj.state_dict(),
         "flow_state_dict": net.flow.state_dict(),

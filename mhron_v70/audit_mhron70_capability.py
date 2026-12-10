@@ -62,10 +62,13 @@ def load_capability_ckpt(ckpt_path: str, device: torch.device):
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     layer_indices = list(ckpt["layer_indices"])
     c_per_layer = int(ckpt["c_per_layer"])
-    q_max = int(ckpt["q_max"])
+    q_max_per_layer = ckpt.get("q_max_per_layer", None)
+    q_max = int(ckpt.get("q_max", 32))
     geom_dim = int(ckpt.get("geom_dim", 32))
+    beta_pop = float(ckpt.get("beta_pop", 0.35))
     net = CapabilityHyperbolicCrosscoder(
-        layer_indices=layer_indices, c_per_layer=c_per_layer, q_max=q_max, n_tasks=len(TASKS_3), geom_dim=geom_dim
+        layer_indices=layer_indices, c_per_layer=c_per_layer, q_max_per_layer=q_max_per_layer,
+        q_max=q_max, n_tasks=len(TASKS_3), geom_dim=geom_dim, beta_pop=beta_pop,
     ).to(device)
     net.banks.load_state_dict(ckpt["banks_state_dict"])
     net.proj.load_state_dict(ckpt["proj_state_dict"])
@@ -307,7 +310,10 @@ def analyze_learned_capabilities_and_independence(
     eval_pairs = active_instances[:M_eval]
 
     rng = np.random.default_rng(seed + 19)
-    rand_comp_idx = [torch.from_numpy(rng.choice(C * q, size=q, replace=False)).to(device) for _ in range(M_eval)]
+    rand_comp_idx = [
+        torch.from_numpy(rng.choice(C * net.banks[eval_pairs[m_i][0]].q_max, size=net.banks[eval_pairs[m_i][0]].q_max, replace=False)).to(device)
+        for m_i in range(M_eval)
+    ]
 
     def _eval_corr_and_write(use_random: bool) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         norms = torch.zeros((M_eval, T, N_ctx), dtype=torch.float32)
@@ -320,14 +326,15 @@ def analyze_learned_capabilities_and_independence(
             p1 = min(N_imgs, p0 + img_chunk)
             b_cur = p1 - p0
             for loc_l, m_list in by_layer.items():
+                q_l = net.banks[loc_l].q_max
                 hb = val_h[loc_l, :, p0:p1].reshape(T, b_cur * S_tok, 768).to(device)
                 out = net.banks[loc_l].forward_layer(hb)
-                w_all = out["g_cap"].unsqueeze(-1) * out["ca"]  # [T, N, C, q]
+                w_all = out["g_cap"].unsqueeze(-1) * out["ca"]  # [T, N, C, q_l]
                 D_l = D_hats[loc_l]
                 if not use_random:
                     for m_i in m_list:
                         _, cid = eval_pairs[m_i]
-                        wm = w_all[:, :, cid, :]  # [T, N, q]
+                        wm = w_all[:, :, cid, :]  # [T, N, q_l]
                         ym = torch.matmul(wm, D_l[cid])  # [T, N, 768]
                         norms[m_i, :, p0 * S_tok : p1 * S_tok] = ym.norm(dim=-1).cpu()
                         if p0 == 0:
@@ -335,8 +342,8 @@ def analyze_learned_capabilities_and_independence(
                             W_ml = rms_w * D_l[cid]
                             grams[m_i].add_(W_ml.T @ W_ml)
                 else:
-                    w_flat = w_all.reshape(T, b_cur * S_tok, C * q)
-                    D_flat = D_l.reshape(C * q, 768)
+                    w_flat = w_all.reshape(T, b_cur * S_tok, C * q_l)
+                    D_flat = D_l.reshape(C * q_l, 768)
                     for m_i in m_list:
                         r_idx = rand_comp_idx[m_i]
                         wm = w_flat[:, :, r_idx]
@@ -366,7 +373,7 @@ def analyze_learned_capabilities_and_independence(
 
     return {
         "c_per_layer": C,
-        "q_max": q,
+        "q_max_per_layer": list(net.q_max_per_layer),
         "N_cap": net.N_cap,
         "C_active_total": len(active_instances),
         "C_active_per_layer": c_act_per_layer,
@@ -454,6 +461,70 @@ def run_audit2_single_hyperbolic_geometry(
 
 
 @torch.no_grad()
+def _greedy_weighted_modularity(adj_w: np.ndarray) -> Tuple[List[int], float]:
+    """Deterministic greedy modularity optimization on symmetric non-negative graph W_sym."""
+    n = int(adj_w.shape[0])
+    if n == 0:
+        return [], 0.0
+    m2 = float(adj_w.sum())
+    if m2 <= 1e-12:
+        return list(range(n)), 0.0
+
+    k = adj_w.sum(axis=1)
+    comm = list(range(n))
+    tot = k.copy()
+    nbrs = [np.nonzero(adj_w[i] > 1e-12)[0] for i in range(n)]
+
+    for _ in range(40):
+        moved = False
+        for i in range(n):
+            if len(nbrs[i]) == 0:
+                continue
+            ci = comm[i]
+            tot[ci] -= k[i]
+            k_i = k[i]
+            # Sum weights from i to each neighbor community
+            w_to_c: Dict[int, float] = {}
+            for j in nbrs[i]:
+                cj = comm[j]
+                w_to_c[cj] = w_to_c.get(cj, 0.0) + float(adj_w[i, j])
+            k_i_in_cur = w_to_c.get(ci, 0.0)
+            best_c = ci
+            best_gain = 0.0
+            for c_cand, w_ic in w_to_c.items():
+                if c_cand == ci:
+                    continue
+                gain = (w_ic - k_i_in_cur) - k_i * (tot[c_cand] - tot[ci]) / m2
+                if gain > best_gain + 1e-10:
+                    best_gain = gain
+                    best_c = c_cand
+            comm[i] = best_c
+            tot[best_c] += k_i
+            if best_c != ci:
+                moved = True
+        if not moved:
+            break
+
+    # Compact community IDs and compute Q
+    remap: Dict[int, int] = {}
+    comp_comm = []
+    for c in comm:
+        if c not in remap:
+            remap[c] = len(remap)
+        comp_comm.append(remap[c])
+
+    q_val = 0.0
+    for i in range(n):
+        for j in nbrs[i]:
+            if comp_comm[i] == comp_comm[j]:
+                q_val += float(adj_w[i, j])
+    for cid in range(len(remap)):
+        s_c = sum(float(k[i]) for i in range(n) if comp_comm[i] == cid)
+        q_val -= (s_c * s_c) / m2
+    return comp_comm, float(q_val / m2)
+
+
+@torch.no_grad()
 def run_audit3_capability_flow_and_ablations(
     net: CapabilityHyperbolicCrosscoder,
     splits: dict,
@@ -464,14 +535,16 @@ def run_audit3_capability_flow_and_ablations(
     cap_res: dict,
     device: torch.device,
     top_k_abl: int = 12,
+    n_shuf: int = 8,
     seed: int = 42,
 ) -> dict:
     """
     Audit 3:
-      - Cross-layer B_l real vs active-only-shuffled counterfactual FVU across all 7 transitions
-      - Post-hoc newborn capability identification (high unexplained upstream residual / low flow weight)
-      - Cross-layer capability family extraction from directed flow graph {B_l}
-      - Real CLIP Dev selective ablations (6,189 images) on Top-12 highest-energy cross-layer families
+      - Cross-layer B_l real vs 8-shuffle paired counterfactual FVU across all 7 transitions
+      - Column load / out-degree distribution, radial correlation, & effective parent count N_eff
+      - Post-hoc node classification via paired 8-shuffle per-node causal gain Delta_v (NO ufvu>0.75 cutoff)
+      - Multi-parent weighted capability evolution DAG + deterministic greedy modularity family extraction
+      - Real CLIP Dev selective ablations (6,189 images) on Top-12 highest-energy capability families
     """
     L = net.num_layers
     C = net.c_per_layer
@@ -483,18 +556,30 @@ def run_audit3_capability_flow_and_ablations(
     gen = torch.Generator(device="cpu").manual_seed(seed + 303)
 
     num_real = torch.zeros(L - 1, dtype=torch.float64)
-    num_shuf = torch.zeros(L - 1, dtype=torch.float64)
+    num_shuf = torch.zeros((n_shuf, L - 1), dtype=torch.float64)
     den_act = torch.zeros(L - 1, dtype=torch.float64)
-    inst_unexp_num = torch.zeros((L, C), device=device, dtype=torch.float64)
-    inst_unexp_den = torch.zeros((L, C), device=device, dtype=torch.float64)
+    inst_err_true = torch.zeros((L, C), device=device, dtype=torch.float64)
+    inst_err_shuf = torch.zeros((n_shuf, L, C), device=device, dtype=torch.float64)
+    inst_den = torch.zeros((L, C), device=device, dtype=torch.float64)
     inst_cf_e = torch.zeros((L, C), device=device, dtype=torch.float64)
     inst_real_e = torch.zeros((L, C), device=device, dtype=torch.float64)
 
     _, v_all = net.encode_all_capabilities()
     B_list: List[torch.Tensor] = []
+    pi_list: List[torch.Tensor] = []
+    perm_bank: List[List[torch.Tensor]] = [[] for _ in range(L - 1)]
+
     for loc_l in range(L - 1):
-        B_l, _ = net.flow.compute_attention(v_all[net.layer_slice(loc_l)], v_all[net.layer_slice(loc_l + 1)], loc_l)
+        B_l, pi_l = net.flow.compute_attention(v_all[net.layer_slice(loc_l)], v_all[net.layer_slice(loc_l + 1)], loc_l, update_ema=False)
         B_list.append(B_l)
+        pi_list.append(pi_l)
+        act_src = (net.banks[loc_l].s.abs() > net.banks[loc_l].eps_s).any(dim=(0, 2))
+        act_src_idx = torch.nonzero(act_src, as_tuple=False).squeeze(-1)
+        for _ in range(n_shuf):
+            perm_c = torch.arange(C, device=device)
+            if act_src_idx.numel() > 1:
+                perm_c[act_src_idx] = act_src_idx[torch.randperm(int(act_src_idx.numel()), generator=gen).to(device)]
+            perm_bank[loc_l].append(perm_c)
 
     for p0 in range(0, N_sel, 12):
         p1 = min(N_sel, p0 + 12)
@@ -508,10 +593,11 @@ def run_audit3_capability_flow_and_ablations(
             gs = net.layer_indices[loc_l]
             tp = trans_params[gs]
             bank_src, bank_dst = net.banks[loc_l], net.banks[loc_l + 1]
+            q_src, q_dst = bank_src.q_max, bank_dst.q_max
             out_s = bank_src.forward_layer(traj["h_ln2"][gs].reshape(T, n_tok, 768))
             out_d = bank_dst.forward_layer(traj["h_ln2"][gs + 1].reshape(T, n_tok, 768))
 
-            w_src = (out_s["g_cap"].unsqueeze(-1) * out_s["ca"]).view(T * b_cur, 197, C, net.q_max)
+            w_src = (out_s["g_cap"].unsqueeze(-1) * out_s["ca"]).view(T * b_cur, 197, C, q_src)
             Y_src = torch.einsum("bncq,cqd->bncd", w_src.float(), out_s["D_hat"].float())
             T_Y = net.flow.transport_capability_outputs(
                 Y_src,
@@ -524,11 +610,11 @@ def run_audit3_capability_flow_and_ablations(
 
             E_eff_dst = bank_dst.effective_read_vectors()
             E_hat_dst = E_eff_dst - E_eff_dst.mean(dim=-1, keepdim=True)
-            th_dst = bank_dst.theta.view(1, C, net.q_max)
+            th_dst = bank_dst.theta.view(1, C, q_dst)
             h_cf_tilde = bank_dst.calibrate_h_tilde(traj["h_cf_next"][gs].reshape(T * n_tok, 768))
-            pre_cf = (torch.matmul(h_cf_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T) + bank_dst.b_enc.view(1, -1)).view(T * n_tok, C, net.q_max)
+            pre_cf = (torch.matmul(h_cf_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T) + bank_dst.b_enc.view(1, -1)).view(T * n_tok, C, q_dst)
             a_cf = native_gelu(pre_cf) * (pre_cf > th_dst).float()
-            a_real_d = out_d["a"].reshape(T * n_tok, C, net.q_max)
+            a_real_d = out_d["a"].reshape(T * n_tok, C, q_dst)
             s_act_dst = (bank_dst.s.abs() > bank_dst.eps_s).any(dim=0).unsqueeze(0).float()
             da_true = (a_real_d - a_cf) * s_act_dst
 
@@ -536,84 +622,137 @@ def run_audit3_capability_flow_and_ablations(
             u_hat = pre_cf + dpre_hat
             da_hat = (native_gelu(u_hat) * (u_hat > th_dst).float() - a_cf) * s_act_dst
 
-            act_src = (bank_src.s.abs() > bank_src.eps_s).any(dim=(0, 2))
-            act_src_idx = torch.nonzero(act_src, as_tuple=False).squeeze(-1)
-            perm_c = torch.arange(C, device=device)
-            if act_src_idx.numel() > 1:
-                perm_c[act_src_idx] = act_src_idx[torch.randperm(int(act_src_idx.numel()), generator=gen).to(device)]
-            dpre_sh = net.flow.apply_routed_read_transport(B_list[loc_l][:, perm_c], T_Y, E_hat_dst)
-            u_sh = pre_cf + dpre_sh
-            da_sh = (native_gelu(u_sh) * (u_sh > th_dst).float() - a_cf) * s_act_dst
-
             err_v = ((da_true - da_hat) ** 2).sum(dim=(0, 2)).double()
             den_v = (da_true ** 2).sum(dim=(0, 2)).double()
-            inst_unexp_num[loc_l + 1] += err_v
-            inst_unexp_den[loc_l + 1] += den_v
+            inst_err_true[loc_l + 1] += err_v
+            inst_den[loc_l + 1] += den_v
             inst_cf_e[loc_l + 1] += (a_cf ** 2).sum(dim=(0, 2)).double()
             inst_real_e[loc_l + 1] += (a_real_d ** 2).sum(dim=(0, 2)).double()
-
             num_real[loc_l] += float(err_v.sum().item())
-            num_shuf[loc_l] += float(((da_true - da_sh) ** 2).sum().item())
             den_act[loc_l] += float(den_v.sum().item())
+
+            for s_i in range(n_shuf):
+                dpre_sh = net.flow.apply_routed_read_transport(B_list[loc_l][:, perm_bank[loc_l][s_i]], T_Y, E_hat_dst)
+                u_sh = pre_cf + dpre_sh
+                da_sh = (native_gelu(u_sh) * (u_sh > th_dst).float() - a_cf) * s_act_dst
+                err_sh_v = ((da_true - da_sh) ** 2).sum(dim=(0, 2)).double()
+                inst_err_shuf[s_i, loc_l + 1] += err_sh_v
+                num_shuf[s_i, loc_l] += float(err_sh_v.sum().item())
+
             del out_s, out_d, w_src, Y_src, T_Y
         del hb4_b, traj
 
-    active_set = set(cap_res["active_instances_sorted"])
-    unexp_fvu_lc = (inst_unexp_num / inst_unexp_den.clamp_min(1e-12)).cpu()
+    active_list = list(cap_res["active_instances_sorted"])
+    active_set = set(active_list)
+    cap_energy_tlc = cap_res["cap_energy_tlc"]  # [T, L, C]
+    tot_energy_lc = cap_energy_tlc.sum(dim=0)   # [L, C]
     cf_ret_lc = (inst_cf_e / inst_real_e.clamp_min(1e-12)).cpu()
 
-    # Link non-newborn active downstream instances -> strongest active upstream parent in B_l
-    parent_map: Dict[Tuple[int, int], Optional[Tuple[int, int]]] = {}
-    newborn_flags: Dict[Tuple[int, int], bool] = {}
+    # Paired 8-shuffle per-node causal gain classification
+    node_stats: Dict[Tuple[int, int], dict] = {}
+    node_class_counts = {"b5_root": 0, "evolved": 0, "newborn": 0, "indeterminate": 0}
     newborn_by_trans = [0 for _ in range(L - 1)]
+    evolved_by_trans = [0 for _ in range(L - 1)]
 
+    layer_med_energies = []
     for loc_l in range(L):
-        for cid in range(C):
-            if (loc_l, cid) not in active_set:
-                continue
-            if loc_l == 0:
-                parent_map[(loc_l, cid)] = None
-                newborn_flags[(loc_l, cid)] = False
+        vals = [float(tot_energy_lc[loc_l, c].item()) for c in range(C) if (loc_l, c) in active_set]
+        layer_med_energies.append(float(np.median(vals)) if vals else 0.0)
+
+    for (loc_l, cid) in active_list:
+        e_node = float(tot_energy_lc[loc_l, cid].item())
+        if loc_l == 0:
+            node_stats[(loc_l, cid)] = {"role": "b5_root", "delta_v": 0.0, "z_v": 0.0, "win_frac": 0.0, "fvu_true": 0.0, "fvu_shuf": 0.0}
+            node_class_counts["b5_root"] += 1
+        else:
+            den_n = float(inst_den[loc_l, cid].clamp_min(1e-12).item())
+            fvu_tr = float(inst_err_true[loc_l, cid].item()) / den_n
+            fvu_sh_vec = (inst_err_shuf[:, loc_l, cid] / den_n).cpu().numpy()
+            fvu_sh_m = float(fvu_sh_vec.mean())
+            delta_v = fvu_sh_m - fvu_tr
+            se_v = float(fvu_sh_vec.std(ddof=1)) / math.sqrt(float(n_shuf))
+            z_v = delta_v / (se_v + 1e-6)
+            win_frac = float((fvu_sh_vec > fvu_tr).mean())
+            if delta_v > 0.01 and z_v >= 2.0 and win_frac >= 0.75:
+                role = "evolved"
+                evolved_by_trans[loc_l - 1] += 1
+            elif e_node >= 0.10 * layer_med_energies[loc_l]:
+                role = "newborn"
+                newborn_by_trans[loc_l - 1] += 1
             else:
-                tl = loc_l - 1
-                act_src_ids = [u for u in range(C) if (tl, u) in active_set]
-                eta_v = float(F.softplus(net.flow.eta_raw[tl, cid].detach()).clamp(max=float(C)).item())
-                ufvu_v = float(unexp_fvu_lc[loc_l, cid].item())
-                if act_src_ids:
-                    b_row = B_list[tl][cid, act_src_ids]
-                    best_k = int(torch.argmax(b_row).item())
-                    b_max = float(b_row[best_k].item())
-                    u_best = act_src_ids[best_k]
-                else:
-                    b_max = 0.0
-                    u_best = -1
+                role = "indeterminate"
+            node_class_counts[role] += 1
+            node_stats[(loc_l, cid)] = {
+                "role": role,
+                "delta_v": round(delta_v, 5),
+                "z_v": round(z_v, 2),
+                "win_frac": round(win_frac, 3),
+                "fvu_true": round(fvu_tr, 5),
+                "fvu_shuf": round(fvu_sh_m, 5),
+            }
 
-                is_nb = (b_max <= 0.05) or (eta_v < 0.15) or (ufvu_v > 0.75)
-                if is_nb or u_best < 0:
-                    parent_map[(loc_l, cid)] = None
-                    newborn_flags[(loc_l, cid)] = True
-                    newborn_by_trans[tl] += 1
-                else:
-                    parent_map[(loc_l, cid)] = (tl, u_best)
-                    newborn_flags[(loc_l, cid)] = False
+    # Build multi-parent weighted capability evolution DAG (NO single-parent argmax tree!)
+    n_act = len(active_list)
+    node_to_idx = {node: idx for idx, node in enumerate(active_list)}
+    adj_sym = np.zeros((n_act, n_act), dtype=np.float64)
+    in_edges: Dict[Tuple[int, int], List[Tuple[Tuple[int, int], float]]] = {}
+    out_deg_dag: Dict[Tuple[int, int], int] = {node: 0 for node in active_list}
+    n_edges_dag = 0
 
-    # Root-trace every active instance into cross-layer capability families
-    def _find_root(node: Tuple[int, int]) -> Tuple[int, int]:
-        cur = node
-        while parent_map.get(cur) is not None:
-            cur = parent_map[cur]  # type: ignore[assignment]
-        return cur
+    for (loc_l, cid) in active_list:
+        if loc_l == 0 or node_stats[(loc_l, cid)]["role"] != "evolved":
+            continue
+        tl = loc_l - 1
+        act_src_ids = [u for u in range(C) if (tl, u) in active_set]
+        if not act_src_ids:
+            continue
+        b_vals = B_list[tl][cid, act_src_ids].cpu().numpy()
+        b_sum = float(b_vals.sum())
+        if b_sum <= 1e-12:
+            continue
+        delta_w = max(float(node_stats[(loc_l, cid)]["delta_v"]), 0.01)
+        kept = [(act_src_ids[k], float(b_vals[k])) for k in range(len(act_src_ids)) if (float(b_vals[k]) / b_sum >= 0.15 and float(b_vals[k]) > 0.05)]
+        if not kept:
+            k_best = int(np.argmax(b_vals))
+            if float(b_vals[k_best]) > 0.05:
+                kept = [(act_src_ids[k_best], float(b_vals[k_best]))]
 
-    fam_members: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
-    for inst in cap_res["active_instances_sorted"]:
-        rt = _find_root(inst)
-        fam_members.setdefault(rt, []).append(inst)
+        v_idx = node_to_idx[(loc_l, cid)]
+        for u_id, b_w in kept:
+            u_node = (tl, u_id)
+            u_idx = node_to_idx[u_node]
+            ew = b_w * delta_w
+            adj_sym[u_idx, v_idx] += ew
+            adj_sym[v_idx, u_idx] += ew
+            in_edges.setdefault((loc_l, cid), []).append((u_node, ew))
+            out_deg_dag[u_node] += 1
+            n_edges_dag += 1
 
-    cap_energy_tlc = cap_res["cap_energy_tlc"]  # [T, L, C]
-    tot_all_e = float(cap_energy_tlc.sum().clamp_min(1e-12).item())
+    # Connected components count on the DAG
+    visited = [False] * n_act
+    n_weak_comp = 0
+    for s_i in range(n_act):
+        if visited[s_i]:
+            continue
+        n_weak_comp += 1
+        stack = [s_i]
+        visited[s_i] = True
+        while stack:
+            cur = stack.pop()
+            for nb in np.nonzero(adj_sym[cur] > 1e-12)[0]:
+                if not visited[int(nb)]:
+                    visited[int(nb)] = True
+                    stack.append(int(nb))
 
+    # Extract data-driven capability families via deterministic weighted modularity
+    comm_ids, modularity_q = _greedy_weighted_modularity(adj_sym)
+    fam_groups: Dict[int, List[Tuple[int, int]]] = {}
+    for idx_n, cid_comm in enumerate(comm_ids):
+        fam_groups.setdefault(cid_comm, []).append(active_list[idx_n])
+
+    tot_all_e = float(tot_energy_lc.sum().clamp_min(1e-12).item())
     families_list = []
-    for root_node, members in fam_members.items():
+    for members in fam_groups.values():
         fam_e_t = torch.zeros(T, dtype=torch.float64)
         for loc_l, cid in members:
             fam_e_t += cap_energy_tlc[:, loc_l, cid]
@@ -623,13 +762,19 @@ def run_audit3_capability_flow_and_ablations(
         span_max = f"B{DEFAULT_BLOCKS[net.layer_indices[layers_present[-1]]]+1}"
         t_shares = (fam_e_t / max(fam_e, 1e-12)).tolist()
         n_act_t = sum(1 for sh in t_shares if sh >= 0.05)
+        members_sorted = sorted(members, key=lambda lc: (lc[0], -float(tot_energy_lc[lc[0], lc[1]].item())))
+        rep = members_sorted[0]
+        roles_in = {}
+        for m in members:
+            rl = node_stats[m]["role"]
+            roles_in[rl] = roles_in.get(rl, 0) + 1
         families_list.append({
-            "root": {"loc_l": root_node[0], "block": f"B{DEFAULT_BLOCKS[net.layer_indices[root_node[0]]]+1}", "cap_id": root_node[1]},
-            "is_posthoc_newborn_root": bool(newborn_flags.get(root_node, False)),
+            "anchor": {"loc_l": rep[0], "block": f"B{DEFAULT_BLOCKS[net.layer_indices[rep[0]]]+1}", "cap_id": rep[1]},
+            "roles": roles_in,
             "n_instances": len(members),
             "layer_span_count": len(layers_present),
             "layer_span": f"{span_min}..{span_max}" if len(layers_present) > 1 else span_min,
-            "members": [[int(l), int(c)] for (l, c) in members],
+            "members": [[int(l), int(c)] for (l, c) in members_sorted],
             "energy_share": round(fam_e / tot_all_e, 5),
             "energy_val": fam_e,
             "task_shares": {TASKS_3[t]: round(float(t_shares[t]), 4) for t in range(T)},
@@ -650,6 +795,7 @@ def run_audit3_capability_flow_and_ablations(
         if f_90 is None and cum_fe >= 0.90:
             f_90 = r_i
 
+    # 3 routing & radial-bias diagnostics per transition
     per_trans = []
     for loc_l in range(L - 1):
         gs, gd = net.layer_indices[loc_l], net.layer_indices[loc_l + 1]
@@ -657,28 +803,62 @@ def run_audit3_capability_flow_and_ablations(
         act_dst = (net.banks[loc_l + 1].s.abs() > net.banks[loc_l + 1].eps_s).any(dim=(0, 2))
         B_sub = B_list[loc_l][act_dst][:, act_src]
         fr = float((num_real[loc_l] / den_act[loc_l].clamp_min(1e-12)).item())
-        fs = float((num_shuf[loc_l] / den_act[loc_l].clamp_min(1e-12)).item())
+        fs_vec = (num_shuf[:, loc_l] / den_act[loc_l].clamp_min(1e-12)).numpy()
+        fs = float(fs_vec.mean())
         dst_ids = [cid for cid in range(C) if (loc_l + 1, cid) in active_set]
-        mean_unexp = float(np.mean([float(unexp_fvu_lc[loc_l + 1, cid].item()) for cid in dst_ids])) if dst_ids else 0.0
         mean_cf_ret = float(np.mean([float(cf_ret_lc[loc_l + 1, cid].item()) for cid in dst_ids])) if dst_ids else 0.0
+
+        if B_sub.numel() > 0:
+            col_load = B_sub.sum(dim=0)
+            out_deg = (B_sub > 1e-3).sum(dim=0).float()
+            in_deg = (B_sub > 1e-3).sum(dim=1).float()
+            col_tot = col_load.sum().clamp_min(1e-12)
+            p_col = (col_load / col_tot).clamp_min(1e-12)
+            n_eff_parents = float(torch.exp(-(p_col * p_col.log()).sum()).item())
+            pi_row = (B_sub / B_sub.sum(dim=1, keepdim=True).clamp_min(1e-12)).clamp_min(1e-12)
+            child_n_eff_in = float(torch.exp(-(pi_row * pi_row.log()).sum(dim=1)).mean().item())
+            top1_share = float((col_load.max() / col_tot).item())
+            top5_share = float((col_load.topk(min(5, int(col_load.numel()))).values.sum() / col_tot).item())
+            r_src = v_all[net.layer_slice(loc_l)][act_src].norm(dim=-1).cpu().numpy()
+            rad_corr_load = _spearman_corr(r_src, col_load.cpu().numpy())
+            rad_corr_out = _spearman_corr(r_src, out_deg.cpu().numpy())
+            n_used_par = int((col_load > 1e-3).sum().item())
+            od_np = out_deg.cpu().numpy()
+            od_med, od_p90, od_max = float(np.median(od_np)), float(np.percentile(od_np, 90)), int(np.max(od_np))
+            mean_in = float(in_deg.mean().item())
+            split_f = float((out_deg > 1).float().mean().item())
+            merge_f = float((in_deg > 1).float().mean().item())
+        else:
+            n_eff_parents, child_n_eff_in, top1_share, top5_share = 0.0, 0.0, 0.0, 0.0
+            rad_corr_load, rad_corr_out, n_used_par, od_med, od_p90, od_max, mean_in, split_f, merge_f = 0.0, 0.0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0.0
+
         per_trans.append({
             "transition": f"B{DEFAULT_BLOCKS[gs]+1}->B{DEFAULT_BLOCKS[gd]+1}",
             "tau": round(float(net.flow.get_tau(loc_l).item()), 4),
             "fvu_act": round(fr, 6),
             "fvu_act_shuffled_B": round(fs, 6),
+            "fvu_act_shuffled_std": round(float(fs_vec.std(ddof=1)), 6),
             "shuffle_B_deg": round(fs - fr, 6),
-            "mean_cap_in_deg": round(float((B_sub > 1e-3).sum(dim=1).float().mean().item()), 2) if B_sub.numel() > 0 else 0.0,
-            "splitting_out_gt1_frac": round(float(((B_sub > 1e-3).sum(dim=0) > 1).float().mean().item()), 4) if B_sub.numel() > 0 else 0.0,
-            "merging_in_gt1_frac": round(float(((B_sub > 1e-3).sum(dim=1) > 1).float().mean().item()), 4) if B_sub.numel() > 0 else 0.0,
+            "mean_cap_in_deg": round(mean_in, 2),
+            "N_eff_parents": round(n_eff_parents, 2),
+            "mean_child_N_eff_in": round(child_n_eff_in, 2),
+            "n_used_parents": n_used_par,
+            "top1_col_share": round(top1_share, 4),
+            "top5_col_share": round(top5_share, 4),
+            "out_deg_quantiles": {"median": round(od_med, 1), "p90": round(od_p90, 1), "max": od_max},
+            "radial_spearman_col_load": round(rad_corr_load, 4),
+            "radial_spearman_out_deg": round(rad_corr_out, 4),
+            "splitting_out_gt1_frac": round(split_f, 4),
+            "merging_in_gt1_frac": round(merge_f, 4),
+            "evolved_count": evolved_by_trans[loc_l],
             "posthoc_newborn_count": newborn_by_trans[loc_l],
-            "mean_unexplained_fvu": round(mean_unexp, 4),
             "mean_cf_retention": round(mean_cf_ret, 4),
         })
 
     overall_real = float((num_real.sum() / den_act.sum().clamp_min(1e-12)).item())
-    overall_shuf = float((num_shuf.sum() / den_act.sum().clamp_min(1e-12)).item())
+    overall_shuf = float((num_shuf.mean(dim=0).sum() / den_act.sum().clamp_min(1e-12)).item())
 
-    # Selective Real CLIP Dev Family Ablations (Top-K highest-energy cross-layer capability families)
+    # Selective Real CLIP Dev Family Ablations (Top-K highest-energy capability families)
     k_abl = min(top_k_abl, len(families_list))
     eval_fn = clip_pack["eval_fn"]
     acc_base = clip_pack["acc_base"]
@@ -700,7 +880,7 @@ def run_audit3_capability_flow_and_ablations(
         shift_vecs.append(torch.cat(parts, dim=0))
         abl_rows.append({
             "family_rank": fam["family_rank"],
-            "root": fam["root"],
+            "anchor": fam["anchor"],
             "layer_span": fam["layer_span"],
             "n_instances": fam["n_instances"],
             "delta_acc_pp": {**dacc_t, "macro": round(acc_abl["macro"] - acc_base["macro"], 3)},
@@ -712,14 +892,25 @@ def run_audit3_capability_flow_and_ablations(
     logit_cos_mat = (S_norm @ S_norm.T).numpy()
 
     return {
+        "n_shuffles": n_shuf,
         "overall_fvu_act": round(overall_real, 6),
         "overall_fvu_act_shuffled_B": round(overall_shuf, 6),
         "shuffle_B_degradation_act": round(overall_shuf - overall_real, 6),
         "per_transition": per_trans,
+        "evolution_dag": {
+            "node_classes": node_class_counts,
+            "n_evolution_edges": n_edges_dag,
+            "n_splitting_parents": sum(1 for v in out_deg_dag.values() if v > 1),
+            "n_merging_children": sum(1 for v in in_edges.values() if len(v) > 1),
+            "n_weak_dag_components": n_weak_comp,
+        },
         "capability_families": {
+            "method": "multi_parent_weighted_dag_greedy_modularity",
+            "modularity_Q": round(modularity_q, 4),
             "n_families_total": len(families_list),
             "n_multi_layer_families": sum(1 for r in families_list if r["layer_span_count"] >= 2),
-            "n_posthoc_newborn_roots": sum(1 for r in families_list if r["is_posthoc_newborn_root"]),
+            "n_posthoc_newborn_nodes": node_class_counts["newborn"],
+            "n_evolved_nodes": node_class_counts["evolved"],
             "n_cross_task_shared_families": sum(1 for r in families_list if r["is_cross_task_shared"]),
             "coverage_milestones": {"N_50_families": f_50, "N_80_families": f_80, "N_90_families": f_90},
             "top_families": [{k: v for k, v in f.items() if k != "energy_val"} for f in families_list[:30]],
@@ -811,10 +1002,10 @@ def run_audit4_heldout_generalization(
 
 def make_figure(out_png: str, cap_res: dict, audit2: dict, audit3: dict) -> None:
     plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10.6, "axes.titleweight": "bold", "figure.facecolor": "white"})
-    fig, axes = plt.subplots(2, 2, figsize=(16.0, 11.6), dpi=300)
-    fig.subplots_adjust(hspace=0.37, wspace=0.28, top=0.90, bottom=0.07, left=0.07, right=0.97)
+    fig, axes = plt.subplots(2, 2, figsize=(16.5, 11.6), dpi=300)
+    fig.subplots_adjust(hspace=0.37, wspace=0.34, top=0.90, bottom=0.07, left=0.125, right=0.97)
 
-    # Panel A: Top-20 Cross-Layer Capability Families (Root + Layer Span + Instance Count + Cross-Task Shares)
+    # Panel A: Top-20 Weighted-DAG Capability Families (Layer Span + Instance Count + Cross-Task Shares)
     ax1 = axes[0, 0]
     fam_info = audit3["capability_families"]
     top_f = fam_info["top_families"][:20]
@@ -831,32 +1022,32 @@ def make_figure(out_png: str, cap_res: dict, audit2: dict, audit3: dict) -> None
     ax1.set_xlabel("Share of Total Reconstructed Delta Energy (%)")
     fm = fam_info["coverage_milestones"]
     ax1.set_title(
-        f"A. Top-20 Cross-Layer Capability Families (from {{B_l}})\n"
+        f"A. Top-20 Capability Families (Multi-Parent DAG, Q={fam_info['modularity_Q']:.2f})\n"
         f"Instances={cap_res['C_active_total']}/{cap_res['N_cap']} | Families={fam_info['n_families_total']} "
         f"(N50={fm['N_50_families']} N80={fm['N_80_families']} N90={fm['N_90_families']})"
     )
     ax1.legend(loc="lower right", frameon=True, framealpha=0.95)
     ax1.grid(axis="x", linestyle="--", alpha=0.35)
 
-    # Panel B: 7-Transition Capability Flow B_l + Post-Hoc Newborns
+    # Panel B: 7-Transition Capability Flow B_l + Effective Parent Count N_eff_parents
     ax2 = axes[0, 1]
     pts = audit3["per_transition"]
     xt = np.arange(len(pts))
     f_r = [p["fvu_act"] for p in pts]
     f_s = [p["fvu_act_shuffled_B"] for p in pts]
-    nb = [p["posthoc_newborn_count"] for p in pts]
+    neff = [p["N_eff_parents"] for p in pts]
     ax2.plot(xt, f_r, marker="o", linewidth=2.2, color="#2b5c8f", label="Real Capability Flow B_l FVU")
-    ax2.plot(xt, f_s, marker="s", linewidth=2.0, linestyle="--", color="#d73027", label="Active-Shuffled B_l FVU")
+    ax2.plot(xt, f_s, marker="s", linewidth=2.0, linestyle="--", color="#d73027", label=f"8-Shuffled B_l FVU")
     ax2.set_xticks(xt)
     ax2.set_xticklabels([p["transition"] for p in pts], rotation=20)
     ax2.set_ylabel("Next-Layer Counterfactual FVU")
     ax2_r = ax2.twinx()
-    ax2_r.bar(xt, nb, width=0.35, alpha=0.26, color="#e66101", label="Post-Hoc Newborn Instances")
-    ax2_r.set_ylabel("Post-Hoc Newborn Count", color="#e66101")
+    ax2_r.bar(xt, neff, width=0.35, alpha=0.26, color="#e66101", label="Effective Parent Count N_eff")
+    ax2_r.set_ylabel("Effective Parent Count N_eff", color="#e66101")
     ax2.set_title(
-        f"B. Capability Cross-Layer Hyperbolic Flow (H^{audit2['geom_dim']}, No s_birth)\n"
+        f"B. Capability Cross-Layer Hyperbolic Flow (H^{audit2['geom_dim']}, EMA Col-Pop)\n"
         f"Real={audit3['overall_fvu_act']:.3f} vs Shuf={audit3['overall_fvu_act_shuffled_B']:.3f} "
-        f"(Deg={audit3['shuffle_B_degradation_act']:+.4f} | Newborns={fam_info['n_posthoc_newborn_roots']})"
+        f"(Deg={audit3['shuffle_B_degradation_act']:+.4f} | Evolved={fam_info['n_evolved_nodes']} NB={fam_info['n_posthoc_newborn_nodes']})"
     )
     h1, l1 = ax2.get_legend_handles_labels()
     h2, l2 = ax2_r.get_legend_handles_labels()
@@ -980,7 +1171,7 @@ def main():
         f"[Audit 7.0 Capability DONE] consec_delta={audit1['consecutive_delta_macro_pp']:+.3f}pp | "
         f"max_FVU={audit1['max_fvu_all']:.5f} mean_FVU={audit1['mean_fvu_all']:.5f} | "
         f"C_act={cap_res['C_active_total']}/{cap_res['N_cap']} {cap_res['C_active_per_layer']} | "
-        f"Families={fm['n_families_total']} (N50={fm['coverage_milestones']['N_50_families']}, N80={fm['coverage_milestones']['N_80_families']}, Newborns={fm['n_posthoc_newborn_roots']}) | "
+        f"Families={fm['n_families_total']} (Q={fm['modularity_Q']:.3f}, N50={fm['coverage_milestones']['N_50_families']}, N80={fm['coverage_milestones']['N_80_families']}, Evolved={fm['n_evolved_nodes']}, NB={fm['n_posthoc_newborn_nodes']}) | "
         f"H^{audit2['geom_dim']}_r={audit2['heldout_val_spearman_r']:.3f} AUROC={audit2['heldout_val_auroc_p10_vs_far50']:.3f} | "
         f"tc_r={ip['task_centered_corr_stats']['median_abs']} w_cos={ip['write_subspace_cos_stats']['median_abs']} | "
         f"flow_shuf_deg={audit3['shuffle_B_degradation_act']:+.4f} logit_cos={audit3['logit_shift_cos_stats']['median_abs']} | "
