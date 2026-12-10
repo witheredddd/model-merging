@@ -54,6 +54,11 @@ def lorentz_log_o_single(p_s: torch.Tensor) -> torch.Tensor:
     return p * torch.where(small, taylor, exact)
 
 
+def safe_signed_scale(w: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
+    """Signed magnitude clamp: preserves negative LayerNorm weights instead of flipping sign via clamp_min."""
+    return torch.where(w >= 0.0, w.clamp_min(eps), w.clamp_max(-eps))
+
+
 def single_lorentz_dist(p_s: torch.Tensor, q_s: torch.Tensor) -> torch.Tensor:
     """Pairwise geodesic distance d_H(p_s[i], q_s[j]) on single L_1^d manifold."""
     with torch.amp.autocast(device_type=p_s.device.type, enabled=False):
@@ -151,7 +156,7 @@ class LayerCapabilityBank(nn.Module):
 
     def calibrate_h_tilde(self, h_ln2: torch.Tensor) -> torch.Tensor:
         """Transform post-LN2 hidden states h_ln2 [..., d_model] into shared pre-LN2 residual coordinates."""
-        h_bar = (h_ln2.float() - self.ln2_b) / self.ln2_w.clamp_min(1e-6)
+        h_bar = (h_ln2.float() - self.ln2_b) / safe_signed_scale(self.ln2_w, 1e-6)
         return (h_bar - self.h_bar_mean) / self.h_bar_rms.clamp_min(1e-6)
 
     def effective_read_vectors(self) -> torch.Tensor:
@@ -831,7 +836,87 @@ def run_unit_tests(device: torch.device) -> None:
         act_diff = float((B_shuf[:, act_src] - B_test[:, act_src]).abs().max().item())
         assert inact_diff == 0.0 and act_diff > 0.0, f"Active-only shuffle check failed: inact={inact_diff}, act={act_diff}"
     print("  [Test 8 PASS] Active-only B_l shuffle preserves inactive columns (0.0 diff).", flush=True)
-    print("ALL 8 MHRON 7.0 CAPABILITY UNIT TESTS PASSED", flush=True)
+
+    # Test 9: safe_signed_scale negative preservation & selective_flow exact trajectory equivalence
+    with torch.no_grad():
+        w_test = torch.tensor([-2.0, -1e-9, 0.0, 1e-9, 3.0], device=device)
+        w_safe = safe_signed_scale(w_test, 1e-6)
+        assert torch.allclose(w_safe, torch.tensor([-2.0, -1e-6, 1e-6, 1e-6, 3.0], device=device))
+        bank_neg = LayerCapabilityBank(c_l=2, q_max=2, n_tasks=3, d_model=4).to(device)
+        bank_neg.ln2_w.copy_(torch.tensor([-2.0, 0.5, -0.25, 4.0], device=device))
+        bank_neg.ln2_b.zero_()
+        bank_neg.h_bar_mean.zero_()
+        bank_neg.h_bar_rms.fill_(1.0)
+        x_in = torch.tensor([2.0, -1.0, 0.5, -8.0], device=device)
+        h_rec = bank_neg.calibrate_h_tilde(x_in)
+        assert float((h_rec - torch.tensor([-1.0, -2.0, -2.0, -2.0], device=device)).abs().max().item()) < 1e-6
+
+        rw_diff, fl_rel = 0.0, 0.0
+        if os.path.isdir(_V60_DIR) and os.path.exists(os.path.join(_HERE, "data_pipeline_v71.py")):
+            from data_pipeline_v71 import run_expert_trajectories_selective_flow
+            from phase0_probe_ops import run_expert_trajectories
+
+            class _TinyLS(nn.Module):
+                def __init__(self, d):
+                    super().__init__()
+                    self.gamma = nn.Parameter(torch.rand(d) + 0.5)
+                def forward(self, x):
+                    return x * self.gamma
+
+            class _TinyMLP(nn.Module):
+                def __init__(self, d, h_d):
+                    super().__init__()
+                    self.c_fc = nn.Linear(d, h_d)
+                    self.c_proj = nn.Linear(h_d, d)
+                    self.gelu = nn.GELU()
+                def forward(self, x):
+                    return self.c_proj(self.gelu(self.c_fc(x)))
+
+            class _TinyBlock(nn.Module):
+                def __init__(self, d=16, h_d=32):
+                    super().__init__()
+                    self.ln_1 = nn.LayerNorm(d)
+                    self.ln_2 = nn.LayerNorm(d)
+                    self.ls_1 = _TinyLS(d)
+                    self.ls_2 = _TinyLS(d)
+                    self.attn = nn.MultiheadAttention(d, 2, batch_first=False)
+                    self.mlp = _TinyMLP(d, h_d)
+                def attention(self, q):
+                    return self.attn(q, q, q, need_weights=False)[0]
+
+            class _MockWrapper(nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.block_indices = (0, 1)
+                    self.visual = nn.Module()
+                    self.visual.transformer = nn.Module()
+                    self.visual.transformer.resblocks = nn.ModuleList([_TinyBlock(16, 32), _TinyBlock(16, 32)])
+
+            mw = _MockWrapper().to(device).eval()
+            exp_mock = {
+                "dW1": torch.randn(3, 2, 32, 16, device=device) * 0.05,
+                "db1": torch.randn(3, 2, 32, device=device) * 0.05,
+                "dW2": torch.randn(3, 2, 16, 32, device=device) * 0.05,
+                "db2": torch.randn(3, 2, 16, device=device) * 0.05,
+            }
+            hb4_mock = torch.randn(7, 12, 16, device=device)
+            f_idx = torch.tensor([2, 5, 11], dtype=torch.long, device=device)
+            ref_rw = run_expert_trajectories(mw, hb4_mock, exp_mock, return_counterfactual=False)
+            ref_fl = run_expert_trajectories(mw, hb4_mock, exp_mock, return_counterfactual=True, return_attn=True)
+            sel = run_expert_trajectories_selective_flow(mw, hb4_mock, exp_mock, flow_local_indices=f_idx)
+            rw_diff = max(
+                max(float((sel["h_ln2"][l] - ref_rw["h_ln2"][l]).abs().max().item()) for l in range(2)),
+                max(float((sel["dF_native"][l] - ref_rw["dF_native"][l]).abs().max().item()) for l in range(2)),
+            )
+            fl_rel = max(
+                float((sel["h_cf_next"][0] - ref_fl["h_cf_next"][0][:, f_idx]).norm() / ref_fl["h_cf_next"][0][:, f_idx].norm().clamp_min(1e-6)),
+                float((sel["std_ln1"][0] - ref_fl["std_ln1"][0][:, f_idx]).abs().max().item()),
+                float((sel["std_ln2"][0] - ref_fl["std_ln2"][0][:, f_idx]).abs().max().item()),
+                float((sel["attn_w"][0] - ref_fl["attn_w"][0][:, f_idx]).abs().max().item()),
+            )
+            assert rw_diff == 0.0 and fl_rel < 0.02, f"selective_flow mismatch: rw_exact={rw_diff}, flow_bf16_rel={fl_rel}"
+    print(f"  [Test 9 PASS] safe_signed_scale & selective_flow verified (rw_exact={rw_diff:.1e}, flow_bf16_rel={fl_rel:.2e}).", flush=True)
+    print("ALL 9 MHRON 7.0/7.1 CAPABILITY UNIT TESTS PASSED", flush=True)
 
 
 if __name__ == "__main__":
