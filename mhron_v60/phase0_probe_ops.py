@@ -1,33 +1,33 @@
 import math
 import os
-import sys
-from typing import Dict, List, Optional, Tuple
+import re
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import torch
 import torch.nn.functional as F
 
-V50_DIR = "/root/autodl-tmp/mhron_v50"
-if V50_DIR not in sys.path:
-    sys.path.append(V50_DIR)
-
-from mhron40_data import (  # noqa: E402
+from mhron60_common import (
     DEFAULT_BLOCKS,
     TASKS_3,
     FrozenCLIPMLPWrapper,
     disable_tf32,
     load_clip_and_heads,
     load_val_datasets,
+    sha256_file,
+    sha256_state_dict,
 )
 
 
 def load_phase0_experts(
     device: torch.device,
     phase0_dir: str = "/root/autodl-tmp/mhron_v40/phase0",
-) -> Dict[str, torch.Tensor]:
-    """Load frozen Phase 0 MLP-only B5..B12 deltas for DTD, Cars, MNIST."""
+) -> Dict[str, object]:
+    """Load frozen Phase 0 MLP-only B5..B12 deltas for DTD, Cars, MNIST + exact SHA-256 hashes."""
     dW1, db1, dW2, db2 = [], [], [], []
+    hashes: Dict[str, str] = {}
     for task in TASKS_3:
         ckpt_path = os.path.join(phase0_dir, "experts", f"{task}_mlp_b5_b12.pt")
+        hashes[task] = sha256_file(ckpt_path)
         payload = torch.load(ckpt_path, map_location="cpu", weights_only=False)
         assert tuple(payload["block_indices"]) == DEFAULT_BLOCKS, f"Unexpected blocks in {ckpt_path}"
         deltas = payload["deltas"]
@@ -40,6 +40,30 @@ def load_phase0_experts(
         "db1": torch.stack(db1, dim=0),
         "dW2": torch.stack(dW2, dim=0),
         "db2": torch.stack(db2, dim=0),
+        "experts_sha256": hashes,
+    }
+
+
+def compute_cache_fingerprint(
+    wrapper: FrozenCLIPMLPWrapper,
+    val_preprocess,
+    experts: Dict[str, object],
+    n_per_task: int,
+    val_per_task: int,
+    seed: int,
+) -> Dict[str, object]:
+    preprocess_clean = re.sub(r" at 0x[0-9a-fA-F]+>", ">", repr(val_preprocess))
+    return {
+        "clip_model": "ViT-B-16",
+        "clip_visual_sha256": sha256_state_dict(wrapper.visual.state_dict()),
+        "experts_sha256": dict(experts["experts_sha256"]),
+        "preprocess_repr": preprocess_clean,
+        "tasks": list(TASKS_3),
+        "block_indices": list(wrapper.block_indices),
+        "n_per_task": int(n_per_task),
+        "val_per_task": int(val_per_task),
+        "seed": int(seed),
+        "split_layout": "v62_5way_shuffled_64x4val",
     }
 
 
@@ -47,17 +71,28 @@ def load_phase0_experts(
 def build_or_load_probe_b4_val(
     wrapper: FrozenCLIPMLPWrapper,
     val_preprocess,
+    experts: Dict[str, object],
     device: torch.device,
-    cache_path: str = "/root/autodl-tmp/mhron_v60/cache/probe_b4_val.pt",
+    cache_path: str = "/root/autodl-tmp/mhron_v60/cache/probe_b4_val_v62.pt",
     n_per_task: int = 1024,
     val_per_task: int = 256,
     seed: int = 42,
 ) -> Dict[str, object]:
-    """Load or build deterministic val_preprocess B4 probe cache (2,304 train + 768 held-out val)."""
+    """
+    Build or load deterministic val_preprocess B4 probe cache (2,304 train + 768 held-out val)
+    with strict cache_fingerprint verification (rejects mismatched caches).
+    """
+    expected_fp = compute_cache_fingerprint(wrapper, val_preprocess, experts, n_per_task, val_per_task, seed)
     if os.path.exists(cache_path):
         data = torch.load(cache_path, map_location="cpu", weights_only=False)
-        if isinstance(data, dict) and tuple(data["hb4"].shape) == (197, len(TASKS_3) * n_per_task, 768):
-            return data
+        if not isinstance(data, dict) or tuple(data.get("hb4", torch.empty(0)).shape) != (197, len(TASKS_3) * n_per_task, 768):
+            raise RuntimeError(f"Corrupt or incompatible probe cache shape at {cache_path}")
+        if data.get("cache_fingerprint") != expected_fp:
+            raise RuntimeError(
+                f"Probe cache fingerprint mismatch at {cache_path}! "
+                f"Expected={expected_fp}, got={data.get('cache_fingerprint')}. Delete stale cache to rebuild."
+            )
+        return data
 
     os.makedirs(os.path.dirname(cache_path), exist_ok=True)
     val_ds = load_val_datasets(val_preprocess, TASKS_3, batch_size=256, num_workers=4)
@@ -111,6 +146,7 @@ def build_or_load_probe_b4_val(
         "seed": seed,
         "selected_ds_indices": selected_ds_indices,
         "determinism_max_diff": max_det_diff,
+        "cache_fingerprint": expected_fp,
     }
     torch.save(payload, cache_path)
     return payload
@@ -165,13 +201,11 @@ def _ln_std(x: torch.Tensor, eps: float) -> torch.Tensor:
 def run_expert_trajectories(
     wrapper: FrozenCLIPMLPWrapper,
     hb4_batch: torch.Tensor,
-    experts: Dict[str, torch.Tensor],
+    experts: Dict[str, object],
     return_counterfactual: bool = False,
     return_attn: bool = False,
 ) -> Dict[str, object]:
-    """
-    Run all T=3 experts across B5..B12 over full 197 tokens on hb4_batch [197, B, 768].
-    """
+    """Run all T=3 experts across B5..B12 over full 197 tokens on hb4_batch [197, B, 768]."""
     v = wrapper.visual
     blocks = wrapper.block_indices
     L = len(blocks)
@@ -260,38 +294,68 @@ def make_token_pos_enc(n_tokens: int = 197, dim: int = 64, device: Optional[torc
 def build_disjoint_fp_splits(
     wrapper: FrozenCLIPMLPWrapper,
     probe: dict,
-    experts: Dict[str, torch.Tensor],
+    experts: Dict[str, object],
     device: torch.device,
-    n_per_task: int = 4,
-) -> Dict[str, Dict[str, torch.Tensor]]:
+    n_per_task: int = 64,
+    batch_imgs: int = 24,
+    seed: int = 42,
+    layer_indices: Optional[Sequence[int]] = None,
+) -> Dict[str, object]:
     """
-    Build 3 strictly disjoint balanced cross-domain public probe pools (12 images = 4/task each, full 197 tokens):
-      - train_fp: from probe["train_idx"]
-      - val_a_fp: from first half of probe["val_idx"]
-      - val_b_fp: from second half of probe["val_idx"] (zero overlap with val_a_fp)
-    Each pool stores h_ln2 [L, T, N, 197, 768] BF16 on device (~115 MB per pool) for fast SetEncoder steps.
+    Build 5 strictly pairwise-disjoint 64/task (= 192 images each, full 197 tokens) public probe pools:
+      - train_fp:       train_idx[0 : 64/task]   (192 imgs, CPU BF16 h_ln2_layers)
+      - val_a_fp:       shuffled val_idx[0 : 64/task]     (192 imgs, CPU BF16 h_ln2_layers)
+      - val_b_fp:       shuffled val_idx[64 : 128/task]   (192 imgs, CPU BF16 h_ln2_layers)
+      - audit3_sel_idx: shuffled val_idx[128 : 192/task]  (192 imgs, index tensor for Audit 3 target selection)
+      - audit3_int_idx: shuffled val_idx[192 : 256/task]  (192 imgs, index tensor for independent Audit 3 interventions)
+    Asserts ALL 10 index-set pairs are strictly disjoint.
     """
     T = len(TASKS_3)
     L = len(wrapper.block_indices)
+    l_sel = list(range(L)) if layer_indices is None else [int(x) for x in layer_indices]
     dom = probe["dom"]
     train_idx = probe["train_idx"]
     val_idx = probe["val_idx"]
+    assert 4 * n_per_task <= int(probe["val_per_task"]), f"Need 4*{n_per_task} <= val_per_task={probe['val_per_task']}"
+
+    gen_s = torch.Generator(device="cpu").manual_seed(seed + 2026)
+    val_shuffled_by_t = []
+    for t in range(T):
+        vt = val_idx[dom[val_idx] == t]
+        perm_vt = torch.randperm(int(vt.numel()), generator=gen_s)
+        val_shuffled_by_t.append(vt[perm_vt])
 
     splits_idx: Dict[str, torch.Tensor] = {
         "train_fp": torch.cat([train_idx[dom[train_idx] == t][:n_per_task] for t in range(T)], dim=0),
-        "val_a_fp": torch.cat([val_idx[dom[val_idx] == t][:n_per_task] for t in range(T)], dim=0),
-        "val_b_fp": torch.cat([val_idx[dom[val_idx] == t][n_per_task : 2 * n_per_task] for t in range(T)], dim=0),
+        "val_a_fp": torch.cat([val_shuffled_by_t[t][:n_per_task] for t in range(T)], dim=0),
+        "val_b_fp": torch.cat([val_shuffled_by_t[t][n_per_task : 2 * n_per_task] for t in range(T)], dim=0),
+        "audit3_sel_idx": torch.cat([val_shuffled_by_t[t][2 * n_per_task : 3 * n_per_task] for t in range(T)], dim=0),
+        "audit3_int_idx": torch.cat([val_shuffled_by_t[t][3 * n_per_task : 4 * n_per_task] for t in range(T)], dim=0),
     }
-    assert set(splits_idx["val_a_fp"].tolist()).isdisjoint(set(splits_idx["val_b_fp"].tolist()))
-    assert set(splits_idx["train_fp"].tolist()).isdisjoint(set(splits_idx["val_a_fp"].tolist()))
+    names = list(splits_idx.keys())
+    sets = {k: set(v.tolist()) for k, v in splits_idx.items()}
+    for i in range(len(names)):
+        assert len(sets[names[i]]) == T * n_per_task, f"Duplicate indices in {names[i]}"
+        for j in range(i + 1, len(names)):
+            assert sets[names[i]].isdisjoint(sets[names[j]]), f"Overlap between {names[i]} and {names[j]}"
 
-    out: Dict[str, Dict[str, torch.Tensor]] = {}
-    for name, idx in splits_idx.items():
-        hb4_s = probe["hb4"][:, idx].to(device)
-        traj = run_expert_trajectories(wrapper, hb4_s, experts, return_counterfactual=False)
-        h_layers = torch.stack([traj["h_ln2"][l].to(torch.bfloat16) for l in range(L)], dim=0)  # [8, 3, 12, 197, 768]
+    out: Dict[str, object] = {
+        "audit3_sel_idx": splits_idx["audit3_sel_idx"].cpu(),
+        "audit3_int_idx": splits_idx["audit3_int_idx"].cpu(),
+        "layer_indices": l_sel,
+    }
+    for name in ("train_fp", "val_a_fp", "val_b_fp"):
+        idx = splits_idx[name]
+        per_layer_chunks: List[List[torch.Tensor]] = [[] for _ in l_sel]
+        for s0 in range(0, int(idx.numel()), batch_imgs):
+            hb4_s = probe["hb4"][:, idx[s0 : s0 + batch_imgs]].to(device)
+            traj = run_expert_trajectories(wrapper, hb4_s, experts, return_counterfactual=False)
+            for loc_l, l in enumerate(l_sel):
+                per_layer_chunks[loc_l].append(traj["h_ln2"][l].to(torch.bfloat16).cpu())
+        h_layers = torch.stack([torch.cat(per_layer_chunks[loc_l], dim=1) for loc_l in range(len(l_sel))], dim=0)
         out[name] = {
             "h_ln2_layers": h_layers.contiguous(),
+            "layer_indices": l_sel,
             "idx": idx.cpu(),
             "n_images": int(idx.numel()),
             "n_contexts": int(T * int(idx.numel()) * 197),
