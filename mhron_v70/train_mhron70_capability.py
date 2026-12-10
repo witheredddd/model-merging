@@ -1,0 +1,793 @@
+"""
+MHRON 7.0 End-to-End 8-Layer (B5..B12) Capability-Centric Hyperbolic Crosscoder Trainer (3 tasks: DTD, Cars, MNIST).
+
+Strictly 4-loss unified objective (ZERO flat 9,216/12,288 clustering, ZERO Null bypass, ZERO balls, ZERO 4x16):
+    L_total = L_RW-rec + lambda_s * L_sparse + lambda_f * L_fp_2view + lambda_a * L_flow
+
+Key properties:
+  - Full 100% lossless native expert supervision across all 8 layers x 3 tasks (all 3,072 neurons).
+  - Per-layer LayerCapabilityBank (C_l=64 candidate instances x q_max=32 JumpGELU RW components, frozen db2_native).
+  - Task-agnostic shared capability gate g_{l,u}(h_l) and separated input-level vs capability-level sparsity.
+  - ONE Single constant-curvature Lorentz space L_1^d (d=32) shared across all 8 layers (zero Layer-ID, zero Task-ID).
+  - Exact 768D output inner-product 2-view functional fingerprint + PURE bidirectional cross-view KL.
+  - Exact FP32 CLIP transport + unbroken gradient chain L_flow -> B_l -> v -> proj + (E_raw, D_raw) with 0.0 leak into s/tau_cap.
+"""
+
+import argparse
+import json
+import math
+import os
+import sys
+import time
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_V60_DIR = os.path.join(os.path.dirname(_HERE), "mhron_v60")
+if os.path.isdir(_V60_DIR) and _V60_DIR not in sys.path:
+    sys.path.insert(0, _V60_DIR)
+
+from mhron60_common import (  # noqa: E402
+    DEFAULT_BLOCKS,
+    TASKS_3,
+    FrozenCLIPMLPWrapper,
+    disable_tf32,
+    get_git_commit,
+    load_clip_and_heads,
+    sha256_file,
+)
+from phase0_probe_ops import (  # noqa: E402
+    build_disjoint_fp_splits,
+    build_or_load_probe_b4_val,
+    load_phase0_experts,
+    run_expert_trajectories,
+)
+from rw_set_lorentz import JumpGELUFn, native_gelu  # noqa: E402
+from train_mhron60_lorentz import _cosine_warmup_lr, _sample_balanced_idx  # noqa: E402
+from capability_lorentz_net import (  # noqa: E402
+    CapabilityHyperbolicCrosscoder,
+    single_lorentz_dist,
+)
+
+
+def _split_train_fp_two_views(train_fp: dict, device: torch.device) -> Tuple[dict, dict]:
+    """Split train_fp [L, T=3, 192, 197, 768] into two strictly disjoint balanced 96-img GPU views."""
+    h = train_fp["h_ln2_layers"]
+    _, T_p, N_imgs, _, _ = h.shape
+    assert N_imgs == 192 and T_p == 3, f"Expected 192 imgs x 3 tasks, got {h.shape}"
+    idx_a = torch.cat([torch.arange(t * 64, t * 64 + 32, dtype=torch.long) for t in range(T_p)], dim=0)
+    idx_b = torch.cat([torch.arange(t * 64 + 32, (t + 1) * 64, dtype=torch.long) for t in range(T_p)], dim=0)
+    set_a, set_b = set(idx_a.tolist()), set(idx_b.tolist())
+    assert len(set_a) == 96 and len(set_b) == 96 and set_a.isdisjoint(set_b)
+    view_a = {"h_ln2_layers": h[:, :, idx_a].to(device), "layer_indices": train_fp["layer_indices"], "n_images": 96}
+    view_b = {"h_ln2_layers": h[:, :, idx_b].to(device), "layer_indices": train_fp["layer_indices"], "n_images": 96}
+    return view_a, view_b
+
+
+@torch.no_grad()
+def _extract_cap_transport_params(wrapper: FrozenCLIPMLPWrapper) -> List[Dict[str, torch.Tensor]]:
+    """Extract exact frozen Attention + LN1 params per transition B_{l}->B_{l+1}."""
+    out: List[Dict[str, torch.Tensor]] = []
+    for l in range(len(wrapper.block_indices) - 1):
+        blk_idx = wrapper.block_indices[l + 1]
+        blk = wrapper.visual.transformer.resblocks[blk_idx]
+        attn = blk.attn
+        n_heads = int(attn.num_heads)
+        d_model = int(attn.embed_dim)
+        d_head = d_model // n_heads
+        w_v = attn.in_proj_weight[2 * d_model : 3 * d_model, :].detach().float().view(n_heads, d_head, d_model)
+        w_o = attn.out_proj.weight.detach().float().view(d_model, n_heads, d_head).permute(1, 0, 2)
+        ov_h = torch.bmm(w_o, w_v)  # [H, 768, 768]
+        ls1_w = blk.ls_1.gamma.detach().float() if hasattr(blk.ls_1, "gamma") else torch.ones(d_model, device=ov_h.device)
+        ln1_w = blk.ln_1.weight.detach().float()
+        out.append({"ov_h": ov_h, "ls1_w": ls1_w, "ln1_w": ln1_w})
+    return out
+
+
+@torch.no_grad()
+def _compute_pre_ln2_stats_and_native_bias(
+    wrapper: FrozenCLIPMLPWrapper,
+    base_mlp: Dict[str, torch.Tensor],
+    probe: dict,
+    experts: Dict[str, object],
+    layer_indices: Sequence[int],
+    device: torch.device,
+) -> Dict[str, torch.Tensor]:
+    """Compute pre-LN2 empirical mean/RMS, exact frozen db2_native, and dF RMS per layer."""
+    T = len(TASKS_3)
+    L_sel = len(layer_indices)
+    ln2_w_all, ln2_b_all, db2_nat_all = [], [], []
+    for glob_l in layer_indices:
+        blk = wrapper.visual.transformer.resblocks[wrapper.block_indices[glob_l]]
+        ln2_w_all.append(blk.ln_2.weight.detach().float().to(device))
+        ln2_b_all.append(blk.ln_2.bias.detach().float().to(device))
+        ls2 = base_mlp["ls2"][glob_l].detach().float().to(device)
+        db2_nat_all.append(experts["db2"][:, glob_l].detach().float().to(device) * ls2.unsqueeze(0))
+    ln2_w_t = torch.stack(ln2_w_all, dim=0)    # [L_sel, 768]
+    ln2_b_t = torch.stack(ln2_b_all, dim=0)    # [L_sel, 768]
+    db2_nat_t = torch.stack(db2_nat_all, dim=0)  # [L_sel, T, 768]
+
+    train_idx, dom = probe["train_idx"], probe["dom"]
+    sel = torch.cat([train_idx[dom[train_idx] == t][:16] for t in range(T)], dim=0)
+
+    sum_hb = torch.zeros(L_sel, 768, device=device, dtype=torch.float64)
+    sum_hb2 = torch.zeros(L_sel, 768, device=device, dtype=torch.float64)
+    sum_df_sq = torch.zeros(L_sel, device=device, dtype=torch.float64)
+    cnt = 0
+
+    for s0 in range(0, int(sel.numel()), 12):
+        hb4_b = probe["hb4"][:, sel[s0 : s0 + 12]].to(device)
+        traj = run_expert_trajectories(wrapper, hb4_b, experts, return_counterfactual=False)
+        n_tok = int(hb4_b.shape[1]) * 197
+        cnt += n_tok
+        for loc_l, glob_l in enumerate(layer_indices):
+            dF_c = traj["dF_native"][glob_l].double() - db2_nat_t[loc_l].double()[:, None, None, :]
+            sum_df_sq[loc_l] += (dF_c * dF_c).sum()
+            h_bar = (traj["h_ln2"][glob_l].double() - ln2_b_t[loc_l].double()) / ln2_w_t[loc_l].double().clamp_min(1e-6)
+            sum_hb[loc_l] += h_bar.sum(dim=(0, 1, 2))
+            sum_hb2[loc_l] += (h_bar * h_bar).sum(dim=(0, 1, 2))
+
+    h_bar_means = sum_hb / float(T * cnt)
+    var_l = (sum_hb2 / float(T * cnt) - h_bar_means * h_bar_means).clamp_min(1e-8)
+    h_bar_rms = torch.sqrt(var_l.mean(dim=-1)).float()
+    dF_vec_rms = torch.sqrt(sum_df_sq / float(T * cnt)).float()
+    return {
+        "ln2_w": ln2_w_t,
+        "ln2_b": ln2_b_t,
+        "h_bar_means": h_bar_means.float(),
+        "h_bar_rms": h_bar_rms,
+        "db2_native": db2_nat_t,
+        "dF_vec_rms": dF_vec_rms,
+    }
+
+
+@torch.no_grad()
+def _build_capability_dual_view_matrices(
+    net: CapabilityHyperbolicCrosscoder,
+    view_a_gpu: dict,
+    view_b_gpu: dict,
+    device: torch.device,
+    img_chunk: int = 2,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """
+    Exact computation-based 2-view capability functional fingerprint across ALL N_cap = sum_l C_l instances:
+      Y_{l,u}^{fn}(x) = g_{l,u}(h_l(x)) * sum_j w_{l,u,j} * f_{l,u,j}(h_tilde(x)) * d_{l,u,j} in R^{768}
+      S_{func}^{(V)}((l,u),(l',v)) = |sum_{x in V} Y_{l,u}^{fn}(x)^T Y_{l',v}^{fn}(x)| / (||Y_{l,u}^{fn}||_V ||Y_{l',v}^{fn}||_V)
+      D_{func}^{(V)} = (2 / pi) * arccos(S_{func}^{(V)})
+    Streams over img_chunk images (< 1 GB VRAM) returning (d_A, d_B, diag_A, diag_B).
+    """
+    N_cap = net.N_cap
+    L_sel = net.num_layers
+    w_comps = [b.component_importance_weights() for b in net.banks]
+
+    def _view_fn_dist(view_gpu: dict) -> Tuple[torch.Tensor, torch.Tensor]:
+        G = torch.zeros((N_cap, N_cap), device=device, dtype=torch.float32)
+        h_layers = view_gpu["h_ln2_layers"]  # [L_sel, T, N_imgs, S_tok, 768]
+        N_imgs = int(h_layers.shape[2])
+        for n0 in range(0, N_imgs, img_chunk):
+            n1 = min(N_imgs, n0 + img_chunk)
+            y_parts = []
+            for loc_l in range(L_sel):
+                y_l = net.banks[loc_l].compute_functional_output_field(
+                    h_layers[loc_l, :, n0:n1], w_comp=w_comps[loc_l]
+                )  # [C_l, M_ctx, 768] bf16
+                y_parts.append(y_l.reshape(net.c_per_layer, -1))
+            y_all = torch.cat(y_parts, dim=0)  # [N_cap, M_ctx * 768] bf16
+            G.add_((y_all @ y_all.T).float())
+            del y_parts, y_all
+
+        diag = G.diag().clamp_min(0.0)
+        denom = torch.sqrt(diag[:, None].clamp_min(1e-12) * diag[None, :].clamp_min(1e-12))
+        S = (G.abs() / denom).clamp(0.0, 1.0 - 1e-7)
+        d = (2.0 / math.pi) * torch.acos(S)
+        d.fill_diagonal_(0.0)
+        return d, diag
+
+    d_A, diag_A = _view_fn_dist(view_a_gpu)
+    d_B, diag_B = _view_fn_dist(view_b_gpu)
+    return d_A, d_B, diag_A, diag_B
+
+
+@torch.no_grad()
+def _calibrate_kappa_cap(
+    net: CapabilityHyperbolicCrosscoder,
+    d_func_A: torch.Tensor,
+    diag_A: torch.Tensor,
+) -> float:
+    act_all = torch.cat([(b.s.detach().abs() > b.eps_s).any(dim=(0, 2)) for b in net.banks], dim=0)
+    act_mask = act_all & (diag_A > 1e-8)
+    idx = torch.nonzero(act_mask, as_tuple=False).squeeze(-1)
+    if idx.numel() < 4:
+        idx = torch.arange(net.N_cap, device=d_func_A.device)
+    z_u, _ = net.encode_all_capabilities()
+    d_H = single_lorentz_dist(z_u[idx], z_u[idx])
+    d_f = d_func_A[idx][:, idx]
+    iu = torch.triu_indices(int(idx.numel()), int(idx.numel()), offset=1, device=d_func_A.device)
+    med_h = float(d_H[iu[0], iu[1]].median().clamp_min(1e-4).item())
+    med_f = float(d_f[iu[0], iu[1]].median().clamp_min(1e-4).item())
+    kappa = min(max(med_f / med_h, 0.10), 5.0)
+    net.proj.kappa_G.fill_(kappa)
+    return kappa
+
+
+@torch.no_grad()
+def _apply_proximal_s_(
+    net: CapabilityHyperbolicCrosscoder,
+    lr_s: float,
+    ramp_sp: float,
+    lam_s_l1: float,
+    lam_comp_grp: float,
+    lam_cap_grp: float,
+) -> None:
+    """Capability-level & component-level proximal shrinkage on task usage s (separated from input-level L0)."""
+    if ramp_sp <= 0.0:
+        return
+    step_l1 = lr_s * ramp_sp * lam_s_l1
+    step_comp = lr_s * ramp_sp * lam_comp_grp
+    step_cap = lr_s * ramp_sp * lam_cap_grp
+
+    for bank in net.banks:
+        w = bank.s.data  # [T, C_l, q_max]
+        if step_l1 > 0.0:
+            w.copy_(w.sign() * (w.abs() - step_l1).clamp_min(0.0))
+        if step_comp > 0.0:
+            gn_j = w.norm(dim=0, keepdim=True).clamp_min(1e-12)
+            w.mul_((1.0 - step_comp / gn_j).clamp_min(0.0))
+        if step_cap > 0.0:
+            gn_u = w.norm(dim=(0, 2), keepdim=True).clamp_min(1e-12)
+            w.mul_((1.0 - step_cap / gn_u).clamp_min(0.0))
+
+
+@torch.no_grad()
+def _project_bank_adamw_momentum_(opt: torch.optim.AdamW, net: CapabilityHyperbolicCrosscoder) -> None:
+    for bank in net.banks:
+        for p in (bank.E_raw, bank.D_raw):
+            st = opt.state.get(p)
+            if st and "exp_avg" in st:
+                u = F.normalize(p.data, dim=-1, eps=1e-8)
+                m = st["exp_avg"]
+                m.sub_((m * u).sum(dim=-1, keepdim=True) * u)
+
+
+@torch.no_grad()
+def _snap_s_tau_grads(net: CapabilityHyperbolicCrosscoder) -> Dict[int, Tuple[Optional[torch.Tensor], Optional[torch.Tensor]]]:
+    snap = {}
+    for l_i, bank in enumerate(net.banks):
+        gs = bank.s.grad.detach().clone() if bank.s.grad is not None else None
+        gt = bank.tau_cap.grad.detach().clone() if bank.tau_cap.grad is not None else None
+        snap[l_i] = (gs, gt)
+    return snap
+
+
+@torch.no_grad()
+def _check_geom_isolation(
+    net: CapabilityHyperbolicCrosscoder,
+    snap: Dict[int, Tuple[Optional[torch.Tensor], Optional[torch.Tensor]]],
+) -> float:
+    max_leak = 0.0
+    for l_i, bank in enumerate(net.banks):
+        gs_old, gt_old = snap[l_i]
+        for g_now, g_old in ((bank.s.grad, gs_old), (bank.tau_cap.grad, gt_old)):
+            if g_now is not None:
+                diff = g_now if g_old is None else (g_now - g_old)
+                max_leak = max(max_leak, float(diff.abs().max().item()))
+    return max_leak
+
+
+@torch.no_grad()
+def evaluate_capability_heldout(
+    net: CapabilityHyperbolicCrosscoder,
+    wrapper: FrozenCLIPMLPWrapper,
+    probe: dict,
+    experts: Dict[str, object],
+    device: torch.device,
+    eval_bs: int = 32,
+) -> dict:
+    """Evaluate exact held-out FVU_{t,l}^{val}, per-layer & total active capabilities, variable q_eff & co-activation."""
+    T = len(TASKS_3)
+    L_sel = net.num_layers
+    C = net.c_per_layer
+    val_idx = probe["val_idx"]
+    hb4_all = probe["hb4"]
+
+    num_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
+    den_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
+    l0_raw_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
+    l0_eff_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
+    g_sum_lc = torch.zeros(L_sel, C, device=device, dtype=torch.float64)
+    co_sum = 0.0
+    tok_cnt = 0
+
+    for s0 in range(0, int(val_idx.numel()), eval_bs):
+        s1 = min(int(val_idx.numel()), s0 + eval_bs)
+        hb4_b = hb4_all[:, val_idx[s0:s1]].to(device)
+        traj = run_expert_trajectories(wrapper, hb4_b, experts, return_counterfactual=False)
+        n_tok = int(hb4_b.shape[1]) * 197
+        tok_cnt += n_tok
+        for loc_l, glob_l in enumerate(net.layer_indices):
+            h_l = traj["h_ln2"][glob_l].reshape(T, n_tok, 768)
+            dF_l = traj["dF_native"][glob_l].reshape(T, n_tok, 768)
+            out = net.banks[loc_l].forward_layer(h_l)
+            err = dF_l.float() - out["dF_hat"].float()
+            num_tl[:, loc_l] += (err * err).sum(dim=(1, 2)).double()
+            den_tl[:, loc_l] += (dF_l.float() * dF_l.float()).sum(dim=(1, 2)).double()
+            l0_raw_tl[:, loc_l] += out["l0_raw"].sum(dim=(-2, -1)).sum(dim=1).double()
+            l0_eff_tl[:, loc_l] += out["l0_eff"].sum(dim=(-2, -1)).sum(dim=1).double()
+            g_sum_lc[loc_l] += out["g_hard"].sum(dim=(0, 1)).double()
+            co_sum += float(out["g_hard"].sum(dim=-1).sum().item())
+        del hb4_b, traj
+
+    fvu_tl = (num_tl / den_tl.clamp_min(1e-12)).cpu()
+    per_layer = []
+    c_act_tot = 0
+    shared_tot = 0
+    q_eff_vals = []
+    g_act_vals = []
+
+    for loc_l, glob_l in enumerate(net.layer_indices):
+        bank = net.banks[loc_l]
+        s_abs = bank.s.detach().abs()  # [T, C_l, q_max]
+        s_cap_t = (s_abs > 1e-3).any(dim=-1)  # [T, C_l]
+        s_comp_act = (s_abs > 1e-3).any(dim=0)  # [C_l, q_max]
+        q_eff_u = s_comp_act.sum(dim=-1)
+        mean_g_c = g_sum_lc[loc_l] / float(max(1, tok_cnt * T))
+        act_mask = s_cap_t.any(dim=0) & (mean_g_c > 1e-4)
+        c_act_l = int(act_mask.sum().item())
+        sh_l = int(((s_cap_t.sum(dim=0) >= 2) & act_mask).sum().item())
+        c_act_tot += c_act_l
+        shared_tot += sh_l
+        if c_act_l > 0:
+            q_eff_vals.extend(q_eff_u[act_mask].cpu().tolist())
+            g_act_vals.extend(mean_g_c[act_mask].cpu().tolist())
+
+        per_layer.append({
+            "block": f"B{wrapper.block_indices[glob_l]+1}",
+            "C_active": c_act_l,
+            "C_cap": C,
+            "shared_caps": sh_l,
+            "fvu_by_task": {TASKS_3[t]: round(float(fvu_tl[t, loc_l].item()), 6) for t in range(T)},
+            "max_fvu": round(float(fvu_tl[:, loc_l].max().item()), 6),
+        })
+
+    mean_q_eff = float(sum(q_eff_vals) / max(1, len(q_eff_vals)))
+    g_frac = float(sum(g_act_vals) / max(1, len(g_act_vals)))
+    mean_co = co_sum / float(max(1, tok_cnt * T * L_sel))
+
+    return {
+        "max_fvu_all": float(fvu_tl.max().item()),
+        "mean_fvu_all": float(fvu_tl.mean().item()),
+        "mean_l0_raw_all": float((l0_raw_tl / float(max(1, tok_cnt))).mean().item()),
+        "mean_l0_eff_all": float((l0_eff_tl / float(max(1, tok_cnt))).mean().item()),
+        "C_active_total": c_act_tot,
+        "N_cap": net.N_cap,
+        "C_active_per_layer": [r["C_active"] for r in per_layer],
+        "shared_cap_ratio": round(shared_tot / max(1, c_act_tot), 4),
+        "mean_q_eff": round(mean_q_eff, 2),
+        "g_cap_active_frac": round(g_frac, 4),
+        "mean_coactive_caps_per_tok": round(mean_co, 2),
+        "per_layer": per_layer,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--layers", type=str, default="0,1,2,3,4,5,6,7")
+    parser.add_argument("--c_per_layer", type=int, default=64)
+    parser.add_argument("--q_max", type=int, default=32)
+    parser.add_argument("--geom_dim", type=int, default=32)
+    parser.add_argument("--total_steps", type=int, default=1000)
+    parser.add_argument("--b_micro", type=int, default=12)
+    parser.add_argument("--b_flow", type=int, default=3)
+    parser.add_argument("--flow_trans_per_step", type=int, default=4)
+    parser.add_argument("--lambda_s_l1", type=float, default=2e-2)
+    parser.add_argument("--lambda_comp_grp", type=float, default=8e-2)
+    parser.add_argument("--lambda_cap_grp", type=float, default=2.5e-1)
+    parser.add_argument("--lambda_g_sparse", type=float, default=0.05)
+    parser.add_argument("--lambda_fp", type=float, default=1.0)
+    parser.add_argument("--lambda_flow", type=float, default=0.50)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--out_dir", type=str, default="/root/autodl-tmp/mhron_v70/results_8layer_capability")
+    args = parser.parse_args()
+
+    t0 = time.time()
+    os.makedirs(args.out_dir, exist_ok=True)
+    torch.manual_seed(args.seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    disable_tf32()
+
+    layer_indices = [int(x.strip()) for x in args.layers.split(",") if x.strip()]
+    L_sel = len(layer_indices)
+    T = len(TASKS_3)
+
+    enc, heads = load_clip_and_heads(TASKS_3, device=device)
+    wrapper = FrozenCLIPMLPWrapper(enc.model.visual, block_indices=DEFAULT_BLOCKS).to(device)
+    experts = load_phase0_experts(device=device)
+    probe = build_or_load_probe_b4_val(wrapper, enc.val_preprocess, experts, device=device)
+    base_mlp = wrapper.get_base_mlp_params(device=device)
+    trans_params = _extract_cap_transport_params(wrapper)
+    stats = _compute_pre_ln2_stats_and_native_bias(wrapper, base_mlp, probe, experts, layer_indices, device)
+
+    splits = build_disjoint_fp_splits(
+        wrapper, probe, experts, device=device, n_per_task=64, batch_imgs=24, seed=args.seed, layer_indices=layer_indices
+    )
+    view_a_gpu, view_b_gpu = _split_train_fp_two_views(splits["train_fp"], device=device)
+    train_idx, dom = probe["train_idx"], probe["dom"]
+    train_by_task = [train_idx[dom[train_idx] == t] for t in range(T)]
+
+    net = CapabilityHyperbolicCrosscoder(
+        layer_indices=layer_indices, c_per_layer=args.c_per_layer, q_max=args.q_max, n_tasks=T, geom_dim=args.geom_dim
+    ).to(device)
+    for loc_l in range(L_sel):
+        net.banks[loc_l].init_functional_bank(
+            ln2_w=stats["ln2_w"][loc_l],
+            ln2_b=stats["ln2_b"][loc_l],
+            h_bar_mean=stats["h_bar_means"][loc_l],
+            h_bar_rms=stats["h_bar_rms"][loc_l],
+            db2_native=stats["db2_native"][loc_l],
+            dF_rms=float(stats["dF_vec_rms"][loc_l].item()),
+            seed=args.seed + 1000 * loc_l,
+        )
+    print(
+        f"[Init Per-Layer CapabilityBanks] L={L_sel} C_l={args.c_per_layer} (N_cap={net.N_cap}) "
+        f"q_max={args.q_max} geom=H^{args.geom_dim} (clean random unit-sphere, zero clustering)",
+        flush=True,
+    )
+
+    # Calibrate Step-0 JumpGELU L0 lambda
+    gen = torch.Generator(device="cpu").manual_seed(args.seed + 101)
+    n_micro_per_t = max(1, args.b_micro // T)
+    n_flow_per_t = max(1, args.b_flow // T)
+
+    hb4_0 = probe["hb4"][:, _sample_balanced_idx(train_by_task, n_micro_per_t, gen)].to(device)
+    traj0 = run_expert_trajectories(wrapper, hb4_0, experts, return_counterfactual=False)
+    n_tok0 = int(hb4_0.shape[1]) * 197
+    l_rec0, l0_eff0 = 0.0, 0.0
+    net.zero_grad(set_to_none=True)
+    for loc_l, glob_l in enumerate(layer_indices):
+        out0 = net.banks[loc_l].forward_layer(traj0["h_ln2"][glob_l].reshape(T, n_tok0, 768))
+        dF0 = traj0["dF_native"][glob_l].reshape(T, n_tok0, 768).float()
+        err0 = dF0 - out0["dF_hat"].float()
+        lr0 = ((err0 * err0).sum(dim=(1, 2)) / (dF0 * dF0).sum(dim=(1, 2)).clamp_min(1e-8)).mean()
+        (lr0 / float(L_sel)).backward()
+        l_rec0 += float(lr0.item()) / float(L_sel)
+    gn_rec0 = float(torch.sqrt(sum(b.E_raw.grad.pow(2).sum() + b.D_raw.grad.pow(2).sum() for b in net.banks)).item())
+    net.zero_grad(set_to_none=True)
+    for loc_l, glob_l in enumerate(layer_indices):
+        out0 = net.banks[loc_l].forward_layer(traj0["h_ln2"][glob_l].reshape(T, n_tok0, 768))
+        le0 = out0["l0_eff"].sum(dim=(-2, -1)).mean()
+        (le0 / float(L_sel)).backward()
+        l0_eff0 += float(le0.item()) / float(L_sel)
+    gn_th0 = float(torch.sqrt(sum(b.theta.grad.pow(2).sum() for b in net.banks if b.theta.grad is not None)).item())
+    lam_l0 = 0.05 * gn_rec0 / max(gn_th0, 1e-8)
+    net.zero_grad(set_to_none=True)
+    del hb4_0, traj0
+    print(f"[Step-0 Calib] l_rec={l_rec0:.5f} L0_eff={l0_eff0:.1f} lam_l0={lam_l0:.3e}", flush=True)
+
+    # Optimizers (AdamW on RW vectors + AdamW on s/theta/tau_cap + proximal shrinkage after burn-in + AdamW on proj+flow)
+    lr_ed, lr_gb, lr_s, lr_th, lr_tau = 3e-3, 3e-3, 4e-3, 5e-3, 2e-2
+    ed_params = [p for b in net.banks for p in (b.E_raw, b.D_raw)]
+    gb_params = [p for b in net.banks for p in (b.log_g, b.b_enc)]
+    s_params = [b.s for b in net.banks]
+    th_params = [b.theta for b in net.banks]
+    tau_params = [b.tau_cap for b in net.banks]
+
+    opt_rw_vec = torch.optim.AdamW([
+        {"params": ed_params, "lr": lr_ed, "weight_decay": 0.0},
+        {"params": gb_params, "lr": lr_gb, "weight_decay": 0.0},
+    ], betas=(0.9, 0.99))
+    opt_rw_s = torch.optim.AdamW([
+        {"params": s_params, "lr": lr_s, "weight_decay": 0.0},
+        {"params": th_params, "lr": lr_th, "weight_decay": 0.0},
+        {"params": tau_params, "lr": lr_tau, "weight_decay": 0.0},
+    ], betas=(0.9, 0.99))
+    opt_geom = torch.optim.AdamW([
+        {"params": list(net.proj.parameters()), "lr": 1e-3, "weight_decay": 1e-4},
+        {"params": list(net.flow.parameters()), "lr": 2e-3, "weight_decay": 0.0},
+    ], betas=(0.9, 0.99))
+
+    total_steps = 60 if args.smoke else int(args.total_steps)
+    sp_start = 8 if args.smoke else 100
+    org_start = 10 if args.smoke else max(sp_start, int(0.10 * total_steps))
+    flow_start = 20 if args.smoke else max(org_start + 10, int(0.20 * total_steps))
+    p2_end = 40 if args.smoke else int(0.45 * total_steps)
+    fp_refresh = 6 if args.smoke else 25
+
+    rec_weights = [1.0 for _ in range(L_sel)]
+    d_func_A, d_func_B, diag_A, diag_B = None, None, None, None
+    monitor_history: List[dict] = []
+
+    print(
+        f"[Mode] MHRON 7.0 Per-Layer Capability | layers={['B'+str(DEFAULT_BLOCKS[x]+1) for x in layer_indices]} "
+        f"C_l={args.c_per_layer} (N_cap={net.N_cap}) q_max={args.q_max} geom=H^{args.geom_dim} steps={total_steps}",
+        flush=True,
+    )
+
+    t_train = time.time()
+    for step in range(1, total_steps + 1):
+        net.train()
+        opt_rw_vec.param_groups[0]["lr"] = _cosine_warmup_lr(step, total_steps, lr_ed, lr_ed * 0.1, 30)
+        opt_rw_vec.param_groups[1]["lr"] = _cosine_warmup_lr(step, total_steps, lr_gb, lr_gb * 0.1, 30)
+        cur_lr_s = _cosine_warmup_lr(step, total_steps, lr_s, lr_s * 0.1, 30)
+        opt_rw_s.param_groups[0]["lr"] = cur_lr_s
+        opt_rw_s.param_groups[1]["lr"] = _cosine_warmup_lr(step, total_steps, lr_th, lr_th * 0.1, 30)
+        opt_rw_s.param_groups[2]["lr"] = _cosine_warmup_lr(step, total_steps, lr_tau, lr_tau * 0.1, 30)
+        opt_geom.param_groups[0]["lr"] = _cosine_warmup_lr(step, total_steps, 1e-3, 1e-4, 30)
+        opt_geom.param_groups[1]["lr"] = _cosine_warmup_lr(step, total_steps, 2e-3, 2e-4, 30)
+
+        in_fp = step > org_start
+        do_flow = (step > flow_start) and (L_sel > 1) and any(net.is_adjacent_transition(l) for l in range(L_sel - 1))
+
+        if in_fp and (step == org_start + 1 or (step - org_start - 1) % fp_refresh == 0 or step == flow_start + 1):
+            d_func_A, d_func_B, diag_A, diag_B = _build_capability_dual_view_matrices(net, view_a_gpu, view_b_gpu, device)
+            if step == org_start + 1:
+                kap = _calibrate_kappa_cap(net, d_func_A, diag_A)
+                print(f"[DualView FP Init step={step}] kappa_G={kap:.4f} ({net.N_cap}x{net.N_cap})", flush=True)
+            if step == flow_start + 1:
+                with torch.no_grad():
+                    _, v_now = net.encode_all_capabilities()
+                    f_st = net.flow.calibrate_tau_(v_now, layer_indices)
+                    print(f"[Flow Calib step={step}] {f_st}", flush=True)
+
+        opt_rw_vec.zero_grad(set_to_none=True)
+        opt_rw_s.zero_grad(set_to_none=True)
+        opt_geom.zero_grad(set_to_none=True)
+
+        ramp_sp = min(1.0, float(max(0, step - sp_start)) / float(max(1, flow_start - sp_start)))
+        ramp_fp = min(1.0, float(max(0, step - org_start)) / float(max(1, flow_start - org_start)))
+        ramp_flow = min(1.0, float(max(0, step - flow_start)) / float(max(1, p2_end - flow_start)))
+
+        # (1) L_RW-rec + (2) L_sparse
+        n_b_t = n_flow_per_t if do_flow else n_micro_per_t
+        b_idx = _sample_balanced_idx(train_by_task, n_b_t, gen)
+        hb4_b = probe["hb4"][:, b_idx].to(device)
+        traj = run_expert_trajectories(wrapper, hb4_b, experts, return_counterfactual=do_flow, return_attn=do_flow)
+        n_tok = int(b_idx.numel()) * 197
+
+        fvu_b, l0e_b, g_sp_b = 0.0, 0.0, 0.0
+        a_layers_det: List[Optional[torch.Tensor]] = [None for _ in range(L_sel)]
+        out_flow_det: List[Optional[Dict[str, torch.Tensor]]] = [None for _ in range(L_sel)]
+
+        for loc_l, glob_l in enumerate(layer_indices):
+            bank = net.banks[loc_l]
+            out = bank.forward_layer(traj["h_ln2"][glob_l].reshape(T, n_tok, 768))
+            a_layers_det[loc_l] = out["a"].detach()
+            if do_flow:
+                out_flow_det[loc_l] = {
+                    "g_cap": out["g_cap"].detach(),
+                    "ca": out["ca"].detach(),
+                    "D_hat": out["D_hat"].detach(),
+                }
+            dF_l = traj["dF_native"][glob_l].reshape(T, n_tok, 768).float()
+            err = dF_l - out["dF_hat"].float()
+            l_rec = ((err * err).sum(dim=(1, 2)) / (dF_l * dF_l).sum(dim=(1, 2)).clamp_min(1e-8)).mean()
+            l_l0 = out["l0_eff"].sum(dim=(-2, -1)).mean()
+
+            # Input-level mass-weighted capability gate sparsity across occupied capabilities
+            cap_mass = bank.s.detach().abs().sum(dim=(0, 2))
+            w_u = cap_mass / cap_mass.sum().clamp_min(1e-8)
+            l_gsp = (out["g_cap"].mean(dim=(0, 1)) * w_u).sum()
+
+            loss_rw = rec_weights[loc_l] * l_rec + ramp_sp * (lam_l0 * l_l0 + args.lambda_g_sparse * l_gsp)
+            (loss_rw / float(L_sel)).backward()
+            fvu_b += float(l_rec.item()) / float(L_sel)
+            l0e_b += float(l_l0.item()) / float(L_sel)
+            g_sp_b += float((out["g_hard"].mean(dim=(0, 1)) * w_u).sum().item()) / float(L_sel)
+
+        snap_before_geom = _snap_s_tau_grads(net)
+
+        # (3) L_fp_2view on ONE single constant-curvature H^d: PURE bidirectional View A <-> View B cross-view KL ONLY
+        fp_b = 0.0
+        if in_fp and d_func_A is not None:
+            act_s = torch.cat([(b.s.detach().abs() > b.eps_s).any(dim=(0, 2)) for b in net.banks], dim=0)
+            act_caps = act_s & (diag_A > 1e-8) & (diag_B > 1e-8)
+            idx_a = torch.nonzero(act_caps, as_tuple=False).squeeze(-1)
+            if idx_a.numel() >= 8:
+                z_u, _ = net.encode_all_capabilities()
+                z_a = z_u[idx_a]
+                d_H = net.proj.kappa_G * single_lorentz_dist(z_a, z_a)
+                d_fA = d_func_A[idx_a][:, idx_a]
+                d_fB = d_func_B[idx_a][:, idx_a]
+
+                Na = int(idx_a.numel())
+                eye_a = torch.eye(Na, device=device, dtype=torch.bool)
+                tau_fp = float((d_fA[~eye_a].pow(2).std()).clamp(0.01, 0.08).item()) * 0.5
+
+                log_H = F.log_softmax((-(d_H * d_H) / tau_fp).masked_fill(eye_a, -1e9), dim=-1)
+                p_B = torch.softmax((-(d_fB * d_fB) / tau_fp).masked_fill(eye_a, -1e9), dim=-1)
+                p_A = torch.softmax((-(d_fA * d_fA) / tau_fp).masked_fill(eye_a, -1e9), dim=-1)
+                l_kl = 0.5 * (
+                    (p_B * (p_B.clamp_min(1e-8).log() - log_H)).masked_fill(eye_a, 0.0).sum(dim=-1).mean()
+                    + (p_A * (p_A.clamp_min(1e-8).log() - log_H)).masked_fill(eye_a, 0.0).sum(dim=-1).mean()
+                )
+                (ramp_fp * args.lambda_fp * l_kl).backward()
+                fp_b = float(l_kl.item())
+
+        # (4) L_flow: Single-H^d Cross-Layer Attention B_l + Exact FP32 CLIP Transport (NO s_birth)
+        flow_b, cap_indeg_list = 0.0, []
+        shuf_real_val, shuf_perm_val = None, None
+        shuf_check = (step in (flow_start + 1, p2_end, total_steps)) or (do_flow and step % 200 == 0)
+
+        if do_flow:
+            all_adj = [loc_l for loc_l in range(L_sel - 1) if net.is_adjacent_transition(loc_l)]
+            n_fts = int(args.flow_trans_per_step)
+            if n_fts <= 0 or n_fts >= len(all_adj) or shuf_check:
+                active_adj = all_adj
+            else:
+                st = ((step - flow_start - 1) * n_fts) % len(all_adj)
+                active_adj = [all_adj[(st + k) % len(all_adj)] for k in range(n_fts)]
+            n_act_t = max(1, len(active_adj))
+            b_cur = int(b_idx.numel())
+
+            for loc_l in active_adj:
+                glob_src = layer_indices[loc_l]
+                tp = trans_params[glob_src]
+                bank_src = net.banks[loc_l]
+                bank_dst = net.banks[loc_l + 1]
+
+                with torch.no_grad():
+                    of_s = out_flow_det[loc_l]
+                    w_src = (of_s["g_cap"].unsqueeze(-1) * of_s["ca"]).view(T * b_cur, 197, net.c_per_layer, net.q_max)
+                    Y_src = torch.einsum("bncq,cqd->bncd", w_src.float(), of_s["D_hat"].float())
+                    T_Y = net.flow.transport_capability_outputs(
+                        Y_src,
+                        traj["attn_w"][glob_src].reshape(T * b_cur, 12, 197, 197),
+                        traj["std_ln1"][glob_src].reshape(T * b_cur, 197, 1),
+                        traj["std_ln2"][glob_src].reshape(T * b_cur, 197, 1),
+                        float(bank_dst.h_bar_rms.item()),
+                        tp["ln1_w"], tp["ov_h"], tp["ls1_w"],
+                    )
+                    del w_src, Y_src
+
+                    E_eff_dst = bank_dst.effective_read_vectors().detach()
+                    E_hat_dst = E_eff_dst - E_eff_dst.mean(dim=-1, keepdim=True)
+                    h_cf_tilde = bank_dst.calibrate_h_tilde(traj["h_cf_next"][glob_src].reshape(T * n_tok, 768))
+                    pre_cf = (torch.matmul(h_cf_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T) + bank_dst.b_enc.detach().view(1, -1)).view(T * n_tok, net.c_per_layer, net.q_max)
+                    th_dst = bank_dst.theta.detach().view(1, net.c_per_layer, net.q_max)
+                    a_cf = native_gelu(pre_cf) * (pre_cf > th_dst).float()
+                    a_real_det = a_layers_det[loc_l + 1].float().reshape(T * n_tok, net.c_per_layer, net.q_max)
+
+                    s_act_dst = (bank_dst.s.detach().abs() > bank_dst.eps_s).any(dim=0)  # [C_l, q_max]
+                    m_u = s_act_dst.unsqueeze(0).float() * ((a_real_det.abs() > 0.0) | (a_cf.abs() > 0.0)).float()
+                    dh_step = (traj["h_ln2"][glob_src + 1] - traj["h_cf_next"][glob_src]).reshape(T * n_tok, 768).float()
+                    dh_tilde = dh_step / (bank_dst.ln2_w * bank_dst.h_bar_rms.clamp_min(1e-6))
+                    dpre_true = torch.matmul(dh_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T).view(T * n_tok, net.c_per_layer, net.q_max)
+                    den_pre = ((dpre_true * m_u) ** 2).sum().clamp_min(1e-8)
+                    da_true = (a_real_det - a_cf) * s_act_dst.unsqueeze(0).float()
+                    den_act = (da_true ** 2).sum().clamp_min(1e-8)
+
+                # Unbroken gradient chain: L_flow -> B_l -> v_src, v_dst -> proj + (E_raw, D_raw)
+                _, v_live = net.encode_all_capabilities()
+                B_l, _ = net.flow.compute_attention(v_live[net.layer_slice(loc_l)], v_live[net.layer_slice(loc_l + 1)], loc_l)
+
+                with torch.no_grad():
+                    act_src = (bank_src.s.detach().abs() > bank_src.eps_s).any(dim=(0, 2))
+                    act_dst = s_act_dst.any(dim=-1)
+                    if act_dst.any() and act_src.any():
+                        cap_indeg_list.append(float((B_l[act_dst][:, act_src] > 1e-3).sum(dim=1).float().mean().item()))
+
+                dpre_hat = net.flow.apply_routed_read_transport(B_l, T_Y, E_hat_dst)
+                l_pre = (((dpre_true - dpre_hat) * m_u) ** 2).sum() / den_pre
+                u_hat_flat = (pre_cf + dpre_hat).reshape(T * n_tok, bank_dst.M_tot)
+                a_hat = JumpGELUFn.apply(u_hat_flat, bank_dst.theta.detach().view(bank_dst.M_tot), bank_dst.eps_j).view(T * n_tok, net.c_per_layer, net.q_max)
+                l_act = (((da_true - (a_hat - a_cf) * s_act_dst.unsqueeze(0).float()) ** 2).sum()) / den_act
+                l_fl = 0.5 * l_pre + 0.5 * l_act
+
+                if shuf_check:
+                    with torch.no_grad():
+                        act_src_idx = torch.nonzero(act_src, as_tuple=False).squeeze(-1)
+                        perm_c = torch.arange(B_l.shape[1], device=device)
+                        if act_src_idx.numel() > 1:
+                            perm_c[act_src_idx] = act_src_idx[torch.randperm(int(act_src_idx.numel()), generator=gen).to(device)]
+                        dpre_sh = net.flow.apply_routed_read_transport(B_l[:, perm_c], T_Y, E_hat_dst)
+                        lp_s = (((dpre_true - dpre_sh) * m_u) ** 2).sum() / den_pre
+                        u_sh = pre_cf + dpre_sh
+                        a_sh = native_gelu(u_sh) * (u_sh > th_dst).float()
+                        la_s = (((da_true - (a_sh - a_cf) * s_act_dst.unsqueeze(0).float()) ** 2).sum()) / den_act
+                        shuf_real_val = (shuf_real_val or 0.0) + float(l_fl.item()) / float(n_act_t)
+                        shuf_perm_val = (shuf_perm_val or 0.0) + float((0.5 * lp_s + 0.5 * la_s).item()) / float(n_act_t)
+
+                (ramp_flow * args.lambda_flow * l_fl / float(n_act_t)).backward()
+                flow_b += float(l_fl.item()) / float(n_act_t)
+                del T_Y, B_l, dpre_hat, l_pre, u_hat_flat, a_hat, l_act, l_fl
+
+        del traj, hb4_b, a_layers_det, out_flow_det
+
+        lk_g = _check_geom_isolation(net, snap_before_geom)
+        assert lk_g == 0.0, f"Gradient leak into s/tau_cap: {lk_g}"
+        assert math.isfinite(fvu_b) and math.isfinite(fp_b) and math.isfinite(flow_b), f"NaN at step {step}"
+
+        net.project_orthogonal_grads_()
+        nn.utils.clip_grad_norm_(ed_params + gb_params, 1.0)
+        nn.utils.clip_grad_norm_(s_params + th_params + tau_params, 1.0)
+        nn.utils.clip_grad_norm_(list(net.proj.parameters()) + list(net.flow.parameters()), 1.0)
+
+        opt_rw_vec.step()
+        opt_rw_s.step()
+        opt_geom.step()
+        _apply_proximal_s_(
+            net, cur_lr_s, ramp_sp, args.lambda_s_l1, args.lambda_comp_grp, args.lambda_cap_grp
+        )
+        net.project_unit_norms_and_clamp_()
+        _project_bank_adamw_momentum_(opt_rw_vec, net)
+
+        log_every = 15 if args.smoke else 100
+        if step % log_every == 0 or step in (1, sp_start + 1, org_start + 1, flow_start + 1, total_steps):
+            ind_s = f"{sum(cap_indeg_list)/len(cap_indeg_list):.2f}" if cap_indeg_list else "n/a"
+            print(
+                f"[Step {step:4d}/{total_steps}] fvu_b={fvu_b:.5f} L0_eff={l0e_b:.1f} L_fp={fp_b:.4f} L_flow={flow_b:.5f} "
+                f"g_sp={g_sp_b:.3f} cap_deg={ind_s} lk={lk_g:.0e} t={time.time()-t_train:.1f}s",
+                flush=True,
+            )
+
+        check_guard = (not args.smoke and step % 100 == 0 and step >= flow_start) or (args.smoke and step == total_steps) or shuf_check
+        if check_guard or (step % log_every == 0 and step >= flow_start):
+            val_snap = evaluate_capability_heldout(net, wrapper, probe, experts, device)
+            if not args.smoke and step > p2_end and step % 100 == 0:
+                for loc_l, row in enumerate(val_snap["per_layer"]):
+                    if float(row["max_fvu"]) > 0.0095:
+                        rec_weights[loc_l] = min(16.0, rec_weights[loc_l] * 1.5)
+            shuf_s = ""
+            if shuf_real_val is not None and shuf_perm_val is not None:
+                shuf_s = f" | shuf_B: real={shuf_real_val:.5f} shuf={shuf_perm_val:.5f} deg={shuf_perm_val - shuf_real_val:+.5f}"
+            mon_row = {
+                "step": step,
+                "max_FVU_tl": round(val_snap["max_fvu_all"], 6),
+                "mean_FVU": round(val_snap["mean_fvu_all"], 6),
+                "L0_eff": round(val_snap["mean_l0_eff_all"], 1),
+                "C_active_total": val_snap["C_active_total"],
+                "C_active_per_layer": val_snap["C_active_per_layer"],
+                "shared_cap_ratio": val_snap["shared_cap_ratio"],
+                "mean_q_eff": val_snap["mean_q_eff"],
+                "g_cap_active_frac": val_snap["g_cap_active_frac"],
+                "coactive_caps": val_snap["mean_coactive_caps_per_tok"],
+                "shuf_B_deg": round(shuf_perm_val - shuf_real_val, 6) if (shuf_real_val is not None and shuf_perm_val is not None) else None,
+            }
+            monitor_history.append(mon_row)
+            print(
+                f"  [Monitor step={step}] max_FVU={mon_row['max_FVU_tl']:.5f} mean_FVU={mon_row['mean_FVU']:.5f} "
+                f"C_act={mon_row['C_active_total']}/{net.N_cap} {mon_row['C_active_per_layer']} "
+                f"q_eff={mon_row['mean_q_eff']} g_act={mon_row['g_cap_active_frac']:.3f} coact={mon_row['coactive_caps']:.1f} "
+                f"sh={mon_row['shared_cap_ratio']:.3f}{shuf_s}",
+                flush=True,
+            )
+
+    final_val = evaluate_capability_heldout(net, wrapper, probe, experts, device)
+    ckpt_name = "capability_crosscoder_smoke.pt" if args.smoke else "capability_crosscoder.pt"
+    ckpt_path = os.path.join(args.out_dir, ckpt_name)
+    torch.save({
+        "version": "mhron_v70_per_layer_capability_crosscoder",
+        "layer_indices": list(layer_indices),
+        "c_per_layer": int(args.c_per_layer),
+        "q_max": int(args.q_max),
+        "geom_dim": int(args.geom_dim),
+        "banks_state_dict": net.banks.state_dict(),
+        "proj_state_dict": net.proj.state_dict(),
+        "flow_state_dict": net.flow.state_dict(),
+        "final_val": final_val,
+    }, ckpt_path)
+
+    summary = {
+        "ckpt": ckpt_path,
+        "ckpt_sha256": sha256_file(ckpt_path),
+        "git_commit": get_git_commit(),
+        "args": vars(args),
+        "final_val": final_val,
+        "monitor_history": monitor_history,
+        "elapsed_sec": round(time.time() - t0, 2),
+    }
+    rep_name = "train_capability_smoke_report.json" if args.smoke else "train_capability_report.json"
+    with open(os.path.join(args.out_dir, rep_name), "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2)
+    print(
+        f"[DONE] Saved {ckpt_path} | final max_FVU={final_val['max_fvu_all']:.5f} "
+        f"C_act={final_val['C_active_total']}/{net.N_cap} q_eff={final_val['mean_q_eff']} elapsed={summary['elapsed_sec']}s",
+        flush=True,
+    )
+
+
+if __name__ == "__main__":
+    main()
