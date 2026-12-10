@@ -772,17 +772,18 @@ def make_figure(
     )
     ax2.set_xticks(x_l)
     ax2.set_xticklabels(blocks)
+    ax2.set_ylim(0.60, 1.56)
     ax2.set_ylabel("Lorentz Geodesic Scale")
     ax2.set_title(
         f"B. Hyperbolic Geometry Separation & R_fam Robustness\n"
         f"Between/Within Ratio = {proof_res['between_over_within_ratio']:.2f}x | "
         f"N80 across R_fam={[r['N_80'] for r in scan_rows]}"
     )
-    ax2.legend(loc="best", frameon=True, framealpha=0.92)
+    ax2.legend(loc="center left", bbox_to_anchor=(0.02, 0.45), frameon=True, framealpha=0.95)
     ax2.grid(True, linestyle="--", alpha=0.35)
 
-    # Inset table on Panel B top-left or clean inset showing R_fam sweep
-    ax2_in = ax2.inset_axes([0.55, 0.14, 0.42, 0.34])
+    # Inset showing R_fam sweep cleanly separated from the legend
+    ax2_in = ax2.inset_axes([0.56, 0.14, 0.41, 0.42])
     rs = [r["r_fam"] for r in scan_rows]
     ax2_in.plot(rs, [r["N_80"] for r in scan_rows], marker="o", color="#4d4d4d", linewidth=1.5, label="N_80")
     ax2_in.plot(rs, [r["N_50"] for r in scan_rows], marker="^", color="#984ea3", linewidth=1.5, label="N_50")
