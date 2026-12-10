@@ -136,7 +136,7 @@ class LayerCapabilityBank(nn.Module):
         self.h_bar_rms.copy_(torch.as_tensor(float(h_bar_rms), dtype=torch.float32, device=dev).clamp_min(1e-6))
         self.db2_native.copy_(db2_native.float().to(dev))
 
-        e_rnd = torch.randn((self.c_l, self.q_max, self.d_model), generator=gen, dtype=torch.float32)
+        e_rnd = torch.randn((self.c_l, self.q_max, self.d_model), generator=gen, dtype=torch.float32) * ln2_w.float().cpu().view(1, 1, -1)
         d_rnd = torch.randn((self.c_l, self.q_max, self.d_model), generator=gen, dtype=torch.float32)
         self.E_raw.data.copy_(F.normalize(e_rnd, dim=-1, eps=1e-8).to(dev))
         self.D_raw.data.copy_(F.normalize(d_rnd, dim=-1, eps=1e-8).to(dev))
@@ -434,7 +434,7 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
             return lorentz_exp_o(smooth_tangent_cap(v0 + dv, r_max=self.r_max))
 
     def get_tau(self, trans_l: int) -> torch.Tensor:
-        return torch.exp(self.log_tau[trans_l].float().clamp(math.log(0.01), math.log(5.0)))
+        return torch.exp(self.log_tau[trans_l].float().clamp(math.log(0.05), math.log(5.0)))
 
     def compute_attention(
         self,
@@ -448,8 +448,9 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
             q_dst = self.encode_qk(v_dst, is_query=True)
             d_sq = pairwise_squared_lorentzian(q_dst, k_src)
             d_rel = d_sq - d_sq.min(dim=-1, keepdim=True).values
+            d_scale = d_rel.detach().median().clamp_min(1e-4)
             tau = self.get_tau(trans_l)
-            pi_cap = Entmax15Fn.apply(-d_rel / tau)
+            pi_cap = Entmax15Fn.apply(-(d_rel / d_scale) / tau)
             eta = F.softplus(self.eta_raw[trans_l].float()).clamp(max=float(self.c_per_layer))
             B_l = pi_cap * eta.unsqueeze(-1)
             return B_l, pi_cap
@@ -470,12 +471,14 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
             q_dst = self.encode_qk(v_all[(l + 1) * C : (l + 2) * C], is_query=True)
             d_sq = pairwise_squared_lorentzian(q_dst, k_src)
             d_rel = d_sq - d_sq.min(dim=-1, keepdim=True).values
+            d_scale = d_rel.detach().median().clamp_min(1e-4)
+            d_norm = d_rel / d_scale
 
-            lo_t, hi_t = math.log(0.01), math.log(5.0)
-            best_lt = math.log(0.05)
+            lo_t, hi_t = math.log(0.05), math.log(5.0)
+            best_lt = 0.0
             for _ in range(18):
                 mid_t = 0.5 * (lo_t + hi_t)
-                pi_m = Entmax15Fn.apply(-d_rel / math.exp(mid_t))
+                pi_m = Entmax15Fn.apply(-d_norm / math.exp(mid_t))
                 deg_m = float((pi_m > 1e-4).sum(dim=-1).float().mean().item())
                 best_lt = mid_t
                 if deg_m > target_in_deg:
@@ -484,7 +487,7 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
                     lo_t = mid_t
             tau_f = math.exp(best_lt)
             self.log_tau.data[l] = float(best_lt)
-            pi_f = Entmax15Fn.apply(-d_rel / tau_f)
+            pi_f = Entmax15Fn.apply(-d_norm / tau_f)
             out.append({
                 "trans": l,
                 "tau": round(tau_f, 4),
@@ -619,7 +622,7 @@ class CapabilityHyperbolicCrosscoder(nn.Module):
     def project_unit_norms_and_clamp_(self) -> None:
         for bank in self.banks:
             bank.project_unit_norms_and_clamp_()
-        self.flow.log_tau.data.clamp_(math.log(0.01), math.log(5.0))
+        self.flow.log_tau.data.clamp_(math.log(0.05), math.log(5.0))
 
 
 def run_unit_tests(device: torch.device) -> None:

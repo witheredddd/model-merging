@@ -383,10 +383,10 @@ def main():
     parser.add_argument("--b_micro", type=int, default=12)
     parser.add_argument("--b_flow", type=int, default=3)
     parser.add_argument("--flow_trans_per_step", type=int, default=4)
-    parser.add_argument("--lambda_s_l1", type=float, default=2e-2)
-    parser.add_argument("--lambda_comp_grp", type=float, default=8e-2)
-    parser.add_argument("--lambda_cap_grp", type=float, default=2.5e-1)
-    parser.add_argument("--lambda_g_sparse", type=float, default=0.05)
+    parser.add_argument("--lambda_s_l1", type=float, default=1e-2)
+    parser.add_argument("--lambda_comp_grp", type=float, default=4e-2)
+    parser.add_argument("--lambda_cap_grp", type=float, default=1.5e-1)
+    parser.add_argument("--lambda_g_sparse", type=float, default=0.02)
     parser.add_argument("--lambda_fp", type=float, default=1.0)
     parser.add_argument("--lambda_flow", type=float, default=0.50)
     parser.add_argument("--seed", type=int, default=42)
@@ -484,14 +484,16 @@ def main():
         {"params": th_params, "lr": lr_th, "weight_decay": 0.0},
         {"params": tau_params, "lr": lr_tau, "weight_decay": 0.0},
     ], betas=(0.9, 0.99))
+    flow_other_params = [p for n, p in net.flow.named_parameters() if n != "log_tau"]
     opt_geom = torch.optim.AdamW([
         {"params": list(net.proj.parameters()), "lr": 1e-3, "weight_decay": 1e-4},
-        {"params": list(net.flow.parameters()), "lr": 2e-3, "weight_decay": 0.0},
+        {"params": flow_other_params, "lr": 2e-3, "weight_decay": 0.0},
+        {"params": [net.flow.log_tau], "lr": 1e-2, "weight_decay": 0.0},
     ], betas=(0.9, 0.99))
 
     total_steps = 60 if args.smoke else int(args.total_steps)
-    sp_start = 8 if args.smoke else 100
-    org_start = 10 if args.smoke else max(sp_start, int(0.10 * total_steps))
+    sp_start = 8 if args.smoke else 150
+    org_start = 10 if args.smoke else max(100, int(0.10 * total_steps))
     flow_start = 20 if args.smoke else max(org_start + 10, int(0.20 * total_steps))
     p2_end = 40 if args.smoke else int(0.45 * total_steps)
     fp_refresh = 6 if args.smoke else 25
@@ -517,6 +519,7 @@ def main():
         opt_rw_s.param_groups[2]["lr"] = _cosine_warmup_lr(step, total_steps, lr_tau, lr_tau * 0.1, 30)
         opt_geom.param_groups[0]["lr"] = _cosine_warmup_lr(step, total_steps, 1e-3, 1e-4, 30)
         opt_geom.param_groups[1]["lr"] = _cosine_warmup_lr(step, total_steps, 2e-3, 2e-4, 30)
+        opt_geom.param_groups[2]["lr"] = _cosine_warmup_lr(step, total_steps, 1e-2, 1e-3, 30)
 
         in_fp = step > org_start
         do_flow = (step > flow_start) and (L_sel > 1) and any(net.is_adjacent_transition(l) for l in range(L_sel - 1))
@@ -726,10 +729,10 @@ def main():
         check_guard = (not args.smoke and step % 100 == 0 and step >= flow_start) or (args.smoke and step == total_steps) or shuf_check
         if check_guard or (step % log_every == 0 and step >= flow_start):
             val_snap = evaluate_capability_heldout(net, wrapper, probe, experts, device)
-            if not args.smoke and step > p2_end and step % 100 == 0:
+            if not args.smoke and step >= 200 and step % 100 == 0:
                 for loc_l, row in enumerate(val_snap["per_layer"]):
-                    if float(row["max_fvu"]) > 0.0095:
-                        rec_weights[loc_l] = min(16.0, rec_weights[loc_l] * 1.5)
+                    if float(row["max_fvu"]) > 0.05:
+                        rec_weights[loc_l] = min(8.0, rec_weights[loc_l] * 1.3)
             shuf_s = ""
             if shuf_real_val is not None and shuf_perm_val is not None:
                 shuf_s = f" | shuf_B: real={shuf_real_val:.5f} shuf={shuf_perm_val:.5f} deg={shuf_perm_val - shuf_real_val:+.5f}"
