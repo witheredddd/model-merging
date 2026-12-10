@@ -179,6 +179,24 @@ def run_audit1_rw_and_replacement(
         single_drops.append(drop_l)
         per_single[f"B{blocks[glob_l]+1}"] = round(drop_l, 4)
 
+    base_mlp = wrapper.get_base_mlp_params(device=device)
+    beta_audit_per_layer = []
+    for loc_l, glob_l in enumerate(net.layer_indices):
+        dl = net.dicts[loc_l]
+        b_live = dl.beta_dec.detach().float()
+        b_nat = (db2[:, glob_l].to(device) * base_mlp["ls2"][glob_l].unsqueeze(0)).float()
+        rel_drift = float((b_live - b_nat).norm().item() / b_nat.norm().clamp_min(1e-8).item())
+        df_row = val_res["per_layer"][loc_l]["dF_sq_per_tok_by_task"]
+        b_en_over_df = sum(
+            float((b_live[t] ** 2).sum().item()) / max(float(df_row[TASKS_3[t]]), 1e-12)
+            for t in range(len(TASKS_3))
+        ) / float(len(TASKS_3))
+        beta_audit_per_layer.append({
+            "block": f"B{blocks[glob_l]+1}",
+            "rel_drift_from_native_db2": round(rel_drift, 6),
+            "beta_energy_over_dF_native": round(b_en_over_df, 6),
+        })
+
     return {
         "gate1_passed": bool(val_res["max_fvu_all"] <= 0.01),
         "modeled_blocks": [f"B{blocks[x]+1}" for x in net.layer_indices],
@@ -186,7 +204,14 @@ def run_audit1_rw_and_replacement(
         "mean_fvu_all": round(val_res["mean_fvu_all"], 6),
         "mean_l0_raw_all": round(val_res["mean_l0_raw_all"], 2),
         "mean_l0_eff_all": round(val_res["mean_l0_eff_all"], 2),
+        "mean_l0_eff_1e2_all": round(val_res["mean_l0_eff_1e2_all"], 2),
         "mean_active_c_frac": round(val_res["mean_active_c_frac"], 4),
+        "c_magnitude_stats": val_res["c_magnitude_stats"],
+        "beta_dec_audit": {
+            "mean_rel_drift_from_native_db2": round(sum(x["rel_drift_from_native_db2"] for x in beta_audit_per_layer) / max(1, len(beta_audit_per_layer)), 6),
+            "mean_beta_energy_over_dF_native": round(sum(x["beta_energy_over_dF_native"] for x in beta_audit_per_layer) / max(1, len(beta_audit_per_layer)), 6),
+            "per_layer": beta_audit_per_layer,
+        },
         "shared_ratio": val_res["shared_ratio"],
         "conflict_ratio": val_res["conflict_ratio"],
         "per_layer_fvu": val_res["per_layer"],
@@ -393,11 +418,22 @@ def run_audit2_geometry(
                     n_close_opp_pol += 1
 
     rl_heads = lorentz_radius(z_a)  # [N, H]
+    slot0 = int(net.layer_indices[0])
+    slot1 = int(net.layer_indices[-1])
+    z_s0, q_s0, k_s0 = net.proj.encode_atoms(net.dicts[0], slot0)
+    z_s1, q_s1, k_s1 = net.proj.encode_atoms(net.dicts[0], slot1)
+    z_layer_inv_diff = float((z_s0 - z_s1).abs().max().item())
+    q_layer_sh_mean = float((q_s0 - q_s1).abs().mean().item())
+    k_layer_sh_mean = float((k_s0 - k_s1).abs().mean().item())
+    assert z_layer_inv_diff == 0.0, f"Functional z layer-invariance violated: {z_layer_inv_diff}"
+
     return {
         "n_eval_atoms": N,
         "probe_images_val_a": val_a["n_images"],
         "probe_images_val_b": val_b["n_images"],
         "d_flip_parity_max_diff": parity_diff,
+        "z_layer_invariance_max_diff": z_layer_inv_diff,
+        "qk_layer_shift_mean": {"q": round(q_layer_sh_mean, 6), "k": round(k_layer_sh_mean, 6)},
         "tangent_monitor_val_a": tan_stats,
         "anchor_vs_live_dfunc_val_a_mae": round(anchor_vs_live_mae, 6) if anchor_vs_live_mae is not None else None,
         "head_radius_sample_val_a": {
@@ -853,7 +889,8 @@ def main():
     aud4 = run_audit4_cross_recon_heldout(net.dicts, pack_a, a_b_cpu, device, seed=args.seed)
 
     report = {
-        "version": "mhron_v60_joint_rw_lorentz_e2e",
+        "version": "mhron_v60_joint_rw_lorentz_e2e_phaseA",
+        "flow_coupling_scope": "differentiable_addressing_A_QK_z_to_RW__detached_transport_bases_refreshed_each_step",
         "git_commit": get_git_commit(os.path.dirname(os.path.abspath(__file__))),
         "torch_version": torch.__version__,
         "cuda_device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
@@ -876,6 +913,9 @@ def main():
             "max_fvu_all": aud1["max_fvu_all"],
             "l0_raw": aud1["mean_l0_raw_all"],
             "l0_eff": aud1["mean_l0_eff_all"],
+            "l0_eff_1e2": aud1["mean_l0_eff_1e2_all"],
+            "c_magnitude_stats": aud1["c_magnitude_stats"],
+            "beta_dec_audit": aud1["beta_dec_audit"],
             "consec_delta_pp": aud1["consecutive_delta_macro_pp"],
         },
         "audit2_joint": {k: v for k, v in aud2.items() if k != "level3_signed_usage"},

@@ -6,7 +6,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 
-from mhron60_common import lorentz_exp_o
+from mhron60_common import lorentz_dist_sq, lorentz_exp_o
 
 
 def native_gelu(u: torch.Tensor) -> torch.Tensor:
@@ -195,10 +195,28 @@ def pairwise_multihead_squared_lorentzian(
         return acc
 
 
+def batched_multihead_lorentz_dist(z_q: torch.Tensor, z_cand: torch.Tensor) -> torch.Tensor:
+    """
+    Elementwise multi-head geodesic distance d_H(z_q[b], z_cand[b, m]) on (L_1^{16})^H in strict FP32:
+      z_q:    [B, H, D]
+      z_cand: [B, M, H, D]
+    Returns [B, M].
+    """
+    with torch.amp.autocast(device_type=z_q.device.type, enabled=False):
+        dsq = lorentz_dist_sq(z_q.float().unsqueeze(1), z_cand.float()).mean(dim=-1)
+        return torch.sqrt(dsq.clamp_min(0.0) + 1e-6)
+
+
 class StructuredLinearTransportFn(torch.autograd.Function):
     """
     Structured local linear approximation operator across all 197 tokens and 12 attention heads,
     holding at most one [K_dst, K_src] matrix in GPU memory at a time.
+
+    Gradient coupling boundary:
+      backward() returns grad_A ONLY (other inputs return None). Thus L_flow provides live
+      differentiable addressing gradients L_flow -> A -> Q/K -> z -> RW, while the linear
+      transport bases (e_hat_dst, d_src, d_attn_h) are refreshed from live RW each step without
+      backpropagating through payload bases.
     """
 
     @staticmethod
@@ -480,10 +498,11 @@ class LayerSharedRWDict(nn.Module):
 class MultiHeadLorentzProjector(nn.Module):
     """
     Fast End-to-End Shared Multi-Head Lorentz Capability Projector (H=4 heads x 16D = 64D):
-      - Projects ALL K RW atoms (e, ±d, log_g, b, layer_emb) -> unified z in (L_1^{16})^4 (< 0.3 ms!)
+      - Pure functional coordinate z: encodes ONLY (e, ±d, log_g, b, theta) -> (L_1^{16})^4
+        (STRICTLY zero Layer Embedding, zero Task-ID, zero c_{t,k})
       - Exact d -> -d parity via additive even symmetrization 0.5 * (g(+d) + g(-d))
-      - Strictly ZERO Task-ID, ZERO c_{t,k}
-      - Lightweight zero-initialized residual Lorentz Q/K heads over tangent space
+      - Layer-aware residual routing Q/K: lightweight zero-initialized residual W_Q/W_K + layer_to_q/k
+        over tangent space (so step 0 has q == z == k bitwise and z remains layer-invariant)
       - Strict FP32 manifold operations + smooth_tangent_cap(r_max=6.0) + pre-cap tangent & grad monitors
     """
 
@@ -504,7 +523,7 @@ class MultiHeadLorentzProjector(nn.Module):
         self.head_dim = head_dim
         self.r_max = float(r_max)
 
-        in_dim = 2 * d_model + 2 + layer_emb_dim  # 1602
+        in_dim = 2 * d_model + 3  # 1539: [e_hat, ±d_hat, log_g, b_enc, theta]
         self.layer_emb = nn.Embedding(max_layers, layer_emb_dim)
         self.mlp = nn.Sequential(
             nn.Linear(in_dim, hidden_dim),
@@ -516,12 +535,19 @@ class MultiHeadLorentzProjector(nn.Module):
             nn.Linear(hidden_dim, n_heads * head_dim),
         )
         with torch.no_grad():
-            self.mlp[-1].weight.mul_(0.6)
+            self.mlp[-1].weight.mul_(1.2)
             self.mlp[-1].bias.zero_()
 
-        # Zero-initialized lightweight residual Q/K transforms -> q == z == k at step 0
+        # Zero-initialized lightweight residual Q/K transforms & layer shifts -> q == z == k at step 0
         self.W_Q = nn.Parameter(torch.zeros(n_heads, head_dim, head_dim, dtype=torch.float32))
         self.W_K = nn.Parameter(torch.zeros(n_heads, head_dim, head_dim, dtype=torch.float32))
+        self.layer_to_q = nn.Linear(layer_emb_dim, 2 * n_heads * head_dim)
+        self.layer_to_k = nn.Linear(layer_emb_dim, 2 * n_heads * head_dim)
+        with torch.no_grad():
+            self.layer_to_q.weight.zero_()
+            self.layer_to_q.bias.zero_()
+            self.layer_to_k.weight.zero_()
+            self.layer_to_k.bias.zero_()
         self.register_buffer("kappa_G", torch.tensor(1.0, dtype=torch.float32))
 
         self.last_tangent_norm_max = 0.0
@@ -553,20 +579,20 @@ class MultiHeadLorentzProjector(nn.Module):
             d_live = F.normalize(dict_layer.d_raw, dim=-1, eps=1e-8).float()
             lg = dict_layer.log_g.float().unsqueeze(-1)
             b = dict_layer.b_enc.float().unsqueeze(-1)
+            th = dict_layer.theta.float().unsqueeze(-1)
         else:
             e_hat = F.normalize(dict_layer.e_raw[atom_idx], dim=-1, eps=1e-8).float()
             d_live = F.normalize(dict_layer.d_raw[atom_idx], dim=-1, eps=1e-8).float()
             lg = dict_layer.log_g[atom_idx].float().unsqueeze(-1)
             b = dict_layer.b_enc[atom_idx].float().unsqueeze(-1)
+            th = dict_layer.theta[atom_idx].float().unsqueeze(-1)
 
         d_hat = d_live if d_override is None else d_override.float()
         N = int(e_hat.shape[0])
-        el = self.layer_emb(torch.tensor(int(glob_layer_slot), device=e_hat.device, dtype=torch.long))
-        el_exp = el.unsqueeze(0).expand(N, self.layer_emb_dim)
 
         with torch.amp.autocast(device_type=e_hat.device.type, enabled=False):
-            feat_pos = torch.cat([e_hat, d_hat, lg, b, el_exp], dim=-1)
-            feat_neg = torch.cat([e_hat, -d_hat, lg, b, el_exp], dim=-1)
+            feat_pos = torch.cat([e_hat, d_hat, lg, b, th], dim=-1)
+            feat_neg = torch.cat([e_hat, -d_hat, lg, b, th], dim=-1)
             v_raw = 0.5 * (self.mlp(feat_pos) + self.mlp(feat_neg))
             v_raw = v_raw.view(N, self.n_heads, self.head_dim)
 
@@ -584,8 +610,15 @@ class MultiHeadLorentzProjector(nn.Module):
                 v_raw.register_hook(_tan_hook)
 
             v = smooth_tangent_cap(v_raw, r_max=self.r_max)
-            v_q = smooth_tangent_cap(v_raw + torch.einsum("khi,hij->khj", v, self.W_Q.float()), r_max=self.r_max)
-            v_k = smooth_tangent_cap(v_raw + torch.einsum("khi,hij->khj", v, self.W_K.float()), r_max=self.r_max)
+
+            el = self.layer_emb(torch.tensor(int(glob_layer_slot), device=e_hat.device, dtype=torch.long)).float()
+            dq_s, dq_b = self.layer_to_q(el).view(2, 1, self.n_heads, self.head_dim)
+            dk_s, dk_b = self.layer_to_k(el).view(2, 1, self.n_heads, self.head_dim)
+            delta_q = torch.einsum("khi,hij->khj", v, self.W_Q.float()) + v * dq_s + dq_b
+            delta_k = torch.einsum("khi,hij->khj", v, self.W_K.float()) + v * dk_s + dk_b
+
+            v_q = smooth_tangent_cap(v_raw + delta_q, r_max=self.r_max)
+            v_k = smooth_tangent_cap(v_raw + delta_k, r_max=self.r_max)
 
             z = lorentz_exp_o(v)
             q = lorentz_exp_o(v_q)
@@ -671,7 +704,7 @@ class LorentzCrossLayerFlow(nn.Module):
             self.eta_raw = nn.ParameterList([nn.Parameter(torch.full((k0,), eta_init_val, dtype=torch.float32))])
 
     def get_tau(self, l: int) -> torch.Tensor:
-        return torch.exp(self.log_tau[l].float()).clamp(0.05, 5.0)
+        return torch.exp(self.log_tau[l].float()).clamp(0.10, 5.0)
 
     @staticmethod
     def _attn_chunk(
@@ -685,9 +718,11 @@ class LorentzCrossLayerFlow(nn.Module):
         with torch.amp.autocast(device_type=q_dst_c.device.type, enabled=False):
             hw = torch.softmax(head_logits_l.float(), dim=-1)
             d_sq = pairwise_multihead_squared_lorentzian(q_dst_c.float(), k_src.float(), head_weights=hw)
-            tau = torch.exp(log_tau_l.float()).clamp(0.05, 5.0)
-            null_col = s_null_l.float().view(1, 1).expand(q_dst_c.shape[0], 1)
-            logits = torch.cat([-d_sq / tau, null_col], dim=-1)
+            d_min = d_sq.detach().min(dim=-1, keepdim=True).values
+            d_rel = d_sq - d_min
+            tau = torch.exp(log_tau_l.float()).clamp(0.10, 5.0)
+            null_col = s_null_l.float().clamp(-8.0, 0.0).view(1, 1).expand(q_dst_c.shape[0], 1)
+            logits = torch.cat([-d_rel / tau, null_col], dim=-1)
             pi = Entmax15Fn.apply(logits)
             eta = F.softplus(eta_c.float()).unsqueeze(-1)
             return eta * pi[:, :-1], pi[:, -1]
