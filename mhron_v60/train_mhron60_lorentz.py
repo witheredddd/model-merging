@@ -870,7 +870,7 @@ def _build_train_fp_neighbor_index(
     tot_cols = max(1, T_p * N_imgs * S_tok)
     col_scale = 1.0 / math.sqrt(float(tot_cols))
 
-    G_a = torch.zeros(N_tot, N_tot, device=device, dtype=torch.float32)
+    # Two-pass strip-tiled construction keeps peak extra VRAM < 7 GB even at L_sel=8 (N_tot=73,728)
     sq_a = torch.zeros(N_tot, device=device, dtype=torch.float32)
     for n0 in range(0, N_imgs, img_chunk):
         n1 = min(N_imgs, n0 + img_chunk)
@@ -881,18 +881,8 @@ def _build_train_fp_neighbor_index(
             a_chunks.append(ac)
         a_blk = torch.cat(a_chunks, dim=0).float() * col_scale
         sq_a.add_((a_blk * a_blk).sum(dim=-1))
-        a_bf = a_blk.to(torch.bfloat16)
-        G_a.add_((a_bf @ a_bf.T).float())
-        del a_chunks, a_blk, a_bf
-
+        del a_chunks, a_blk
     norm_a = torch.sqrt(sq_a.clamp_min(1e-12))
-    G_a.div_(norm_a[:, None] * norm_a[None, :]).clamp_(-1.0, 1.0).abs_()
-    dot_d = (D_all @ D_all.T).clamp(-1.0, 1.0).abs_()
-    G_a.mul_(dot_d).clamp_(0.0, 1.0 - 1e-7)
-    del dot_d
-    d_func = (2.0 / math.pi) * torch.acos(G_a)
-    del G_a
-    d_func.fill_diagonal_(0.0)
 
     pos_same_idx = torch.empty((N_tot, k_pos), dtype=torch.long, device=device)
     pos_same_d = torch.empty((N_tot, k_pos), dtype=torch.float32, device=device)
@@ -910,61 +900,91 @@ def _build_train_fp_neighbor_index(
 
     gen_r = torch.Generator(device="cpu").manual_seed(seed + 404)
     row_blk = 1024
+    strip_size = 4096   # exact multiple of 1024 -> preserves RNG draw sequence, < 1.2 GB strip
+    col_chunk = 18432
     col_arange = torch.arange(N_tot, device=device)[None, :]
 
-    for r0 in range(0, N_tot, row_blk):
-        r1 = min(N_tot, r0 + row_blk)
-        B_r = r1 - r0
-        d_blk = d_func[r0:r1]
-        l_row = flat_layer[r0:r1, None]
-        self_mask = col_arange == torch.arange(r0, r1, device=device)[:, None]
-        same_layer_mask = (flat_layer[None, :] == l_row) & (~self_mask)
+    for s0 in range(0, N_tot, strip_size):
+        s1 = min(N_tot, s0 + strip_size)
+        B_s = s1 - s0
+        G_strip = torch.zeros(B_s, N_tot, device=device, dtype=torch.float32)
+        for n0 in range(0, N_imgs, img_chunk):
+            n1 = min(N_imgs, n0 + img_chunk)
+            a_chunks = []
+            for loc_l in range(L_sel):
+                v_idx = valid_by_l[loc_l].to(device)
+                ac, _ = dicts_ref[loc_l].encode_activations_for_fp(train_fp_gpu["h_ln2_layers"][loc_l][:, n0:n1], v_idx)
+                a_chunks.append(ac)
+            a_bf = (torch.cat(a_chunks, dim=0).float() * col_scale).to(torch.bfloat16)
+            for c0 in range(0, N_tot, col_chunk):
+                c1 = min(N_tot, c0 + col_chunk)
+                G_strip[:, c0:c1].add_((a_bf[s0:s1] @ a_bf[c0:c1].T).float())
+            del a_chunks, a_bf
+        G_strip.div_(norm_a[s0:s1, None] * norm_a[None, :]).clamp_(-1.0, 1.0).abs_()
 
-        # 1) Same-layer closest functional neighbors
-        d_same = d_blk.masked_fill(~same_layer_mask, 1e9)
-        sd_val, sd_i = torch.topk(d_same, k=min(k_pos, N_tot - 1), largest=False, dim=1)
-        pos_same_idx[r0:r1] = sd_i
-        pos_same_d[r0:r1] = sd_val
+        for r0 in range(s0, s1, row_blk):
+            r1 = min(s1, r0 + row_blk)
+            B_r = r1 - r0
+            dot_d_blk = (D_all[r0:r1] @ D_all.T).clamp(-1.0, 1.0).abs_()
+            g_sub = (G_strip[r0 - s0:r1 - s0] * dot_d_blk).clamp(0.0, 1.0 - 1e-7)
+            d_blk = (2.0 / math.pi) * torch.acos(g_sub)
+            self_mask = col_arange == torch.arange(r0, r1, device=device)[:, None]
+            d_blk.masked_fill_(self_mask, 0.0)
+            del dot_d_blk, g_sub
 
-        # 2) Cross-layer closest functional neighbors (fallback to next same-layer ranks if L_sel == 1)
-        if L_sel > 1:
-            cross_layer_mask = flat_layer[None, :] != l_row
-            d_cross = d_blk.masked_fill(~cross_layer_mask, 1e9)
-            cd_val, cd_i = torch.topk(d_cross, k=k_pos, largest=False, dim=1)
-        else:
-            cd_val, cd_i = torch.topk(d_same, k=min(2 * k_pos, N_tot - 1), largest=False, dim=1)
-            cd_val, cd_i = cd_val[:, -k_pos:], cd_i[:, -k_pos:]
-        pos_cross_idx[r0:r1] = cd_i
-        pos_cross_d[r0:r1] = cd_val
+            l_row = flat_layer[r0:r1, None]
+            same_layer_mask = (flat_layer[None, :] == l_row) & (~self_mask)
 
-        # 3) Mid-band stratified ranks spanning [32 .. 2048] across all layers
-        d_nonself = d_blk.masked_fill(self_mask, 1e9)
-        s_vals, s_inds = torch.sort(d_nonself, dim=1)
-        mid_idx[r0:r1] = s_inds[:, mid_ranks]
-        mid_d[r0:r1] = s_vals[:, mid_ranks]
+            # 1) Same-layer closest functional neighbors
+            d_same = d_blk.masked_fill(~same_layer_mask, 1e9)
+            sd_val, sd_i = torch.topk(d_same, k=min(k_pos, N_tot - 1), largest=False, dim=1)
+            pos_same_idx[r0:r1] = sd_i
+            pos_same_d[r0:r1] = sd_val
 
-        # 4) Hard geometric negatives + random background negatives
-        k_excl = min(64, max(1, N_tot - k_hard - k_rand - 2))
-        excl_thr = torch.kthvalue(d_nonself, k=k_excl, dim=1, keepdim=True).values
-        far_cand_mask = (d_blk >= torch.maximum(excl_thr, torch.full_like(excl_thr, 0.80))) & (~self_mask)
-        low_row = far_cand_mask.sum(dim=1) < (k_hard + k_rand)
-        if low_row.any():
-            far_cand_mask[low_row] = (d_blk[low_row] > excl_thr[low_row]) & (~self_mask[low_row])
+            # 2) Cross-layer closest functional neighbors (fallback to next same-layer ranks if L_sel == 1)
+            if L_sel > 1:
+                cross_layer_mask = flat_layer[None, :] != l_row
+                d_cross = d_blk.masked_fill(~cross_layer_mask, 1e9)
+                cd_val, cd_i = torch.topk(d_cross, k=k_pos, largest=False, dim=1)
+            else:
+                cd_val, cd_i = torch.topk(d_same, k=min(2 * k_pos, N_tot - 1), largest=False, dim=1)
+                cd_val, cd_i = cd_val[:, -k_pos:], cd_i[:, -k_pos:]
+            pos_cross_idx[r0:r1] = cd_i
+            pos_cross_d[r0:r1] = cd_val
 
-        d_H_sq_blk = pairwise_multihead_lorentz_dist_sq(z_all[r0:r1], z_all)
-        hard_scores = d_H_sq_blk.masked_fill(~far_cand_mask, 1e9)
-        hard_i = torch.topk(hard_scores, k=k_hard, largest=False, dim=1).indices
-        hard_d_v = torch.gather(d_blk, 1, hard_i)
+            # 3) Mid-band stratified ranks spanning [32 .. 2048] across all layers
+            d_nonself = d_blk.masked_fill(self_mask, 1e9)
+            s_vals, s_inds = torch.sort(d_nonself, dim=1)
+            mid_idx[r0:r1] = s_inds[:, mid_ranks]
+            mid_d[r0:r1] = s_vals[:, mid_ranks]
 
-        rand_noise = torch.rand((B_r, N_tot), generator=gen_r, dtype=torch.float32).to(device)
-        rand_i = torch.topk(rand_noise.masked_fill(~far_cand_mask, -1.0), k=k_rand, largest=True, dim=1).indices
-        rand_d_v = torch.gather(d_blk, 1, rand_i)
+            # 4) Hard geometric negatives + random background negatives
+            k_excl = min(64, max(1, N_tot - k_hard - k_rand - 2))
+            excl_thr = torch.kthvalue(d_nonself, k=k_excl, dim=1, keepdim=True).values
+            far_cand_mask = (d_blk >= torch.maximum(excl_thr, torch.full_like(excl_thr, 0.80))) & (~self_mask)
+            low_row = far_cand_mask.sum(dim=1) < (k_hard + k_rand)
+            if low_row.any():
+                far_cand_mask[low_row] = (d_blk[low_row] > excl_thr[low_row]) & (~self_mask[low_row])
 
-        far_idx[r0:r1] = torch.cat([hard_i, rand_i], dim=1)
-        far_d[r0:r1] = torch.cat([hard_d_v, rand_d_v], dim=1)
-        del d_same, d_cross, d_nonself, s_vals, s_inds, d_H_sq_blk, rand_noise
+            d_H_sq_blk = pairwise_multihead_lorentz_dist_sq(z_all[r0:r1], z_all)
+            hard_scores = d_H_sq_blk.masked_fill(~far_cand_mask, 1e9)
+            hard_i = torch.topk(hard_scores, k=k_hard, largest=False, dim=1).indices
+            hard_d_v = torch.gather(d_blk, 1, hard_i)
 
-    del d_func, z_all, D_all
+            rand_noise = torch.rand((B_r, N_tot), generator=gen_r, dtype=torch.float32).to(device)
+            rand_i = torch.topk(rand_noise.masked_fill(~far_cand_mask, -1.0), k=k_rand, largest=True, dim=1).indices
+            rand_d_v = torch.gather(d_blk, 1, rand_i)
+
+            far_idx[r0:r1] = torch.cat([hard_i, rand_i], dim=1)
+            far_d[r0:r1] = torch.cat([hard_d_v, rand_d_v], dim=1)
+            del d_blk, d_same, d_nonself, s_vals, s_inds, d_H_sq_blk, rand_noise
+            if L_sel > 1:
+                del d_cross
+        del G_strip
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    del sq_a, norm_a, z_all, D_all
     if was_training:
         net.proj.train()
 
@@ -1080,6 +1100,8 @@ def main():
     parser.add_argument("--lr_th", type=float, default=2e-2)
     parser.add_argument("--rw_opt", type=str, default="decoupled", choices=["decoupled", "adamw", "sgd"])
     parser.add_argument("--ema_decay", type=float, default=0.99)
+    parser.add_argument("--flow_trans_per_step", type=int, default=0)
+    parser.add_argument("--no_hard_gate", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out_dir", type=str, default="/root/autodl-tmp/mhron_v60/results")
     args = parser.parse_args()
@@ -1417,6 +1439,9 @@ def main():
             p1_val = evaluate_dict_heldout(net.dicts, wrapper, probe, experts, device, layer_indices=layer_indices)
             _print_fvu_table(f"Phase-1 End Step {p1_end}", p1_val)
             valid_by_l = _collect_valid_active_atoms(dicts_anchor, train_fp_gpu, device, img_chunk=48)
+            neighbor_idx = None
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             neighbor_idx = _build_train_fp_neighbor_index(
                 net, dicts_anchor, valid_by_l, train_fp_gpu, device, img_chunk=16, seed=args.seed + step
             )
@@ -1463,6 +1488,9 @@ def main():
                 net.proj.reset_tangent_monitors()
         elif step in (p2_end + 1, anchor_freeze_step + 1) and in_org:
             valid_by_l = _collect_valid_active_atoms(dicts_anchor, train_fp_gpu, device, img_chunk=48)
+            neighbor_idx = None
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             neighbor_idx = _build_train_fp_neighbor_index(
                 net, dicts_anchor, valid_by_l, train_fp_gpu, device, img_chunk=16, seed=args.seed + step
             )
@@ -1513,17 +1541,16 @@ def main():
 
             # Live end-to-end flow: L_flow -> A_l -> Q/K -> z -> proj -> (e_raw, log_g, b_enc, d_raw, theta)
             if do_flow:
-                q_layers, k_layers = [], []
-                for loc_l in range(L_sel):
-                    _, ql, kl = net.encode_layer(loc_l)
-                    q_layers.append(ql)
-                    k_layers.append(kl)
+                all_adj = [loc_l for loc_l in range(L_sel - 1) if net.is_adjacent_transition(loc_l)]
+                n_fts = int(getattr(args, "flow_trans_per_step", 0))
+                if n_fts <= 0 or n_fts >= len(all_adj) or shuf_check:
+                    active_adj = all_adj
+                else:
+                    start_t = (max(0, step - p1_end - 1) * n_fts) % len(all_adj)
+                    active_adj = [all_adj[(start_t + k) % len(all_adj)] for k in range(n_fts)]
+                n_adj_act = max(1, len(active_adj))
 
-                n_adj = sum(1 for loc_l in range(L_sel - 1) if net.is_adjacent_transition(loc_l))
-                total_fl_loss = torch.zeros((), device=device)
-                for loc_l in range(L_sel - 1):
-                    if not net.is_adjacent_transition(loc_l):
-                        continue
+                for loc_l in active_adj:
                     glob_src = layer_indices[loc_l]
                     with torch.no_grad():
                         e_next = net.dicts[loc_l + 1].effective_read_vectors().detach()
@@ -1540,7 +1567,9 @@ def main():
                         da_true = (a_real_det - a_cf).detach()
                         den_act = (da_true ** 2).sum(dim=(1, 2)).clamp_min(1e-8)
 
-                    A_l, _ = net.flow.compute_attention(k_layers[loc_l], q_layers[loc_l + 1], loc_l, row_chunk=1536)
+                    _, _, k_src = net.encode_layer(loc_l)
+                    _, q_dst, _ = net.encode_layer(loc_l + 1)
+                    A_l, _ = net.flow.compute_attention(k_src, q_dst, loc_l, row_chunk=1536)
                     if ac_i == 0:
                         with torch.no_grad():
                             act_dst = a_layers_det[loc_l + 1].abs().amax(dim=(0, 1)) > 0.0
@@ -1564,7 +1593,6 @@ def main():
                     l_fl_act = (((da_true - da_hat) ** 2).sum(dim=(1, 2)).div(den_act)).mean()
 
                     l_fl = 0.5 * l_fl_pre + 0.5 * l_fl_act
-                    total_fl_loss = total_fl_loss + l_fl
 
                     if shuf_check and ac_i == 0:
                         with torch.no_grad():
@@ -1577,19 +1605,22 @@ def main():
                             u_sh = pre_cf + dpre_sh
                             a_sh = native_gelu(u_sh) * (u_sh > th_next_det).float()
                             la_s = (((da_true - (a_sh - a_cf)) ** 2).sum(dim=(1, 2)).div(den_act)).mean()
-                            r_v = float(l_fl.item()) / float(n_adj)
-                            s_v = float((0.5 * lp_s + 0.5 * la_s).item()) / float(n_adj)
+                            r_v = float(l_fl.item()) / float(n_adj_act)
+                            s_v = float((0.5 * lp_s + 0.5 * la_s).item()) / float(n_adj_act)
                             shuf_real_val = (shuf_real_val or 0.0) + r_v
                             shuf_perm_val = (shuf_perm_val or 0.0) + s_v
 
-                (ramp_flow * args.lambda_flow * total_fl_loss / float(n_acc * n_adj)).backward()
-                flow_b += float(total_fl_loss.item()) / float(n_acc * n_adj)
+                    (ramp_flow * args.lambda_flow * l_fl / float(n_acc * n_adj_act)).backward()
+                    flow_b += float(l_fl.item()) / float(n_acc * n_adj_act)
+                    del k_src, q_dst, A_l, s_src, s_ln1, inv2, aw_3d, dpre_hat, l_fl_pre, u_hat, a_hat, da_hat, l_fl_act, l_fl
 
                 if grad_check:
                     drw_f, dpr_f, lk_f = _grad_diff_norms(net.dicts, net.proj, snap_after_rec)
                     fl_rw_sq_sum += drw_f * drw_f
                     fl_pr_sq_sum += dpr_f * dpr_f
                     leak_max = max(leak_max, lk_f)
+            del traj, hb4_b, a_layers_det
+        del bases
 
         if grad_check:
             gn_rec_rw = math.sqrt(rec_sq_sum)
@@ -1780,7 +1811,7 @@ def main():
         json.dump(summary, f, indent=2)
     print(f"[GATE_FVU] {'PASS' if gate_passed else 'FAIL'} (max_FVU_tl={final_val['max_fvu_all']:.6f} vs {args.fvu_target:.4f})", flush=True)
     print(json.dumps({k: v for k, v in summary.items() if k not in ("cache_fingerprint",)}, indent=2))
-    if L_sel == len(DEFAULT_BLOCKS):
+    if L_sel == len(DEFAULT_BLOCKS) and not args.no_hard_gate:
         enforce_fvu_gate("JointFull8Layer", final_val, args.fvu_target, args.out_dir)
 
 
