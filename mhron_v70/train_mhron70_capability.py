@@ -56,6 +56,7 @@ from data_pipeline_v71 import (  # noqa: E402
     ClassBalancedQueueSampler,
     build_dual_view_cpu_h_ln2,
     build_or_load_probe_b4_v71,
+    run_expert_trajectories_per_task,
     run_expert_trajectories_selective_flow,
 )
 
@@ -324,6 +325,11 @@ def _check_geom_isolation(
     return max_leak
 
 
+def _gather_per_task_imgs(x: torch.Tensor, idx_t: torch.Tensor) -> torch.Tensor:
+    """Gather per-task image indices idx_t [T, K] from x [T, B_cur, ...] -> [T, K, ...]."""
+    return torch.stack([x[t, idx_t[t]] for t in range(x.shape[0])], dim=0)
+
+
 @torch.no_grad()
 def evaluate_capability_heldout(
     net: CapabilityHyperbolicCrosscoder,
@@ -333,15 +339,22 @@ def evaluate_capability_heldout(
     device: torch.device,
     eval_bs: int = 32,
 ) -> dict:
-    """Evaluate exact held-out FVU_{t,l}^{val}, per-layer & total active capabilities, variable q_eff & co-activation."""
+    """
+    Evaluate exact held-out FVU_{t,l}^{val} on BOTH:
+      - pooled-domain (all T tasks x all held-out images; unchanged keys for Exp D / 7.0 comparison)
+      - strict task-matched in-domain (expert t evaluated ONLY on held-out images with dom == t).
+    """
     T = len(TASKS_3)
     L_sel = net.num_layers
     C = net.c_per_layer
     val_idx = probe["val_idx"]
+    dom_all = probe["dom"]
     hb4_all = probe["hb4"]
 
     num_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
     den_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
+    in_dom_num_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
+    in_dom_den_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
     l0_raw_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
     l0_eff_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
     g_sum_lc = torch.zeros(L_sel, C, device=device, dtype=torch.float64)
@@ -350,9 +363,12 @@ def evaluate_capability_heldout(
 
     for s0 in range(0, int(val_idx.numel()), eval_bs):
         s1 = min(int(val_idx.numel()), s0 + eval_bs)
-        hb4_b = hb4_all[:, val_idx[s0:s1]].to(device)
+        b_sub = s1 - s0
+        sub_idx = val_idx[s0:s1]
+        dom_b = dom_all[sub_idx].to(device)
+        hb4_b = hb4_all[:, sub_idx].to(device)
         traj = run_expert_trajectories(wrapper, hb4_b, experts, return_counterfactual=False)
-        n_tok = int(hb4_b.shape[1]) * 197
+        n_tok = b_sub * 197
         tok_cnt += n_tok
         for loc_l, glob_l in enumerate(net.layer_indices):
             h_l = traj["h_ln2"][glob_l].reshape(T, n_tok, 768)
@@ -361,6 +377,15 @@ def evaluate_capability_heldout(
             err = dF_l.float() - out["dF_hat"].float()
             num_tl[:, loc_l] += (err * err).sum(dim=(1, 2)).double()
             den_tl[:, loc_l] += (dF_l.float() * dF_l.float()).sum(dim=(1, 2)).double()
+            err_b = err.view(T, b_sub, 197, 768)
+            dF_b = dF_l.float().view(T, b_sub, 197, 768)
+            for t in range(T):
+                mt = (dom_b == t)
+                if mt.any():
+                    et = err_b[t, mt]
+                    dt = dF_b[t, mt]
+                    in_dom_num_tl[t, loc_l] += (et * et).sum().double()
+                    in_dom_den_tl[t, loc_l] += (dt * dt).sum().double()
             l0_raw_tl[:, loc_l] += out["l0_raw"].sum(dim=(-2, -1)).sum(dim=1).double()
             l0_eff_tl[:, loc_l] += out["l0_eff"].sum(dim=(-2, -1)).sum(dim=1).double()
             g_sum_lc[loc_l] += out["g_hard"].sum(dim=(0, 1)).double()
@@ -368,7 +393,9 @@ def evaluate_capability_heldout(
         del hb4_b, traj
 
     fvu_tl = (num_tl / den_tl.clamp_min(1e-12)).cpu()
+    in_dom_fvu_tl = (in_dom_num_tl / in_dom_den_tl.clamp_min(1e-12)).cpu()
     per_layer = []
+    in_dom_per_layer = []
     c_act_tot = 0
     shared_tot = 0
     q_eff_vals = []
@@ -390,13 +417,19 @@ def evaluate_capability_heldout(
             q_eff_vals.extend(q_eff_u[act_mask].cpu().tolist())
             g_act_vals.extend(mean_g_c[act_mask].cpu().tolist())
 
+        blk_name = f"B{wrapper.block_indices[glob_l]+1}"
         per_layer.append({
-            "block": f"B{wrapper.block_indices[glob_l]+1}",
+            "block": blk_name,
             "C_active": c_act_l,
             "C_cap": C,
             "shared_caps": sh_l,
             "fvu_by_task": {TASKS_3[t]: round(float(fvu_tl[t, loc_l].item()), 6) for t in range(T)},
             "max_fvu": round(float(fvu_tl[:, loc_l].max().item()), 6),
+        })
+        in_dom_per_layer.append({
+            "block": blk_name,
+            "fvu_by_task": {TASKS_3[t]: round(float(in_dom_fvu_tl[t, loc_l].item()), 6) for t in range(T)},
+            "max_fvu": round(float(in_dom_fvu_tl[:, loc_l].max().item()), 6),
         })
 
     mean_q_eff = float(sum(q_eff_vals) / max(1, len(q_eff_vals)))
@@ -406,6 +439,8 @@ def evaluate_capability_heldout(
     return {
         "max_fvu_all": float(fvu_tl.max().item()),
         "mean_fvu_all": float(fvu_tl.mean().item()),
+        "in_domain_max_fvu_all": float(in_dom_fvu_tl.max().item()),
+        "in_domain_mean_fvu_all": float(in_dom_fvu_tl.mean().item()),
         "mean_l0_raw_all": float((l0_raw_tl / float(max(1, tok_cnt))).mean().item()),
         "mean_l0_eff_all": float((l0_eff_tl / float(max(1, tok_cnt))).mean().item()),
         "C_active_total": c_act_tot,
@@ -416,13 +451,16 @@ def evaluate_capability_heldout(
         "g_cap_active_frac": round(g_frac, 4),
         "mean_coactive_caps_per_tok": round(mean_co, 2),
         "per_layer": per_layer,
+        "in_domain_per_layer": in_dom_per_layer,
     }
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--smoke", action="store_true")
-    parser.add_argument("--data_mode", type=str, default="v71_d", choices=["v71_d", "v70_legacy"])
+    parser.add_argument("--data_mode", type=str, default="v71_d", choices=["v71_d", "v71_e_taskfocus", "v70_legacy"])
+    parser.add_argument("--n_own_per_t", type=int, default=6)
+    parser.add_argument("--n_other_each", type=int, default=1)
     parser.add_argument("--fp_refresh", type=int, default=-1)
     parser.add_argument("--layers", type=str, default="0,1,2,3,4,5,6,7")
     parser.add_argument("--c_per_layer", type=int, default=64)
@@ -455,7 +493,8 @@ def main():
     layer_indices = [int(x.strip()) for x in args.layers.split(",") if x.strip()]
     L_sel = len(layer_indices)
     T = len(TASKS_3)
-    is_v71 = (args.data_mode == "v71_d")
+    is_v71_e = (args.data_mode == "v71_e_taskfocus")
+    is_v71 = args.data_mode in ("v71_d", "v71_e_taskfocus")
 
     enc, heads = load_clip_and_heads(TASKS_3, device=device)
     wrapper = FrozenCLIPMLPWrapper(enc.model.visual, block_indices=DEFAULT_BLOCKS).to(device)
@@ -587,11 +626,22 @@ def main():
     monitor_history: List[dict] = []
     last_flow_by_task: Optional[Dict[str, float]] = None
 
-    exp_tag = "MHRON 7.1 Experiment D" if is_v71 else "MHRON 7.0 Final Stabilization"
+    if is_v71_e:
+        exp_tag = f"MHRON 7.1 Experiment E (Task-Focused {args.n_own_per_t} own + {T - 1}*{args.n_other_each} shared cross)"
+        rw_b_desc = f"{args.n_own_per_t}own+{(T-1)*args.n_other_each}sh"
+        fl_b_desc = "2own+1sh"
+    elif is_v71:
+        exp_tag = "MHRON 7.1 Experiment D"
+        rw_b_desc = str(args.b_micro)
+        fl_b_desc = str(args.b_flow)
+    else:
+        exp_tag = "MHRON 7.0 Final Stabilization"
+        rw_b_desc = str(args.b_micro)
+        fl_b_desc = str(args.b_flow)
     print(
         f"[Mode] {exp_tag} | layers={['B'+str(DEFAULT_BLOCKS[x]+1) for x in layer_indices]} "
         f"C_l={args.c_per_layer} q_l={list(net.q_max_per_layer)} beta_pop={args.beta_pop} geom=H^{args.geom_dim} "
-        f"steps={total_steps} fp_refresh={fp_refresh} b_rw={args.b_micro} b_flow={args.b_flow}",
+        f"steps={total_steps} fp_refresh={fp_refresh} b_rw={rw_b_desc} b_flow={fl_b_desc}",
         flush=True,
     )
 
@@ -636,8 +686,20 @@ def main():
         ramp_fp = min(1.0, float(max(0, step - org_start)) / float(max(1, flow_start - org_start)))
         ramp_flow = min(1.0, float(max(0, step - flow_start)) / float(max(1, p2_end - flow_start)))
 
-        # (1) L_RW-rec + (2) L_sparse: ALWAYS full 4:4:4 (=12) for v71_d; selective 1:1:1 (=3) for Flow!
-        if is_v71:
+        # (1) L_RW-rec + (2) L_sparse + selective Flow per mode
+        hb4_b = None
+        if is_v71_e:
+            idx_per_t, flow_local_t = sampler.sample_step_task_focused(
+                n_own=args.n_own_per_t, n_other_each=args.n_other_each
+            )
+            traj = run_expert_trajectories_per_task(
+                wrapper, probe["hb4"], idx_per_t, experts,
+                flow_local_indices_per_task=flow_local_t if do_flow else None,
+            )
+            b_cur = int(idx_per_t.shape[1])
+            b_flow_cur = int(flow_local_t.shape[1]) if do_flow else 0
+            flow_sel_gpu = flow_local_t.to(device=device, dtype=torch.long) if do_flow else None
+        elif is_v71:
             b_idx, flow_local_idx = sampler.sample_step(n_per_task=n_micro_per_t)
             hb4_b = probe["hb4"][:, b_idx].to(device)
             traj = run_expert_trajectories_selective_flow(
@@ -645,7 +707,7 @@ def main():
             )
             b_cur = int(b_idx.numel())
             b_flow_cur = int(flow_local_idx.numel()) if do_flow else 0
-            flow_sel_gpu = flow_local_idx.to(device=device, dtype=torch.long) if do_flow else None
+            flow_sel_gpu = flow_local_idx.to(device=device, dtype=torch.long).unsqueeze(0).expand(T, -1) if do_flow else None
         else:
             n_b_t = n_flow_per_t if do_flow else n_micro_per_t
             b_idx = _sample_balanced_idx(train_by_task, n_b_t, gen)
@@ -653,7 +715,7 @@ def main():
             traj = run_expert_trajectories(wrapper, hb4_b, experts, return_counterfactual=do_flow, return_attn=do_flow)
             b_cur = int(b_idx.numel())
             b_flow_cur = b_cur if do_flow else 0
-            flow_sel_gpu = torch.arange(b_cur, device=device, dtype=torch.long) if do_flow else None
+            flow_sel_gpu = torch.arange(b_cur, device=device, dtype=torch.long).unsqueeze(0).expand(T, -1) if do_flow else None
 
         n_tok = b_cur * 197
         n_flow_tok = b_flow_cur * 197
@@ -667,10 +729,10 @@ def main():
             out = bank.forward_layer(traj["h_ln2"][glob_l].reshape(T, n_tok, 768))
             if do_flow:
                 C_now, q_now = bank.c_l, bank.q_max
-                a_layers_det[loc_l] = out["a"].detach().view(T, b_cur, 197, C_now, q_now)[:, flow_sel_gpu].reshape(T, n_flow_tok, C_now, q_now)
+                a_layers_det[loc_l] = _gather_per_task_imgs(out["a"].detach().view(T, b_cur, 197, C_now, q_now), flow_sel_gpu).reshape(T, n_flow_tok, C_now, q_now)
                 out_flow_det[loc_l] = {
-                    "g_cap": out["g_cap"].detach().view(T, b_cur, 197, C_now)[:, flow_sel_gpu].reshape(T, n_flow_tok, C_now),
-                    "ca": out["ca"].detach().view(T, b_cur, 197, C_now, q_now)[:, flow_sel_gpu].reshape(T, n_flow_tok, C_now, q_now),
+                    "g_cap": _gather_per_task_imgs(out["g_cap"].detach().view(T, b_cur, 197, C_now), flow_sel_gpu).reshape(T, n_flow_tok, C_now),
+                    "ca": _gather_per_task_imgs(out["ca"].detach().view(T, b_cur, 197, C_now, q_now), flow_sel_gpu).reshape(T, n_flow_tok, C_now, q_now),
                     "D_hat": out["D_hat"].detach(),
                 }
             dF_l = traj["dF_native"][glob_l].reshape(T, n_tok, 768).float()
@@ -767,7 +829,7 @@ def main():
 
                     s_act_dst = (bank_dst.s.detach().abs() > bank_dst.eps_s).any(dim=0)  # [C_l, q_dst]
                     m_u = s_act_dst.unsqueeze(0).float() * ((a_real_det.abs() > 0.0) | (a_cf.abs() > 0.0)).float()
-                    h_next_flow = traj["h_ln2"][glob_src + 1][:, flow_sel_gpu]
+                    h_next_flow = _gather_per_task_imgs(traj["h_ln2"][glob_src + 1], flow_sel_gpu)
                     dh_step = (h_next_flow - traj["h_cf_next"][glob_src]).reshape(T * n_flow_tok, 768).float()
                     dh_tilde = dh_step / (safe_signed_scale(bank_dst.ln2_w, 1e-6) * bank_dst.h_bar_rms.clamp_min(1e-6))
                     dpre_true = torch.matmul(dh_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T).view(T * n_flow_tok, net.c_per_layer, q_dst)
@@ -873,6 +935,8 @@ def main():
                 "step": step,
                 "max_FVU_tl": round(val_snap["max_fvu_all"], 6),
                 "mean_FVU": round(val_snap["mean_fvu_all"], 6),
+                "in_dom_max_FVU": round(val_snap["in_domain_max_fvu_all"], 6),
+                "in_dom_mean_FVU": round(val_snap["in_domain_mean_fvu_all"], 6),
                 "L0_eff": round(val_snap["mean_l0_eff_all"], 1),
                 "C_active_total": val_snap["C_active_total"],
                 "C_active_per_layer": val_snap["C_active_per_layer"],
@@ -886,7 +950,8 @@ def main():
             monitor_history.append(mon_row)
             flow_t_s = f" | flow_t={last_flow_by_task}" if last_flow_by_task is not None else ""
             print(
-                f"  [Monitor step={step}] max_FVU={mon_row['max_FVU_tl']:.5f} mean_FVU={mon_row['mean_FVU']:.5f} "
+                f"  [Monitor step={step}] pooled={mon_row['mean_FVU']:.5f}/{mon_row['max_FVU_tl']:.5f} "
+                f"in_dom={mon_row['in_dom_mean_FVU']:.5f}/{mon_row['in_dom_max_FVU']:.5f} "
                 f"C_act={mon_row['C_active_total']}/{net.N_cap} {mon_row['C_active_per_layer']} "
                 f"q_eff={mon_row['mean_q_eff']} g_act={mon_row['g_cap_active_frac']:.3f} coact={mon_row['coactive_caps']:.1f} "
                 f"sh={mon_row['shared_cap_ratio']:.3f}{shuf_s}{flow_t_s}",
@@ -898,8 +963,19 @@ def main():
     sampler_summary = sampler.summary() if sampler is not None else None
     ckpt_name = "capability_crosscoder_smoke.pt" if args.smoke else "capability_crosscoder.pt"
     ckpt_path = os.path.join(args.out_dir, ckpt_name)
+    ckpt_ver = "mhron_v71_experiment_e" if is_v71_e else ("mhron_v71_experiment_d" if is_v71 else "mhron_v70_final_stabilization")
+    exp_label = (
+        "MHRON_7.1_Experiment_E_taskfocus_75own_25cross"
+        if is_v71_e
+        else ("MHRON_7.1_Experiment_D_data_coverage_and_fp_refresh_50" if is_v71 else "MHRON_7.0_Final_Stabilization")
+    )
+    sched_note = (
+        f"Task-focused batching ({args.n_own_per_t} own + {T-1}*{args.n_other_each} shared cross-task = 75/25 RW; 2 own + 1 shared Flow) + fp_refresh={fp_refresh}."
+        if is_v71_e
+        else ("Changed data coverage (4:4:4 RW, 1:1:1 Flow, 392/task/view 2-view, 196/task init_calib) AND fp_refresh=50 (vs 25 in 7.0)." if is_v71 else "")
+    )
     torch.save({
-        "version": "mhron_v71_experiment_d" if is_v71 else "mhron_v70_final_stabilization",
+        "version": ckpt_ver,
         "data_mode": args.data_mode,
         "fp_refresh": fp_refresh,
         "layer_indices": list(layer_indices),
@@ -915,8 +991,8 @@ def main():
     }, ckpt_path)
 
     summary = {
-        "experiment_label": "MHRON_7.1_Experiment_D_data_coverage_and_fp_refresh_50" if is_v71 else "MHRON_7.0_Final_Stabilization",
-        "schedule_note": "Changed data coverage (4:4:4 RW, 1:1:1 Flow, 392/task/view 2-view, 196/task init_calib) AND fp_refresh=50 (vs 25 in 7.0)." if is_v71 else "",
+        "experiment_label": exp_label,
+        "schedule_note": sched_note,
         "ckpt": ckpt_path,
         "ckpt_sha256": sha256_file(ckpt_path),
         "git_commit": get_git_commit(),

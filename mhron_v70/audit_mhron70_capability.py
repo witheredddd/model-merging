@@ -1308,32 +1308,41 @@ def run_audit3_capability_flow_and_ablations(
     }
 
 
-def make_figure(out_png: str, audit1: dict, cap_res: dict, audit2: dict, audit3: dict, baseline: Optional[dict] = None) -> None:
+def make_figure(out_png: str, audit1: dict, cap_res: dict, audit2: dict, audit3: dict, baseline: Optional[dict] = None, data_mode: str = "v71_d") -> None:
     plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10.6, "axes.titleweight": "bold", "figure.facecolor": "white"})
     fig, axes = plt.subplots(2, 2, figsize=(16.5, 11.6), dpi=300)
     fig.subplots_adjust(hspace=0.38, wspace=0.32, top=0.90, bottom=0.08, left=0.10, right=0.97)
+    is_e = (data_mode == "v71_e_taskfocus")
+    cur_tag = "7.1 Exp E (75/25)" if is_e else "7.1 Exp D"
+    base_tag = "7.1 Exp D: Cars FVU" if is_e else "7.0 Baseline: Cars FVU"
+    base_bar = "MHRON 7.1 Exp D" if is_e else "MHRON 7.0 Baseline"
 
-    # Panel A: Per-Layer Cars & 3-Task FVU (MHRON 7.1 Exp D vs MHRON 7.0 Baseline if available)
+    # Panel A: Per-Layer Cars & 3-Task FVU (In-Domain if Exp E else Pooled, plus Baseline Cars FVU)
     ax1 = axes[0, 0]
-    layers = audit1["per_layer"]
+    layers = audit1["in_domain_per_layer"] if (is_e and "in_domain_per_layer" in audit1) else audit1["per_layer"]
     xl = np.arange(len(layers))
     blocks_lbl = [r["block"] for r in layers]
-    cars_v71 = [r["fvu_by_task"]["Cars"] for r in layers]
-    dtd_v71 = [r["fvu_by_task"]["DTD"] for r in layers]
-    mnist_v71 = [r["fvu_by_task"]["MNIST"] for r in layers]
-    ax1.plot(xl, dtd_v71, marker="o", linewidth=2.0, color="#1b9e77", label="7.1 Exp D: DTD FVU")
-    ax1.plot(xl, cars_v71, marker="s", linewidth=2.4, color="#d95f02", label="7.1 Exp D: Cars FVU")
-    ax1.plot(xl, mnist_v71, marker="^", linewidth=2.0, color="#7570b3", label="7.1 Exp D: MNIST FVU")
+    cars_cur = [r["fvu_by_task"]["Cars"] for r in layers]
+    dtd_cur = [r["fvu_by_task"]["DTD"] for r in layers]
+    mnist_cur = [r["fvu_by_task"]["MNIST"] for r in layers]
+    fvu_sfx = "In-Dom" if (is_e and "in_domain_per_layer" in audit1) else "FVU"
+    ax1.plot(xl, dtd_cur, marker="o", linewidth=2.0, color="#1b9e77", label=f"{cur_tag}: DTD {fvu_sfx}")
+    ax1.plot(xl, cars_cur, marker="s", linewidth=2.4, color="#d95f02", label=f"{cur_tag}: Cars {fvu_sfx}")
+    ax1.plot(xl, mnist_cur, marker="^", linewidth=2.0, color="#7570b3", label=f"{cur_tag}: MNIST {fvu_sfx}")
     if baseline and "audit1_rw_and_real_clip" in baseline:
-        cars_v70 = [r["fvu_by_task"]["Cars"] for r in baseline["audit1_rw_and_real_clip"]["per_layer"]]
-        ax1.plot(xl, cars_v70, marker="s", linewidth=1.8, linestyle="--", color="#e6ab02", alpha=0.9, label="7.0 Baseline: Cars FVU")
+        cars_b = [r["fvu_by_task"]["Cars"] for r in baseline["audit1_rw_and_real_clip"]["per_layer"]]
+        ax1.plot(xl, cars_b, marker="s", linewidth=1.8, linestyle="--", color="#e6ab02", alpha=0.9, label=base_tag)
     ax1.set_xticks(xl)
     ax1.set_xticklabels(blocks_lbl)
     ax1.set_ylabel("Held-Out RW Reconstruction FVU")
-    ax1.set_title(
-        f"A. Per-Layer Held-Out RW FVU (Cars & 3-Task Balance)\n"
-        f"Mean FVU={audit1['mean_fvu_all']:.4f} | Max FVU={audit1['max_fvu_all']:.4f} | C_act={cap_res['C_active_total']}/{cap_res['N_cap']}"
-    )
+    if is_e and "in_domain_mean_fvu_all" in audit1:
+        fvu_title_line = (
+            f"InDom Mean={audit1['in_domain_mean_fvu_all']:.4f} Max={audit1['in_domain_max_fvu_all']:.4f} | "
+            f"Pooled Mean={audit1['mean_fvu_all']:.4f} | C_act={cap_res['C_active_total']}/{cap_res['N_cap']}"
+        )
+    else:
+        fvu_title_line = f"Mean FVU={audit1['mean_fvu_all']:.4f} | Max FVU={audit1['max_fvu_all']:.4f} | C_act={cap_res['C_active_total']}/{cap_res['N_cap']}"
+    ax1.set_title(f"A. Per-Layer Held-Out RW FVU (Cars & 3-Task Balance)\n{fvu_title_line}")
     ax1.legend(loc="upper left", frameon=True, framealpha=0.95, fontsize=8.3)
     ax1.grid(True, linestyle="--", alpha=0.35)
 
@@ -1347,11 +1356,11 @@ def make_figure(out_png: str, audit1: dict, cap_res: dict, audit2: dict, audit3:
     w = 0.25
     ax2.bar(xb - w, nat_vals, width=w, color="#4d4d4d", label="Native Phase 0 Expert")
     if baseline and "audit1_rw_and_real_clip" in baseline:
-        v70_vals = [baseline["audit1_rw_and_real_clip"]["capability_consecutive_acc_pp"][k] for k in t_keys]
-        ax2.bar(xb, v70_vals, width=w, color="#fdae61", label="MHRON 7.0 Baseline")
-        ax2.bar(xb + w, cap_vals, width=w, color="#2b83ba", label="MHRON 7.1 Exp D")
+        v_b_vals = [baseline["audit1_rw_and_real_clip"]["capability_consecutive_acc_pp"][k] for k in t_keys]
+        ax2.bar(xb, v_b_vals, width=w, color="#fdae61", label=base_bar)
+        ax2.bar(xb + w, cap_vals, width=w, color="#2b83ba", label=f"MHRON {cur_tag}")
     else:
-        ax2.bar(xb + w * 0.5, cap_vals, width=w, color="#2b83ba", label="MHRON 7.1 Exp D")
+        ax2.bar(xb + w * 0.5, cap_vals, width=w, color="#2b83ba", label=f"MHRON {cur_tag}")
     ax2.set_xticks(xb)
     ax2.set_xticklabels(t_names)
     ax2.set_ylim(55.0, 104.0)
@@ -1415,10 +1424,12 @@ def make_figure(out_png: str, audit1: dict, cap_res: dict, audit2: dict, audit3:
     ax4.legend(loc="lower right", frameon=True, framealpha=0.95)
     ax4.grid(axis="x", linestyle="--", alpha=0.35)
 
-    fig.suptitle(
-        f"MHRON 7.1 Experiment D (Data Coverage Fix + fp_refresh=50 + True L1-L4 Audit, H^{audit2['geom_dim']})",
-        fontsize=13.0, fontweight="bold", y=0.97,
+    suptitle_str = (
+        f"MHRON 7.1 Experiment E (Task-Focused 75% Own + 25% Shared + L1-L4 Audit, H^{audit2['geom_dim']})"
+        if is_e
+        else f"MHRON 7.1 Experiment D (Data Coverage Fix + fp_refresh=50 + True L1-L4 Audit, H^{audit2['geom_dim']})"
     )
+    fig.suptitle(suptitle_str, fontsize=13.0, fontweight="bold", y=0.97)
     fig.savefig(out_png, dpi=300)
     plt.close(fig)
 
@@ -1427,8 +1438,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--ckpt", type=str, required=True)
     parser.add_argument("--out_dir", type=str, required=True)
-    parser.add_argument("--data_mode", type=str, default="v71_d", choices=["v71_d", "v70_legacy"])
-    parser.add_argument("--baseline_json", type=str, default="/root/autodl-tmp/mhron_v70/results_8layer_final/audit_mhron70_capability.json")
+    parser.add_argument("--data_mode", type=str, default="v71_d", choices=["v71_d", "v71_e_taskfocus", "v70_legacy"])
+    parser.add_argument("--baseline_json", type=str, default="")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -1442,7 +1453,9 @@ def main():
     wrapper = FrozenCLIPMLPWrapper(enc.model.visual, block_indices=DEFAULT_BLOCKS).to(device)
     experts = load_phase0_experts(device=device)
 
-    if args.data_mode == "v71_d":
+    is_v71 = args.data_mode in ("v71_d", "v71_e_taskfocus")
+    is_e = (args.data_mode == "v71_e_taskfocus")
+    if is_v71:
         probe = build_or_load_probe_b4_v71(wrapper, enc.val_preprocess, experts, device=device, seed=args.seed)
         splits = {
             "val_a_fp": build_dual_view_cpu_h_ln2(wrapper, probe, experts, "val_a_fp", device, net.layer_indices, batch_imgs=24),
@@ -1459,7 +1472,8 @@ def main():
         )
 
     audit1, clip_pack = run_audit1_and_clip_eval(net, wrapper, heads, probe, experts, enc.val_preprocess, device=device)
-    print(f"[Audit 1 DONE] consec_delta={audit1['consecutive_delta_macro_pp']:+.3f}pp Cars={audit1['capability_consecutive_acc_pp']['Cars']:.3f}% max_FVU={audit1['max_fvu_all']:.5f}", flush=True)
+    in_dom_s = f" in_dom_max={audit1['in_domain_max_fvu_all']:.5f}" if "in_domain_max_fvu_all" in audit1 else ""
+    print(f"[Audit 1 DONE] consec_delta={audit1['consecutive_delta_macro_pp']:+.3f}pp Cars={audit1['capability_consecutive_acc_pp']['Cars']:.3f}% max_FVU={audit1['max_fvu_all']:.5f}{in_dom_s}", flush=True)
     cap_res = analyze_learned_capabilities_and_independence(net, splits, device=device, top_m_eval=24, seed=args.seed)
     audit2 = run_audit2_single_hyperbolic_geometry(net, splits, cap_res["active_instances_sorted"], device=device)
     print(f"[Audit 2 DONE] C_act={cap_res['C_active_total']}/{cap_res['N_cap']} H_r={audit2['heldout_val_spearman_r']:.4f} AUROC={audit2['heldout_val_auroc_p10_vs_far50']:.4f} CV_tr={audit2['cross_view_A_vs_B_func_spearman']:.4f} CV_val={audit2['heldout_cross_view_A_vs_B_func_spearman']:.4f}", flush=True)
@@ -1473,20 +1487,33 @@ def main():
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
+    base_path = args.baseline_json.strip()
+    if not base_path:
+        base_path = (
+            "/root/autodl-tmp/mhron_v70/results_8layer_v71_d/audit_mhron70_capability.json"
+            if is_e
+            else "/root/autodl-tmp/mhron_v70/results_8layer_final/audit_mhron70_capability.json"
+        )
     baseline_data = None
-    if args.baseline_json and os.path.exists(args.baseline_json):
-        with open(args.baseline_json, "r", encoding="utf-8") as bf:
+    if base_path and os.path.exists(base_path):
+        with open(base_path, "r", encoding="utf-8") as bf:
             baseline_data = json.load(bf)
 
-    out_png = os.path.join(args.out_dir, "mhron71_expD_overview.png")
-    make_figure(out_png, audit1, cap_res, audit2, audit3, baseline=baseline_data)
+    png_name = "mhron71_expE_overview.png" if is_e else "mhron71_expD_overview.png"
+    out_png = os.path.join(args.out_dir, png_name)
+    make_figure(out_png, audit1, cap_res, audit2, audit3, baseline=baseline_data, data_mode=args.data_mode)
 
     cap_export = {
         k: v for k, v in cap_res.items()
         if k not in ("active_instances_sorted", "all_active_records", "cap_energy_tlc")
     }
+    exp_label = (
+        "MHRON_7.1_Experiment_E_taskfocus_75own_25cross"
+        if is_e
+        else ("MHRON_7.1_Experiment_D_data_coverage_and_fp_refresh_50" if is_v71 else "MHRON_7.0_Audit")
+    )
     report = {
-        "experiment_label": "MHRON_7.1_Experiment_D_data_coverage_and_fp_refresh_50" if args.data_mode == "v71_d" else "MHRON_7.0_Audit",
+        "experiment_label": exp_label,
         "data_mode": args.data_mode,
         "ckpt": args.ckpt,
         "ckpt_sha256": sha256_file(args.ckpt),
@@ -1507,9 +1534,10 @@ def main():
 
     ip = cap_res["independence_proofs"]
     fm = audit3["capability_families"]
+    tag_done = "Audit 7.1 ExpE DONE" if is_e else "Audit 7.1 ExpD DONE"
     print(
-        f"[Audit 7.1 ExpD DONE] consec_delta={audit1['consecutive_delta_macro_pp']:+.3f}pp (Cars={audit1['capability_consecutive_acc_pp']['Cars']:.2f}%) | "
-        f"max_FVU={audit1['max_fvu_all']:.5f} mean_FVU={audit1['mean_fvu_all']:.5f} | "
+        f"[{tag_done}] consec_delta={audit1['consecutive_delta_macro_pp']:+.3f}pp (Cars={audit1['capability_consecutive_acc_pp']['Cars']:.2f}%) | "
+        f"max_FVU={audit1['max_fvu_all']:.5f} mean_FVU={audit1['mean_fvu_all']:.5f}{in_dom_s} | "
         f"C_act={cap_res['C_active_total']}/{cap_res['N_cap']} | "
         f"Families={fm['n_families_total']} (Q={fm['modularity_Q']:.3f}) | True_L1_L4={l4_c} | "
         f"AUROC={audit2['heldout_val_auroc_p10_vs_far50']:.3f} CV_tr={audit2['cross_view_A_vs_B_func_spearman']:.3f} | "

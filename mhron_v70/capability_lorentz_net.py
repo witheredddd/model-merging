@@ -916,7 +916,53 @@ def run_unit_tests(device: torch.device) -> None:
             )
             assert rw_diff == 0.0 and fl_rel < 0.02, f"selective_flow mismatch: rw_exact={rw_diff}, flow_bf16_rel={fl_rel}"
     print(f"  [Test 9 PASS] safe_signed_scale & selective_flow verified (rw_exact={rw_diff:.1e}, flow_bf16_rel={fl_rel:.2e}).", flush=True)
-    print("ALL 9 MHRON 7.0/7.1 CAPABILITY UNIT TESTS PASSED", flush=True)
+
+    # Test 10: Task-focused 75/25 sampler & per-task trajectory exactness
+    with torch.no_grad():
+        tf_rw_diff, tf_fl_rel = 0.0, 0.0
+        if os.path.isdir(_V60_DIR) and os.path.exists(os.path.join(_HERE, "data_pipeline_v71.py")):
+            from data_pipeline_v71 import ClassBalancedQueueSampler, run_expert_trajectories_per_task
+
+            # Synthetic stratified probe with 3 tasks x 30 items x 3 classes each
+            n_syn_t = 30
+            syn_probe = {
+                "tasks": ["DTD", "Cars", "MNIST"],
+                "train_rec": torch.arange(3 * n_syn_t, dtype=torch.long),
+                "dom": torch.cat([torch.full((n_syn_t,), t, dtype=torch.long) for t in range(3)]),
+                "labels": torch.cat([torch.arange(n_syn_t) % 3 for _ in range(3)]),
+            }
+            syn_sampler = ClassBalancedQueueSampler(syn_probe, split_key="train_rec", seed=123)
+            idx_pt, fl_pt = syn_sampler.sample_step_task_focused(n_own=6, n_other_each=1)
+            assert tuple(idx_pt.shape) == (3, 8) and tuple(fl_pt.shape) == (3, 3), f"Bad shapes: {idx_pt.shape}, {fl_pt.shape}"
+            for t in range(3):
+                assert (syn_probe["dom"][idx_pt[t, :6]] == t).all(), "First 6 must belong to own task"
+                others = syn_probe["dom"][idx_pt[t, 6:]].tolist()
+                assert sorted(others) == [x for x in range(3) if x != t], f"Expected 1 anchor per other task, got {others}"
+                assert int((fl_pt[t] < 6).sum().item()) == 2 and int((fl_pt[t] >= 6).sum().item()) == 1
+            # Check shared anchors actually appear across experts
+            shared_set = set(idx_pt[:, 6:].reshape(-1).tolist())
+            assert len(shared_set) == 3, f"Expected 3 shared anchor IDs across 3 tasks, got {shared_set}"
+
+            hb4_all_syn = torch.randn(7, 3 * n_syn_t, 16, device=device)
+            per_t_out = run_expert_trajectories_per_task(mw, hb4_all_syn, idx_pt, exp_mock, flow_local_indices_per_task=fl_pt)
+            for t in range(3):
+                ref_t_rw = run_expert_trajectories(mw, hb4_all_syn[:, idx_pt[t]], exp_mock, return_counterfactual=False)
+                ref_t_fl = run_expert_trajectories(mw, hb4_all_syn[:, idx_pt[t]], exp_mock, return_counterfactual=True, return_attn=True)
+                for l in range(2):
+                    tf_rw_diff = max(
+                        tf_rw_diff,
+                        float((per_t_out["h_ln2"][l][t] - ref_t_rw["h_ln2"][l][t]).abs().max().item()),
+                        float((per_t_out["dF_native"][l][t] - ref_t_rw["dF_native"][l][t]).abs().max().item()),
+                    )
+                ft = fl_pt[t].to(device)
+                tf_fl_rel = max(
+                    tf_fl_rel,
+                    float((per_t_out["h_cf_next"][0][t] - ref_t_fl["h_cf_next"][0][t, ft]).norm() / ref_t_fl["h_cf_next"][0][t, ft].norm().clamp_min(1e-6)),
+                    float((per_t_out["attn_w"][0][t] - ref_t_fl["attn_w"][0][t, ft]).abs().max().item()),
+                )
+            assert tf_rw_diff == 0.0 and tf_fl_rel < 0.02, f"per_task mismatch: rw={tf_rw_diff}, fl={tf_fl_rel}"
+    print(f"  [Test 10 PASS] Task-focused 75/25 sampler & per_task exactness verified (rw_exact={tf_rw_diff:.1e}, flow_bf16_rel={tf_fl_rel:.2e}).", flush=True)
+    print("ALL 10 MHRON 7.0/7.1 CAPABILITY UNIT TESTS PASSED", flush=True)
 
 
 if __name__ == "__main__":

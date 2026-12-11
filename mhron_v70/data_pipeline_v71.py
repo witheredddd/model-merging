@@ -437,6 +437,39 @@ class ClassBalancedQueueSampler:
             flow_local.append(base + pick)
         return torch.tensor(idx_list, dtype=torch.long), torch.tensor(flow_local, dtype=torch.long)
 
+    def sample_step_task_focused(
+        self, n_own: int = 6, n_other_each: int = 1
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """
+        Task-focused 75% own + 25% shared cross-task anchoring batching:
+          - Draws n_own images per task from its class-balanced without-replacement queue
+          - Picks n_other_each random shared anchor images from each task's draw
+          - Returns:
+              * idx_per_task: [T, n_own + (T - 1) * n_other_each] (default [3, 8])
+              * flow_local_idx_per_task: [T, 3] (2 random own + 1 random shared other per expert)
+        """
+        own_lists: List[List[int]] = []
+        shared_picks: List[List[int]] = []
+        for t_idx in range(self.T):
+            own_t = [self._pop_one(t_idx) for _ in range(n_own)]
+            own_lists.append(own_t)
+            perm_sh = torch.randperm(n_own, generator=self.gen)[:n_other_each].tolist()
+            shared_picks.append([own_t[j] for j in perm_sh])
+
+        idx_rows: List[List[int]] = []
+        flow_rows: List[List[int]] = []
+        n_other_tot = (self.T - 1) * n_other_each
+        for t_idx in range(self.T):
+            cross_t = [x for t2 in range(self.T) if t2 != t_idx for x in shared_picks[t2]]
+            idx_rows.append(own_lists[t_idx] + cross_t)
+            own_picks = torch.randperm(n_own, generator=self.gen)[: min(2, n_own)].tolist()
+            if n_other_tot > 0:
+                other_pick = n_own + int(torch.randint(0, n_other_tot, (1,), generator=self.gen).item())
+                flow_rows.append(sorted(own_picks) + [other_pick])
+            else:
+                flow_rows.append(sorted(own_picks))
+        return torch.tensor(idx_rows, dtype=torch.long), torch.tensor(flow_rows, dtype=torch.long)
+
     def summary(self) -> Dict[str, dict]:
         out = {}
         for t_idx, task in enumerate(self.tasks):
@@ -496,6 +529,90 @@ def build_dual_view_cpu_h_ln2(
 
 
 @torch.no_grad()
+def _forward_single_expert_trajectory(
+    wrapper: FrozenCLIPMLPWrapper,
+    hb4_t: torch.Tensor,
+    dW1_t: torch.Tensor,
+    db1_t: torch.Tensor,
+    dW2_t: torch.Tensor,
+    db2_t: torch.Tensor,
+    f_idx: Optional[torch.Tensor] = None,
+) -> Dict[str, List[torch.Tensor]]:
+    """Run one task expert across CLIP B5..B12, computing Flow intermediates ONLY on f_idx if provided."""
+    v = wrapper.visual
+    blocks = wrapper.block_indices
+    L = len(blocks)
+    device = hb4_t.device
+    has_flow = f_idx is not None
+
+    h_ln2_t: List[torch.Tensor] = []
+    dF_t: List[torch.Tensor] = []
+    h_cf_next_t: List[torch.Tensor] = []
+    attn_w_t: List[torch.Tensor] = []
+    std_ln1_t: List[torch.Tensor] = []
+    std_ln2_t: List[torch.Tensor] = []
+
+    with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=True):
+        x = hb4_t.to(device=device, dtype=torch.bfloat16)
+        for l, blk_idx in enumerate(blocks):
+            blk = v.transformer.resblocks[blk_idx]
+            q_ln1 = blk.ln_1(x)
+            if has_flow and l > 0:
+                x_f = x[:, f_idx]
+                q_f = q_ln1[:, f_idx]
+                std1_f = _ln_std(x_f, float(blk.ln_1.eps))
+                _, aw_f = _attn_forward_with_weights(blk, q_f)
+                attn_out = blk.attention(q_ln1)
+                x_mid = x + blk.ls_1(attn_out)
+                std2_f = _ln_std(x_mid[:, f_idx], float(blk.ln_2.eps))
+
+                attn_w_t.append(aw_f.to(torch.bfloat16))
+                std_ln1_t.append(std1_f.permute(1, 0, 2).squeeze(-1))
+                std_ln2_t.append(std2_f.permute(1, 0, 2).squeeze(-1))
+            else:
+                x_mid = x + blk.ls_1(blk.attention(q_ln1))
+
+            x_ln2 = blk.ln_2(x_mid)
+            h_ln2_t.append(x_ln2.permute(1, 0, 2).float())
+
+            mlp = blk.mlp
+            with torch.amp.autocast(device_type=device.type, enabled=False):
+                h32 = x_ln2.float()
+                u0 = F.linear(h32, mlp.c_fc.weight.float(), mlp.c_fc.bias.float())
+                ut = F.linear(h32, mlp.c_fc.weight.float() + dW1_t[l], mlp.c_fc.bias.float() + db1_t[l])
+                y0 = F.linear(mlp.gelu(u0), mlp.c_proj.weight.float(), mlp.c_proj.bias.float())
+                yt = F.linear(mlp.gelu(ut), mlp.c_proj.weight.float() + dW2_t[l], mlp.c_proj.bias.float() + db2_t[l])
+                y_base = blk.ls_2(y0.to(x.dtype))
+                dF_l = blk.ls_2(yt - y0)
+            dF_t.append(dF_l.permute(1, 0, 2))
+
+            if has_flow and l < L - 1:
+                x_cf_f = (x_mid[:, f_idx].float() + y_base[:, f_idx].float()).to(x.dtype)
+                x = (x_mid.float() + y_base.float() + dF_l).to(x.dtype)
+                blk_next = v.transformer.resblocks[blocks[l + 1]]
+                x_cf_mid_f = x_cf_f + blk_next.ls_1(blk_next.attention(blk_next.ln_1(x_cf_f)))
+                h_cf_next_t.append(blk_next.ln_2(x_cf_mid_f).permute(1, 0, 2).float())
+            else:
+                x = (x_mid.float() + y_base.float() + dF_l).to(x.dtype)
+
+    out = {"h_ln2": h_ln2_t, "dF_native": dF_t}
+    if has_flow:
+        out.update({"h_cf_next": h_cf_next_t, "std_ln1": std_ln1_t, "std_ln2": std_ln2_t, "attn_w": attn_w_t})
+    return out
+
+
+def _stack_expert_trajectories(per_t: List[Dict[str, List[torch.Tensor]]], n_layers: int, has_flow: bool) -> Dict[str, object]:
+    res: Dict[str, object] = {
+        "h_ln2": [torch.stack([tr["h_ln2"][l] for tr in per_t], dim=0) for l in range(n_layers)],
+        "dF_native": [torch.stack([tr["dF_native"][l] for tr in per_t], dim=0) for l in range(n_layers)],
+    }
+    if has_flow:
+        for k in ("h_cf_next", "std_ln1", "std_ln2", "attn_w"):
+            res[k] = [torch.stack([tr[k][l] for tr in per_t], dim=0) for l in range(n_layers - 1)]
+    return res
+
+
+@torch.no_grad()
 def run_expert_trajectories_selective_flow(
     wrapper: FrozenCLIPMLPWrapper,
     hb4_batch: torch.Tensor,
@@ -504,76 +621,50 @@ def run_expert_trajectories_selective_flow(
 ) -> Dict[str, object]:
     """
     Single CLIP B5..B12 forward over ALL B=12 RW images saving full [T, B, 197, 768] h_ln2 and dF_native,
-    while saving Flow intermediates (h_cf_next, std_ln1, std_ln2, attn_w) ONLY for the K=3 selected
-    `flow_local_indices` (1 per task), matching full-batch counterfactual trajectories bit-for-bit.
+    while saving Flow intermediates ONLY for the selected `flow_local_indices`.
     """
     if flow_local_indices is None:
         return run_expert_trajectories(wrapper, hb4_batch, experts, return_counterfactual=False)
 
-    v = wrapper.visual
-    blocks = wrapper.block_indices
-    L = len(blocks)
     T = int(experts["dW1"].shape[0])
-    device = hb4_batch.device
-    dW1, db1, dW2, db2 = experts["dW1"], experts["db1"], experts["dW2"], experts["db2"]
-    f_idx = flow_local_indices.to(device=device, dtype=torch.long)
+    L = len(wrapper.block_indices)
+    f_idx = flow_local_indices.to(device=hb4_batch.device, dtype=torch.long)
+    per_t = [
+        _forward_single_expert_trajectory(
+            wrapper, hb4_batch,
+            experts["dW1"][t], experts["db1"][t], experts["dW2"][t], experts["db2"][t],
+            f_idx=f_idx,
+        )
+        for t in range(T)
+    ]
+    return _stack_expert_trajectories(per_t, L, has_flow=True)
 
-    h_ln2_list: List[List[torch.Tensor]] = [[] for _ in range(L)]
-    dF_list: List[List[torch.Tensor]] = [[] for _ in range(L)]
-    h_cf_next_list: List[List[torch.Tensor]] = [[] for _ in range(L - 1)]
-    attn_w_list: List[List[torch.Tensor]] = [[] for _ in range(L - 1)]
-    std_ln1_list: List[List[torch.Tensor]] = [[] for _ in range(L - 1)]
-    std_ln2_list: List[List[torch.Tensor]] = [[] for _ in range(L - 1)]
 
-    with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=True):
-        for t in range(T):
-            x = hb4_batch.to(device=device, dtype=torch.bfloat16)
-            for l, blk_idx in enumerate(blocks):
-                blk = v.transformer.resblocks[blk_idx]
-                q_ln1 = blk.ln_1(x)
-                if l > 0:
-                    x_f = x[:, f_idx]
-                    q_f = q_ln1[:, f_idx]
-                    std1_f = _ln_std(x_f, float(blk.ln_1.eps))
-                    _, aw_f = _attn_forward_with_weights(blk, q_f)
-                    attn_out = blk.attention(q_ln1)
-                    x_mid = x + blk.ls_1(attn_out)
-                    std2_f = _ln_std(x_mid[:, f_idx], float(blk.ln_2.eps))
-
-                    attn_w_list[l - 1].append(aw_f.to(torch.bfloat16))
-                    std_ln1_list[l - 1].append(std1_f.permute(1, 0, 2).squeeze(-1))
-                    std_ln2_list[l - 1].append(std2_f.permute(1, 0, 2).squeeze(-1))
-                else:
-                    x_mid = x + blk.ls_1(blk.attention(q_ln1))
-
-                x_ln2 = blk.ln_2(x_mid)
-                h_ln2_list[l].append(x_ln2.permute(1, 0, 2).float())
-
-                mlp = blk.mlp
-                with torch.amp.autocast(device_type=device.type, enabled=False):
-                    h32 = x_ln2.float()
-                    u0 = F.linear(h32, mlp.c_fc.weight.float(), mlp.c_fc.bias.float())
-                    ut = F.linear(h32, mlp.c_fc.weight.float() + dW1[t, l], mlp.c_fc.bias.float() + db1[t, l])
-                    y0 = F.linear(mlp.gelu(u0), mlp.c_proj.weight.float(), mlp.c_proj.bias.float())
-                    yt = F.linear(mlp.gelu(ut), mlp.c_proj.weight.float() + dW2[t, l], mlp.c_proj.bias.float() + db2[t, l])
-                    y_base = blk.ls_2(y0.to(x.dtype))
-                    dF_l = blk.ls_2(yt - y0)
-                dF_list[l].append(dF_l.permute(1, 0, 2))
-
-                if l < L - 1:
-                    x_cf_f = (x_mid[:, f_idx].float() + y_base[:, f_idx].float()).to(x.dtype)
-                    x = (x_mid.float() + y_base.float() + dF_l).to(x.dtype)
-                    blk_next = v.transformer.resblocks[blocks[l + 1]]
-                    x_cf_mid_f = x_cf_f + blk_next.ls_1(blk_next.attention(blk_next.ln_1(x_cf_f)))
-                    h_cf_next_list[l].append(blk_next.ln_2(x_cf_mid_f).permute(1, 0, 2).float())
-                else:
-                    x = (x_mid.float() + y_base.float() + dF_l).to(x.dtype)
-
-    return {
-        "h_ln2": [torch.stack(h_ln2_list[l], dim=0) for l in range(L)],
-        "dF_native": [torch.stack(dF_list[l], dim=0) for l in range(L)],
-        "h_cf_next": [torch.stack(h_cf_next_list[l], dim=0) for l in range(L - 1)],
-        "std_ln1": [torch.stack(std_ln1_list[l], dim=0) for l in range(L - 1)],
-        "std_ln2": [torch.stack(std_ln2_list[l], dim=0) for l in range(L - 1)],
-        "attn_w": [torch.stack(attn_w_list[l], dim=0) for l in range(L - 1)],
-    }
+@torch.no_grad()
+def run_expert_trajectories_per_task(
+    wrapper: FrozenCLIPMLPWrapper,
+    hb4_all: torch.Tensor,
+    idx_per_task: torch.Tensor,
+    experts: Dict[str, object],
+    flow_local_indices_per_task: Optional[torch.Tensor] = None,
+) -> Dict[str, object]:
+    """
+    Task-focused per-expert forward: expert t runs ONLY on hb4_all[:, idx_per_task[t]] ([197, B_t, 768]),
+    and saves Flow intermediates ONLY for flow_local_indices_per_task[t] if provided.
+    """
+    T = int(experts["dW1"].shape[0])
+    L = len(wrapper.block_indices)
+    device = experts["dW1"].device
+    has_flow = flow_local_indices_per_task is not None
+    per_t = []
+    for t in range(T):
+        hb4_t = hb4_all[:, idx_per_task[t]].to(device)
+        f_idx_t = flow_local_indices_per_task[t].to(device=device, dtype=torch.long) if has_flow else None
+        per_t.append(
+            _forward_single_expert_trajectory(
+                wrapper, hb4_t,
+                experts["dW1"][t], experts["db1"][t], experts["dW2"][t], experts["db2"][t],
+                f_idx=f_idx_t,
+            )
+        )
+    return _stack_expert_trajectories(per_t, L, has_flow=has_flow)
