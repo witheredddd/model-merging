@@ -43,12 +43,12 @@ from mhron60_common import (  # noqa: E402
     disable_tf32,
     get_git_commit,
     load_clip_and_heads,
-    load_phase0_experts,
     lorentz_dist_sq,
     lorentz_radius,
+    sha256_file,
 )
 from rw_set_lorentz import pairwise_lorentz_dist_sq  # noqa: E402
-from phase0_probe_ops import _attn_forward_with_weights, _ln_std, extract_frozen_block_linear_params  # noqa: E402
+from phase0_probe_ops import _attn_forward_with_weights, _ln_std, extract_frozen_block_linear_params, load_phase0_experts  # noqa: E402
 from data_pipeline_v71 import ClassBalancedQueueSampler, build_or_load_probe_b4_v71  # noqa: E402
 from train_stage1_transcoder import (  # noqa: E402
     _quantiles_summary,
@@ -56,7 +56,6 @@ from train_stage1_transcoder import (  # noqa: E402
     build_eval_cache_fp32,
     compute_target_diff_fp32,
     forward_to_block_ln2_fp32,
-    sha256_file,
 )
 from stage2_hyperbolic_ops import (  # noqa: E402
     LorentzWrappedNormal,
