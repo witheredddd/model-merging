@@ -56,6 +56,7 @@ from capability_lorentz_net import CapabilityHyperbolicCrosscoder, single_lorent
 from data_pipeline_v71 import build_dual_view_cpu_h_ln2, build_or_load_probe_b4_v71  # noqa: E402
 from train_mhron70_capability import (  # noqa: E402
     _build_capability_dual_view_matrices,
+    _collect_diff_param_stats,
     _extract_cap_transport_params,
     evaluate_capability_heldout,
 )
@@ -69,9 +70,10 @@ def load_capability_ckpt(ckpt_path: str, device: torch.device):
     q_max = int(ckpt.get("q_max", 32))
     geom_dim = int(ckpt.get("geom_dim", 32))
     beta_pop = float(ckpt.get("beta_pop", 0.35))
+    rw_mode = str(ckpt.get("rw_mode", "jumpgelu"))
     net = CapabilityHyperbolicCrosscoder(
         layer_indices=layer_indices, c_per_layer=c_per_layer, q_max_per_layer=q_max_per_layer,
-        q_max=q_max, n_tasks=len(TASKS_3), geom_dim=geom_dim, beta_pop=beta_pop,
+        q_max=q_max, n_tasks=len(TASKS_3), geom_dim=geom_dim, beta_pop=beta_pop, rw_mode=rw_mode,
     ).to(device)
     net.banks.load_state_dict(ckpt["banks_state_dict"])
     net.proj.load_state_dict(ckpt["proj_state_dict"])
@@ -147,6 +149,7 @@ def run_audit1_and_clip_eval(
     device: torch.device,
     bs: int = 64,
     primary_val_split: str = "val_idx",
+    strict_fp32_clip: bool = False,
 ) -> Tuple[dict, dict]:
     """Audit 1: Held-out capability FVU (plus val_a_fp ref if primary is val_b_fp) + Real CLIP Dev 6,189-image eval."""
     val_res = evaluate_capability_heldout(net, wrapper, probe, experts, device, eval_bs=32, split_key=primary_val_split)
@@ -178,35 +181,63 @@ def run_audit1_and_clip_eval(
             lg_chunks = []
             for p0 in range(0, N, bs):
                 p1 = min(N, p0 + bs)
-                x = hb4_t[:, p0:p1].to(device, dtype=torch.bfloat16)
-                with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=True):
-                    for l, blk_idx in enumerate(blocks):
-                        blk = v.transformer.resblocks[blk_idx]
-                        mlp = blk.mlp
-                        x = x + blk.ls_1(blk.attention(blk.ln_1(x)))
-                        h_l = blk.ln_2(x)
-                        if mode == "capability" and l in glob_to_loc:
-                            loc_l = glob_to_loc[l]
-                            y_base = blk.ls_2(mlp(h_l))
-                            B_now = h_l.shape[1]
-                            ht = h_l.permute(1, 0, 2).reshape(B_now * 197, 768)
-                            with torch.amp.autocast(device_type=device.type, enabled=False):
+                if strict_fp32_clip:
+                    x = hb4_t[:, p0:p1].to(device, dtype=torch.float32)
+                    with torch.amp.autocast(device_type=device.type, enabled=False):
+                        for l, blk_idx in enumerate(blocks):
+                            blk = v.transformer.resblocks[blk_idx]
+                            mlp = blk.mlp
+                            x = x + blk.ls_1(blk.attention(blk.ln_1(x)))
+                            h_l = blk.ln_2(x)
+                            if mode == "capability" and l in glob_to_loc:
+                                loc_l = glob_to_loc[l]
+                                u0 = F.linear(h_l, mlp.c_fc.weight.float(), mlp.c_fc.bias.float())
+                                y_base = blk.ls_2(F.linear(mlp.gelu(u0), mlp.c_proj.weight.float(), mlp.c_proj.bias.float())).float()
+                                B_now = h_l.shape[1]
+                                ht = h_l.permute(1, 0, 2).reshape(B_now * 197, 768)
                                 dF_hat = net.banks[loc_l].forward_layer_single_task(
                                     t_idx, ht, cap_mask=cap_masks[loc_l]
-                                )
-                                dF_hat = dF_hat.view(B_now, 197, 768).permute(1, 0, 2)
-                                x = (x.float() + y_base.float() + dF_hat).to(torch.bfloat16)
-                        else:
-                            with torch.amp.autocast(device_type=device.type, enabled=False):
-                                h32 = h_l.float()
-                                ut = F.linear(h32, mlp.c_fc.weight.float() + dW1[t_idx, l], mlp.c_fc.bias.float() + db1[t_idx, l])
-                                yt = F.linear(mlp.gelu(ut), mlp.c_proj.weight.float() + dW2[t_idx, l], mlp.c_proj.bias.float() + db2[t_idx, l])
-                                x = (x.float() + blk.ls_2(yt).float()).to(torch.bfloat16)
-                    xf = x.permute(1, 0, 2)
-                    xf = xf.mean(dim=1) if v.global_average_pool else xf[:, 0]
-                    xf = v.ln_post(xf)
-                    if v.proj is not None:
-                        xf = xf @ v.proj
+                                ).view(B_now, 197, 768).permute(1, 0, 2)
+                                x = x + y_base + dF_hat
+                            else:
+                                ut = F.linear(h_l, mlp.c_fc.weight.float() + dW1[t_idx, l].float(), mlp.c_fc.bias.float() + db1[t_idx, l].float())
+                                yt = F.linear(mlp.gelu(ut), mlp.c_proj.weight.float() + dW2[t_idx, l].float(), mlp.c_proj.bias.float() + db2[t_idx, l].float())
+                                x = x + blk.ls_2(yt).float()
+                        xf = x.permute(1, 0, 2)
+                        xf = xf.mean(dim=1) if v.global_average_pool else xf[:, 0]
+                        xf = v.ln_post(xf)
+                        if v.proj is not None:
+                            xf = xf @ v.proj.float()
+                else:
+                    x = hb4_t[:, p0:p1].to(device, dtype=torch.bfloat16)
+                    with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=True):
+                        for l, blk_idx in enumerate(blocks):
+                            blk = v.transformer.resblocks[blk_idx]
+                            mlp = blk.mlp
+                            x = x + blk.ls_1(blk.attention(blk.ln_1(x)))
+                            h_l = blk.ln_2(x)
+                            if mode == "capability" and l in glob_to_loc:
+                                loc_l = glob_to_loc[l]
+                                y_base = blk.ls_2(mlp(h_l))
+                                B_now = h_l.shape[1]
+                                ht = h_l.permute(1, 0, 2).reshape(B_now * 197, 768)
+                                with torch.amp.autocast(device_type=device.type, enabled=False):
+                                    dF_hat = net.banks[loc_l].forward_layer_single_task(
+                                        t_idx, ht, cap_mask=cap_masks[loc_l]
+                                    )
+                                    dF_hat = dF_hat.view(B_now, 197, 768).permute(1, 0, 2)
+                                    x = (x.float() + y_base.float() + dF_hat).to(torch.bfloat16)
+                            else:
+                                with torch.amp.autocast(device_type=device.type, enabled=False):
+                                    h32 = h_l.float()
+                                    ut = F.linear(h32, mlp.c_fc.weight.float() + dW1[t_idx, l], mlp.c_fc.bias.float() + db1[t_idx, l])
+                                    yt = F.linear(mlp.gelu(ut), mlp.c_proj.weight.float() + dW2[t_idx, l], mlp.c_proj.bias.float() + db2[t_idx, l])
+                                    x = (x.float() + blk.ls_2(yt).float()).to(torch.bfloat16)
+                        xf = x.permute(1, 0, 2)
+                        xf = xf.mean(dim=1) if v.global_average_pool else xf[:, 0]
+                        xf = v.ln_post(xf)
+                        if v.proj is not None:
+                            xf = xf @ v.proj
                 lg = head_t(xf.float())
                 lg_chunks.append(lg.cpu())
                 corr += int((lg.argmax(dim=-1) == lbl_t[p0:p1]).sum().item())
@@ -655,12 +686,26 @@ def run_true_l1_l4_audit(
             pre_real_all = out_d["u"].reshape(T * n_tok, C, q_dst).float()
             a_real_all = out_d["a"].reshape(T * n_tok, C, q_dst).float()
             s_act_dst = (bank_dst.s.abs() > bank_dst.eps_s).any(dim=0)  # [C_dst, q_dst]
+            is_diff_dst = (bank_dst.rw_mode == "differential")
 
-            # Deep residual energy after subtracting B_l routed flow prediction
-            a_cf_all = native_gelu(pre_cf_all) * (pre_cf_all > th_dst_all).float()
-            dpre_B = net.flow.apply_routed_read_transport(B_list[loc_l], T_Y, E_hat_dst)
-            u_B = pre_cf_all + dpre_B
-            da_B = (native_gelu(u_B) * (u_B > th_dst_all).float() - a_cf_all) * s_act_dst.unsqueeze(0).float()
+            if is_diff_dst:
+                E_ref_eff_dst = bank_dst.effective_ref_read_vectors()
+                E_ref_hat_dst = E_ref_eff_dst - E_ref_eff_dst.mean(dim=-1, keepdim=True)
+                pre_ref_cf_all = (torch.matmul(h_cf_tilde, E_ref_eff_dst.view(bank_dst.M_tot, 768).T) + bank_dst.b_ref.view(1, -1)).view(T * n_tok, C, q_dst)
+                pre_ref_real_all = out_d["u_ref"].reshape(T * n_tok, C, q_dst).float()
+                lam_dst_all = bank_dst.lam_diff.float().clamp(0.0, 1.5).view(1, C, q_dst)
+                delta_cf_all = native_gelu(pre_cf_all) - lam_dst_all * native_gelu(pre_ref_cf_all)
+                a_cf_all = delta_cf_all * (delta_cf_all.abs() > th_dst_all).float()
+                dpre_B, dpre_ref_B = net.flow.apply_routed_dual_read_transport(B_list[loc_l], T_Y, E_hat_dst, E_ref_hat_dst)
+                delta_B = native_gelu(pre_cf_all + dpre_B) - lam_dst_all * native_gelu(pre_ref_cf_all + dpre_ref_B)
+                da_B = (delta_B * (delta_B.abs() > th_dst_all).float() - a_cf_all) * s_act_dst.unsqueeze(0).float()
+            else:
+                E_ref_eff_dst, E_ref_hat_dst, pre_ref_cf_all, pre_ref_real_all, lam_dst_all = None, None, None, None, None
+                # Deep residual energy after subtracting B_l routed flow prediction
+                a_cf_all = native_gelu(pre_cf_all) * (pre_cf_all > th_dst_all).float()
+                dpre_B = net.flow.apply_routed_read_transport(B_list[loc_l], T_Y, E_hat_dst)
+                u_B = pre_cf_all + dpre_B
+                da_B = (native_gelu(u_B) * (u_B > th_dst_all).float() - a_cf_all) * s_act_dst.unsqueeze(0).float()
             da_true_all = (a_real_all - a_cf_all) * s_act_dst.unsqueeze(0).float()
             deep_res_num[loc_l + 1] += ((da_true_all - da_B) ** 2).sum(dim=(0, 2)).double()
             deep_res_den[loc_l + 1] += ((a_real_all * s_act_dst.unsqueeze(0).float()) ** 2).sum(dim=(0, 2)).double()
@@ -689,9 +734,22 @@ def run_true_l1_l4_audit(
                 # Exact physical VJP perturbation across ALL 64 upstream u
                 dpre_all_u = torch.matmul(T_Y_phys, E_eff_dst[v].T)  # [N, C_src, q_dst]
                 dpre_true_v = (pre_real_v - pre_cf_v) * s_mask_v
-                m_uv = s_mask_v.unsqueeze(1) * ((pre_real_v.unsqueeze(1) > th_v) | (pre_cf_v.unsqueeze(1) > th_v)).float()
-                vjp_num[loc_l][v] += ((dpre_all_u * m_uv) ** 2).sum(dim=(0, 2)).double()
-                vjp_den[loc_l][v] += float((dpre_true_v ** 2).sum().item())
+                if is_diff_dst:
+                    pre_ref_real_v = pre_ref_real_all[:, v, :]
+                    pre_ref_cf_v = pre_ref_cf_all[:, v, :]
+                    lam_v = lam_dst_all[:, v, :]  # [1, q_dst]
+                    th_v_2d = th_v.squeeze(1)     # [1, q_dst]
+                    dpre_ref_all_u = torch.matmul(T_Y_phys, E_ref_eff_dst[v].T)  # [N, C_src, q_dst]
+                    dpre_ref_true_v = (pre_ref_real_v - pre_ref_cf_v) * s_mask_v
+                    delta_real_v = native_gelu(pre_real_v) - lam_v * native_gelu(pre_ref_real_v)
+                    delta_cf_v = native_gelu(pre_cf_v) - lam_v * native_gelu(pre_ref_cf_v)
+                    m_uv = s_mask_v.unsqueeze(1) * ((delta_real_v.abs() > th_v_2d) | (delta_cf_v.abs() > th_v_2d)).unsqueeze(1).float()
+                    vjp_num[loc_l][v] += (((dpre_all_u ** 2) + (lam_v.unsqueeze(1) ** 2) * (dpre_ref_all_u ** 2)) * m_uv).sum(dim=(0, 2)).double()
+                    vjp_den[loc_l][v] += float(((dpre_true_v ** 2) + (lam_v ** 2) * (dpre_ref_true_v ** 2)).sum().item())
+                else:
+                    m_uv = s_mask_v.unsqueeze(1) * ((pre_real_v.unsqueeze(1) > th_v) | (pre_cf_v.unsqueeze(1) > th_v)).float()
+                    vjp_num[loc_l][v] += ((dpre_all_u * m_uv) ** 2).sum(dim=(0, 2)).double()
+                    vjp_den[loc_l][v] += float((dpre_true_v ** 2).sum().item())
 
                 # Exact causal drop (ablating u from real) & L1 continuation delta error across ALL active u
                 # Process C_src=64 in chunks of 16 to bound peak temp memory
@@ -707,18 +765,27 @@ def run_true_l1_l4_audit(
                 for u0 in range(0, C, 16):
                     u1 = min(C, u0 + 16)
                     dp_sub = dpre_all_u[:, u0:u1, :]  # [N, cu, q_dst]
-                    # Zeroing upstream u: pre_ab = pre_real_v - dpre_u
-                    u_ab = pre_real_v.unsqueeze(1) - dp_sub
-                    a_ab = native_gelu(u_ab) * (u_ab > th_v).float()
+                    if is_diff_dst:
+                        dp_ref_sub = dpre_ref_all_u[:, u0:u1, :]
+                        delta_ab = native_gelu(pre_real_v.unsqueeze(1) - dp_sub) - lam_v.unsqueeze(1) * native_gelu(pre_ref_real_v.unsqueeze(1) - dp_ref_sub)
+                        a_ab = delta_ab * (delta_ab.abs() > th_v).float()
+                        delta_cont = native_gelu(pre_cf_v.unsqueeze(1) + dp_sub) - lam_v.unsqueeze(1) * native_gelu(pre_ref_cf_v.unsqueeze(1) + dp_ref_sub)
+                        a_cont = delta_cont * (delta_cont.abs() > th_v).float() * s_mask_v.unsqueeze(1)
+                    else:
+                        # Zeroing upstream u: pre_ab = pre_real_v - dpre_u
+                        u_ab = pre_real_v.unsqueeze(1) - dp_sub
+                        a_ab = native_gelu(u_ab) * (u_ab > th_v).float()
+                        u_cont = pre_cf_v.unsqueeze(1) + dp_sub
+                        a_cont = native_gelu(u_cont) * (u_cont > th_v).float() * s_mask_v.unsqueeze(1)
                     r_ab = a_ab.abs().sum(dim=-1) * inv_sq_q  # [N, cu]
                     if int(gd_v.sum().item()) > 0:
                         diff_r = (r_real_v[gd_v].unsqueeze(1) - r_ab[gd_v]).clamp_min(0.0)
                         drop_num[loc_l][v, u0:u1] += diff_r.sum(dim=0).double()
                     # L1 Continuation: u alone explains >=95% of upstream-driven delta (da_true_v = a_real_v - a_cf_v)
-                    u_cont = pre_cf_v.unsqueeze(1) + dp_sub
-                    a_cont = native_gelu(u_cont) * (u_cont > th_v).float() * s_mask_v.unsqueeze(1)
                     da_cont = a_cont - a_cf_v.unsqueeze(1)
                     l1_err_num[loc_l][v, u0:u1] += ((da_true_v.unsqueeze(1) - da_cont) ** 2).sum(dim=(0, 2)).double()
+                if is_diff_dst:
+                    del dpre_ref_all_u
                 del dpre_all_u
 
         del traj_t, traj_0, hb4_b, out_real_layers
@@ -998,14 +1065,29 @@ def run_audit3_capability_flow_and_ablations(
             th_dst = bank_dst.theta.view(1, C, q_dst)
             h_cf_tilde = bank_dst.calibrate_h_tilde(traj["h_cf_next"][gs].reshape(T * n_tok, 768))
             pre_cf = (torch.matmul(h_cf_tilde, E_eff_dst.view(bank_dst.M_tot, 768).T) + bank_dst.b_enc.view(1, -1)).view(T * n_tok, C, q_dst)
-            a_cf = native_gelu(pre_cf) * (pre_cf > th_dst).float()
+            is_diff_dst = (bank_dst.rw_mode == "differential")
+            if is_diff_dst:
+                E_ref_eff_dst = bank_dst.effective_ref_read_vectors()
+                E_ref_hat_dst = E_ref_eff_dst - E_ref_eff_dst.mean(dim=-1, keepdim=True)
+                pre_ref_cf = (torch.matmul(h_cf_tilde, E_ref_eff_dst.view(bank_dst.M_tot, 768).T) + bank_dst.b_ref.view(1, -1)).view(T * n_tok, C, q_dst)
+                lam_dst = bank_dst.lam_diff.float().clamp(0.0, 1.5).view(1, C, q_dst)
+                delta_cf = native_gelu(pre_cf) - lam_dst * native_gelu(pre_ref_cf)
+                a_cf = delta_cf * (delta_cf.abs() > th_dst).float()
+            else:
+                E_ref_hat_dst, pre_ref_cf, lam_dst = None, None, None
+                a_cf = native_gelu(pre_cf) * (pre_cf > th_dst).float()
             a_real_d = out_d["a"].reshape(T * n_tok, C, q_dst)
             s_act_dst = (bank_dst.s.abs() > bank_dst.eps_s).any(dim=0).unsqueeze(0).float()
             da_true = (a_real_d - a_cf) * s_act_dst
 
-            dpre_hat = net.flow.apply_routed_read_transport(B_list[loc_l], T_Y, E_hat_dst)
-            u_hat = pre_cf + dpre_hat
-            da_hat = (native_gelu(u_hat) * (u_hat > th_dst).float() - a_cf) * s_act_dst
+            if is_diff_dst:
+                dpre_hat, dpre_ref_hat = net.flow.apply_routed_dual_read_transport(B_list[loc_l], T_Y, E_hat_dst, E_ref_hat_dst)
+                delta_hat = native_gelu(pre_cf + dpre_hat) - lam_dst * native_gelu(pre_ref_cf + dpre_ref_hat)
+                da_hat = (delta_hat * (delta_hat.abs() > th_dst).float() - a_cf) * s_act_dst
+            else:
+                dpre_hat = net.flow.apply_routed_read_transport(B_list[loc_l], T_Y, E_hat_dst)
+                u_hat = pre_cf + dpre_hat
+                da_hat = (native_gelu(u_hat) * (u_hat > th_dst).float() - a_cf) * s_act_dst
 
             err_v = ((da_true - da_hat) ** 2).sum(dim=(0, 2)).double()
             den_v = (da_true ** 2).sum(dim=(0, 2)).double()
@@ -1017,9 +1099,14 @@ def run_audit3_capability_flow_and_ablations(
             den_act[loc_l] += float(den_v.sum().item())
 
             for s_i in range(n_shuf):
-                dpre_sh = net.flow.apply_routed_read_transport(B_list[loc_l][:, perm_bank[loc_l][s_i]], T_Y, E_hat_dst)
-                u_sh = pre_cf + dpre_sh
-                da_sh = (native_gelu(u_sh) * (u_sh > th_dst).float() - a_cf) * s_act_dst
+                if is_diff_dst:
+                    dpre_sh, dpre_ref_sh = net.flow.apply_routed_dual_read_transport(B_list[loc_l][:, perm_bank[loc_l][s_i]], T_Y, E_hat_dst, E_ref_hat_dst)
+                    delta_sh = native_gelu(pre_cf + dpre_sh) - lam_dst * native_gelu(pre_ref_cf + dpre_ref_sh)
+                    da_sh = (delta_sh * (delta_sh.abs() > th_dst).float() - a_cf) * s_act_dst
+                else:
+                    dpre_sh = net.flow.apply_routed_read_transport(B_list[loc_l][:, perm_bank[loc_l][s_i]], T_Y, E_hat_dst)
+                    u_sh = pre_cf + dpre_sh
+                    da_sh = (native_gelu(u_sh) * (u_sh > th_dst).float() - a_cf) * s_act_dst
                 err_sh_v = ((da_true - da_sh) ** 2).sum(dim=(0, 2)).double()
                 inst_err_shuf[s_i, loc_l + 1] += err_sh_v
                 num_shuf[s_i, loc_l] += float(err_sh_v.sum().item())
@@ -1317,14 +1404,15 @@ def make_figure(out_png: str, audit1: dict, cap_res: dict, audit2: dict, audit3:
     plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10.6, "axes.titleweight": "bold", "figure.facecolor": "white"})
     fig, axes = plt.subplots(2, 2, figsize=(16.5, 11.6), dpi=300)
     fig.subplots_adjust(hspace=0.38, wspace=0.32, top=0.90, bottom=0.08, left=0.10, right=0.97)
+    is_v73 = (data_mode == "v73_diff")
     is_v72 = (data_mode == "v72_expr")
     is_e = (data_mode == "v71_e_taskfocus")
-    use_indom = is_e or is_v72
-    cur_tag = "7.2 Expr" if is_v72 else ("7.1 Exp E (75/25)" if is_e else "7.1 Exp D")
-    base_tag = "7.1 Exp D: Cars Pooled" if use_indom else "7.0 Baseline: Cars FVU"
-    base_bar = "MHRON 7.1 Exp D" if use_indom else "MHRON 7.0 Baseline"
+    use_indom = is_e or is_v72 or is_v73
+    cur_tag = "7.3 Diff" if is_v73 else ("7.2 Expr" if is_v72 else ("7.1 Exp E (75/25)" if is_e else "7.1 Exp D"))
+    base_tag = "7.2 Expr: Cars In-Dom" if is_v73 else ("7.1 Exp D: Cars Pooled" if use_indom else "7.0 Baseline: Cars FVU")
+    base_bar = "MHRON 7.2 Expr" if is_v73 else ("MHRON 7.1 Exp D" if use_indom else "MHRON 7.0 Baseline")
 
-    # Panel A: Per-Layer Cars & 3-Task FVU (In-Domain if Exp E / 7.2 else Pooled, plus Baseline Cars FVU)
+    # Panel A: Per-Layer Cars & 3-Task FVU (In-Domain if Exp E / 7.2 / 7.3 else Pooled, plus Baseline Cars FVU)
     ax1 = axes[0, 0]
     layers = audit1["in_domain_per_layer"] if (use_indom and "in_domain_per_layer" in audit1) else audit1["per_layer"]
     xl = np.arange(len(layers))
@@ -1337,12 +1425,14 @@ def make_figure(out_png: str, audit1: dict, cap_res: dict, audit2: dict, audit3:
     ax1.plot(xl, cars_cur, marker="s", linewidth=2.4, color="#d95f02", label=f"{cur_tag}: Cars {fvu_sfx}")
     ax1.plot(xl, mnist_cur, marker="^", linewidth=2.0, color="#7570b3", label=f"{cur_tag}: MNIST {fvu_sfx}")
     if baseline and "audit1_rw_and_real_clip" in baseline:
-        cars_b = [r["fvu_by_task"]["Cars"] for r in baseline["audit1_rw_and_real_clip"]["per_layer"]]
+        b_a1 = baseline["audit1_rw_and_real_clip"]
+        b_layers = b_a1["in_domain_per_layer"] if (is_v73 and "in_domain_per_layer" in b_a1) else b_a1["per_layer"]
+        cars_b = [r["fvu_by_task"]["Cars"] for r in b_layers]
         ax1.plot(xl, cars_b, marker="s", linewidth=1.8, linestyle="--", color="#e6ab02", alpha=0.9, label=base_tag)
     ax1.set_xticks(xl)
     ax1.set_xticklabels(blocks_lbl)
     ax1.set_ylabel("Held-Out RW Reconstruction FVU")
-    if is_v72 and "in_domain_mean_fvu_all" in audit1:
+    if (is_v72 or is_v73) and "in_domain_mean_fvu_all" in audit1:
         fvu_title_line = (
             f"{audit1.get('split_key','val_b_fp')}: InDom={audit1['in_domain_mean_fvu_all']:.4f}/{audit1['in_domain_max_fvu_all']:.4f} "
             f"| Off={audit1['offdiag_mean_fvu_all']:.4f} | L0_u={audit1['mean_l0_used_all']:.1f} | C={cap_res['C_active_total']}/{cap_res['N_cap']}"
@@ -1437,12 +1527,16 @@ def make_figure(out_png: str, audit1: dict, cap_res: dict, audit2: dict, audit3:
     ax4.grid(axis="x", linestyle="--", alpha=0.35)
 
     suptitle_str = (
-        f"MHRON 7.2 Expression Enhancement (q_max=48/64, Native LN2-Seed, L0_used, Delayed 300/900, alpha=0.25, H^{audit2['geom_dim']})"
-        if is_v72
+        f"MHRON 7.3 Unified Differential RW + Functional Seed + Terminal Fidelity (alpha=0.25, H^{audit2['geom_dim']})"
+        if is_v73
         else (
-            f"MHRON 7.1 Experiment E (Task-Focused 75% Own + 25% Shared + L1-L4 Audit, H^{audit2['geom_dim']})"
-            if is_e
-            else f"MHRON 7.1 Experiment D (Data Coverage Fix + fp_refresh=50 + True L1-L4 Audit, H^{audit2['geom_dim']})"
+            f"MHRON 7.2 Expression Enhancement (q_max=48/64, Native LN2-Seed, L0_used, Delayed 300/900, alpha=0.25, H^{audit2['geom_dim']})"
+            if is_v72
+            else (
+                f"MHRON 7.1 Experiment E (Task-Focused 75% Own + 25% Shared + L1-L4 Audit, H^{audit2['geom_dim']})"
+                if is_e
+                else f"MHRON 7.1 Experiment D (Data Coverage Fix + fp_refresh=50 + True L1-L4 Audit, H^{audit2['geom_dim']})"
+            )
         )
     )
     fig.suptitle(suptitle_str, fontsize=13.0, fontweight="bold", y=0.97)
@@ -1454,7 +1548,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--ckpt", type=str, required=True)
     parser.add_argument("--out_dir", type=str, required=True)
-    parser.add_argument("--data_mode", type=str, default="v71_d", choices=["v71_d", "v71_e_taskfocus", "v72_expr", "v70_legacy"])
+    parser.add_argument("--data_mode", type=str, default="v71_d", choices=["v71_d", "v71_e_taskfocus", "v72_expr", "v73_diff", "v70_legacy"])
     parser.add_argument("--baseline_json", type=str, default="")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -1469,9 +1563,10 @@ def main():
     wrapper = FrozenCLIPMLPWrapper(enc.model.visual, block_indices=DEFAULT_BLOCKS).to(device)
     experts = load_phase0_experts(device=device)
 
+    is_v73 = (args.data_mode == "v73_diff")
     is_v72 = (args.data_mode == "v72_expr")
     is_e = (args.data_mode == "v71_e_taskfocus")
-    is_v71 = args.data_mode in ("v71_d", "v71_e_taskfocus", "v72_expr")
+    is_v71 = args.data_mode in ("v71_d", "v71_e_taskfocus", "v72_expr", "v73_diff")
     if is_v71:
         probe = build_or_load_probe_b4_v71(wrapper, enc.val_preprocess, experts, device=device, seed=args.seed)
         splits = {
@@ -1488,9 +1583,10 @@ def main():
             wrapper, probe, experts, device=device, n_per_task=64, batch_imgs=24, seed=args.seed, layer_indices=net.layer_indices
         )
 
-    primary_val_split = "val_b_fp" if (is_v72 and "val_b_fp" in probe) else "val_idx"
+    primary_val_split = "val_b_fp" if ((is_v72 or is_v73) and "val_b_fp" in probe) else "val_idx"
     audit1, clip_pack = run_audit1_and_clip_eval(
-        net, wrapper, heads, probe, experts, enc.val_preprocess, device=device, primary_val_split=primary_val_split
+        net, wrapper, heads, probe, experts, enc.val_preprocess, device=device,
+        primary_val_split=primary_val_split, strict_fp32_clip=is_v73,
     )
     in_dom_s = f" in_dom_max={audit1['in_domain_max_fvu_all']:.5f}" if "in_domain_max_fvu_all" in audit1 else ""
     print(f"[Audit 1 DONE][{audit1.get('split_key','val_idx')}] consec_delta={audit1['consecutive_delta_macro_pp']:+.3f}pp Cars={audit1['capability_consecutive_acc_pp']['Cars']:.3f}% max_FVU={audit1['max_fvu_all']:.5f}{in_dom_s} L0_used={audit1['mean_l0_used_all']:.1f}", flush=True)
@@ -1509,17 +1605,18 @@ def main():
 
     base_path = args.baseline_json.strip()
     if not base_path:
-        base_path = (
-            "/root/autodl-tmp/mhron_v70/results_8layer_v71_d/audit_mhron70_capability.json"
-            if (is_e or is_v72)
-            else "/root/autodl-tmp/mhron_v70/results_8layer_final/audit_mhron70_capability.json"
-        )
+        if is_v73:
+            base_path = "/root/autodl-tmp/mhron_v70/results_8layer_v72_expr/audit_mhron70_capability.json"
+        elif is_e or is_v72:
+            base_path = "/root/autodl-tmp/mhron_v70/results_8layer_v71_d/audit_mhron70_capability.json"
+        else:
+            base_path = "/root/autodl-tmp/mhron_v70/results_8layer_final/audit_mhron70_capability.json"
     baseline_data = None
     if base_path and os.path.exists(base_path):
         with open(base_path, "r", encoding="utf-8") as bf:
             baseline_data = json.load(bf)
 
-    png_name = "mhron72_expr_overview.png" if is_v72 else ("mhron71_expE_overview.png" if is_e else "mhron71_expD_overview.png")
+    png_name = "mhron73_diff_overview.png" if is_v73 else ("mhron72_expr_overview.png" if is_v72 else ("mhron71_expE_overview.png" if is_e else "mhron71_expD_overview.png"))
     out_png = os.path.join(args.out_dir, png_name)
     make_figure(out_png, audit1, cap_res, audit2, audit3, baseline=baseline_data, data_mode=args.data_mode)
 
@@ -1528,22 +1625,28 @@ def main():
         if k not in ("active_instances_sorted", "all_active_records", "cap_energy_tlc")
     }
     exp_label = (
-        "MHRON_7.2_Expression_Enhancement_alpha025"
-        if is_v72
+        "MHRON_7.3_Differential_RW_Terminal_alpha025"
+        if is_v73
         else (
-            "MHRON_7.1_Experiment_E_taskfocus_75own_25cross"
-            if is_e
-            else ("MHRON_7.1_Experiment_D_data_coverage_and_fp_refresh_50" if is_v71 else "MHRON_7.0_Audit")
+            "MHRON_7.2_Expression_Enhancement_alpha025"
+            if is_v72
+            else (
+                "MHRON_7.1_Experiment_E_taskfocus_75own_25cross"
+                if is_e
+                else ("MHRON_7.1_Experiment_D_data_coverage_and_fp_refresh_50" if is_v71 else "MHRON_7.0_Audit")
+            )
         )
     )
     report = {
         "experiment_label": exp_label,
+        "rw_mode": net.rw_mode,
         "data_mode": args.data_mode,
         "ckpt": args.ckpt,
         "ckpt_sha256": sha256_file(args.ckpt),
         "git_commit": get_git_commit(),
         "tf32_state": tf32_state,
         "layers": [f"B{DEFAULT_BLOCKS[x]+1}" for x in net.layer_indices],
+        "diff_param_stats": _collect_diff_param_stats(net),
         "audit1_rw_and_real_clip": audit1,
         "learned_capabilities_and_independence": cap_export,
         "audit2_single_hyperbolic_geometry": audit2,
@@ -1558,7 +1661,7 @@ def main():
 
     ip = cap_res["independence_proofs"]
     fm = audit3["capability_families"]
-    tag_done = "Audit 7.2 Expr DONE" if is_v72 else ("Audit 7.1 ExpE DONE" if is_e else "Audit 7.1 ExpD DONE")
+    tag_done = "Audit 7.3 Diff DONE" if is_v73 else ("Audit 7.2 Expr DONE" if is_v72 else ("Audit 7.1 ExpE DONE" if is_e else "Audit 7.1 ExpD DONE"))
     print(f"[3x3 FVU Mean Across Layers ({audit1.get('split_key','val_idx')})] {audit1['fvu_3x3_mean_across_layers']}", flush=True)
     print(
         f"[{tag_done}] consec_delta={audit1['consecutive_delta_macro_pp']:+.3f}pp (Cars={audit1['capability_consecutive_acc_pp']['Cars']:.2f}%) | "

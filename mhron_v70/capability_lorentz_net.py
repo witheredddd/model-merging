@@ -59,6 +59,52 @@ def safe_signed_scale(w: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
     return torch.where(w >= 0.0, w.clamp_min(eps), w.clamp_max(-eps))
 
 
+class TwoSidedMagGateFn(torch.autograd.Function):
+    """Two-sided magnitude gate delta * I[|delta| > tau] in FP32 with bandwidth-kernel STE."""
+
+    @staticmethod
+    def forward(ctx, delta: torch.Tensor, tau: torch.Tensor, eps_tau: float = 0.05) -> torch.Tensor:
+        d_f = delta.float()
+        t_f = tau.float()
+        mask = (d_f.abs() > t_f).float()
+        ctx.save_for_backward(d_f, t_f, mask)
+        ctx.eps_tau = float(eps_tau)
+        return d_f * mask
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        d_f, t_f, mask = ctx.saved_tensors
+        eps_tau = ctx.eps_tau
+        g_f = grad_out.float()
+        grad_delta = g_f * mask
+        rect = ((d_f.abs() - t_f).abs() < (0.5 * eps_tau)).float() / eps_tau
+        reduce_dims = tuple(range(d_f.ndim - 1))
+        grad_tau = -(g_f * d_f.sign() * t_f * rect).sum(dim=reduce_dims)
+        return grad_delta, grad_tau, None
+
+
+class TwoSidedL0GateFn(torch.autograd.Function):
+    """Differentiable L0 indicator I[|delta| > tau] in FP32 updating ONLY tau via bandwidth-kernel STE."""
+
+    @staticmethod
+    def forward(ctx, delta: torch.Tensor, tau: torch.Tensor, eps_tau: float = 0.05) -> torch.Tensor:
+        d_f = delta.float()
+        t_f = tau.float()
+        ctx.save_for_backward(d_f, t_f)
+        ctx.eps_tau = float(eps_tau)
+        return (d_f.abs() > t_f).float()
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        d_f, t_f = ctx.saved_tensors
+        eps_tau = ctx.eps_tau
+        g_f = grad_out.float()
+        rect = ((d_f.abs() - t_f).abs() < (0.5 * eps_tau)).float() / eps_tau
+        reduce_dims = tuple(range(d_f.ndim - 1))
+        grad_tau = -(g_f * rect).sum(dim=reduce_dims)
+        return None, grad_tau, None
+
+
 def native_priority_weight_matrix(
     n_tasks: int,
     alpha_cross: float,
@@ -105,6 +151,8 @@ class LayerCapabilityBank(nn.Module):
         eps_s: float = 1e-4,
         beta_g: float = 12.0,
         init_theta: float = -2.0,
+        rw_mode: str = "jumpgelu",
+        eps_tau: float = 0.05,
     ):
         super().__init__()
         self.c_l = int(c_l)
@@ -114,13 +162,23 @@ class LayerCapabilityBank(nn.Module):
         self.eps_j = float(eps_j)
         self.eps_s = float(eps_s)
         self.beta_g = float(beta_g)
+        self.rw_mode = str(rw_mode)
+        self.eps_tau = float(eps_tau)
+        assert self.rw_mode in ("jumpgelu", "differential"), f"Unsupported rw_mode={self.rw_mode}"
 
         self.E_raw = nn.Parameter(F.normalize(torch.randn(self.c_l, self.q_max, d_model), dim=-1))
         self.D_raw = nn.Parameter(F.normalize(torch.randn(self.c_l, self.q_max, d_model), dim=-1))
         self.log_g = nn.Parameter(torch.zeros(self.c_l, self.q_max, dtype=torch.float32))
         self.b_enc = nn.Parameter(torch.zeros(self.c_l, self.q_max, dtype=torch.float32))
-        self.theta = nn.Parameter(torch.full((self.c_l, self.q_max), float(init_theta), dtype=torch.float32))
+        th_init = 0.0 if self.rw_mode == "differential" else float(init_theta)
+        self.theta = nn.Parameter(torch.full((self.c_l, self.q_max), th_init, dtype=torch.float32))
         self.tau_cap = nn.Parameter(torch.zeros(self.c_l, dtype=torch.float32))
+
+        if self.rw_mode == "differential":
+            self.E_ref_raw = nn.Parameter(F.normalize(torch.randn(self.c_l, self.q_max, d_model), dim=-1))
+            self.log_g_ref = nn.Parameter(torch.zeros(self.c_l, self.q_max, dtype=torch.float32))
+            self.b_ref = nn.Parameter(torch.zeros(self.c_l, self.q_max, dtype=torch.float32))
+            self.lam_diff = nn.Parameter(torch.zeros(self.c_l, self.q_max, dtype=torch.float32))
 
         self.s = nn.Parameter(torch.full((self.n_tasks, self.c_l, self.q_max), 0.05, dtype=torch.float32))
 
@@ -166,12 +224,201 @@ class LayerCapabilityBank(nn.Module):
         self.D_raw.data.copy_(F.normalize(d_rnd, dim=-1, eps=1e-8).to(dev))
         self.log_g.data.zero_()
         self.b_enc.data.zero_()
-        self.theta.data.fill_(-2.0)
+        self.theta.data.fill_(0.0 if self.rw_mode == "differential" else -2.0)
         self.tau_cap.data.zero_()
+
+        if self.rw_mode == "differential":
+            e_ref_rnd = torch.randn((self.c_l, self.q_max, self.d_model), generator=gen, dtype=torch.float32) * ln2_w.float().cpu().view(1, 1, -1)
+            self.E_ref_raw.data.copy_(F.normalize(e_ref_rnd, dim=-1, eps=1e-8).to(dev))
+            self.log_g_ref.data.zero_()
+            self.b_ref.data.zero_()
+            self.lam_diff.data.zero_()
 
         s_scale = 0.05 * max(float(dF_rms), 1e-3) / math.sqrt(float(self.q_max))
         s_rnd = torch.randn((self.n_tasks, self.c_l, self.q_max), generator=gen, dtype=torch.float32) * s_scale
         self.s.data.copy_(s_rnd.to(dev))
+
+    @torch.no_grad()
+    def init_diff_functional_seeded_bank(
+        self,
+        ln2_w: torch.Tensor,
+        ln2_b: torch.Tensor,
+        h_bar_mean: torch.Tensor,
+        h_bar_rms: torch.Tensor,
+        db2_native: torch.Tensor,
+        dF_rms: float,
+        W1_base: torch.Tensor,
+        b1_base: torch.Tensor,
+        W2_base: torch.Tensor,
+        ls2: torch.Tensor,
+        dW1_tasks: torch.Tensor,
+        db1_tasks: torch.Tensor,
+        dW2_tasks: torch.Tensor,
+        I_read_tm: torch.Tensor,
+        I_write_tm: torch.Tensor,
+        native_seed_frac: float = 0.50,
+        seed: int = 42,
+        f_read_t: Optional[torch.Tensor] = None,
+    ) -> Dict[str, object]:
+        """
+        MHRON 7.3 Functional Read-Shift + Write-Shift Paired Initialization (NO Param-Norm heuristic):
+          - Selects top functional terms per task from the exact decomposition union
+            {Read-shift (t,m): [sig(u_t)-sig(u_0)] v_{0,m}, Write-shift (t,m): sig(u_t) dv_{t,m}}
+            ranked by data-driven functional energy I_read_tm & I_write_tm calibrated on init_calib.
+          - Pairs primary read (E_raw, log_g, b_enc), reference read (E_ref_raw, log_g_ref, b_ref),
+            lam_diff (1.0 for Read-shift, 0.0 for Write-shift & random slots), unit write D_raw,
+            and exact signed task magnitude s[t] = ||v_{0,m}|| or ||dv_{t,m}|| (0.0 for other tasks at step 0).
+          - Shuffles across all (c_l, q_nat) slots: ZERO permanent task-to-capability partitioning.
+        """
+        assert self.rw_mode == "differential", "init_diff_functional_seeded_bank requires rw_mode='differential'"
+        self.init_functional_bank(
+            ln2_w=ln2_w,
+            ln2_b=ln2_b,
+            h_bar_mean=h_bar_mean,
+            h_bar_rms=h_bar_rms,
+            db2_native=db2_native,
+            dF_rms=dF_rms,
+            seed=seed,
+        )
+        dev = self.E_raw.device
+        gen = torch.Generator(device="cpu").manual_seed(int(seed) + 7301)
+        rand_s_scale = 0.01 * max(float(dF_rms), 1e-3) / math.sqrt(float(self.q_max))
+        self.s.data.copy_((torch.randn((self.n_tasks, self.c_l, self.q_max), generator=gen, dtype=torch.float32) * rand_s_scale).to(dev))
+
+        q_nat = max(0, min(self.q_max, int(round(self.q_max * float(native_seed_frac)))))
+        q_rand = self.q_max - q_nat
+        if q_nat == 0:
+            return {
+                "n_seeded": 0, "n_read_seeds": 0, "n_write_seeds": 0,
+                "q_nat": 0, "q_rand": q_rand, "w_norm_min": 0.0, "w_norm_max": 0.0,
+            }
+
+        n_seed_tot = self.c_l * q_nat
+        n_nat = int(W1_base.shape[0])
+
+        w1_b = W1_base.detach().float().cpu()
+        b1_b = b1_base.detach().float().cpu()
+        v0_mat = W2_base.detach().float().cpu().T * ls2.detach().float().cpu().view(1, -1)  # [N_nat, D]
+        dw1_t = dW1_tasks.detach().float().cpu()
+        db1_t = db1_tasks.detach().float().cpu()
+        dw2_t = dW2_tasks.detach().float().cpu()
+        ls2_c = ls2.detach().float().cpu()
+        ir_cpu = I_read_tm.detach().float().cpu()
+        iw_cpu = I_write_tm.detach().float().cpu()
+
+        base_q, rem_q = divmod(n_seed_tot, self.n_tasks)
+        w1_parts, b1_parts, wref_parts, bref_parts = [], [], [], []
+        lam_parts, dvec_parts, s_parts = [], [], []
+        n_read_seeds, n_write_seeds = 0, 0
+
+        for t in range(self.n_tasks):
+            k_t = base_q + (1 if t < rem_q else 0)
+            if k_t == 0:
+                continue
+            w1_t = w1_b + dw1_t[t]
+            b1_t = b1_b + db1_t[t]
+            dv_t = dw2_t[t].T * ls2_c.view(1, -1)  # [N_nat, D]
+
+            if f_read_t is not None:
+                k_r = max(0, min(k_t, int(round(k_t * float(f_read_t[t].item())))))
+                k_w = k_t - k_r
+                if k_r > 0:
+                    if k_r <= n_nat:
+                        pick_r = torch.topk(ir_cpu[t], k=k_r, largest=True).indices
+                    else:
+                        order_r = torch.argsort(ir_cpu[t], descending=True)
+                        pick_r = order_r[torch.arange(k_r) % n_nat]
+                else:
+                    pick_r = torch.empty(0, dtype=torch.long)
+                if k_w > 0:
+                    if k_w <= n_nat:
+                        pick_w = torch.topk(iw_cpu[t], k=k_w, largest=True).indices
+                    else:
+                        order_w = torch.argsort(iw_cpu[t], descending=True)
+                        pick_w = order_w[torch.arange(k_w) % n_nat]
+                else:
+                    pick_w = torch.empty(0, dtype=torch.long)
+                m_idx = torch.cat([pick_r, pick_w], dim=0)
+                is_read = torch.cat([
+                    torch.ones(k_r, dtype=torch.bool),
+                    torch.zeros(k_w, dtype=torch.bool),
+                ], dim=0)
+            else:
+                # Union of N_nat Read-shift (0..N_nat-1) and N_nat Write-shift (N_nat..2*N_nat-1)
+                scores_union = torch.cat([ir_cpu[t], iw_cpu[t]], dim=0)
+                n_union = int(scores_union.numel())
+                if k_t <= n_union:
+                    picks = torch.topk(scores_union, k=k_t, largest=True).indices
+                else:
+                    order = torch.argsort(scores_union, descending=True)
+                    picks = order[torch.arange(k_t) % n_union]
+
+                is_read = (picks < n_nat)
+                m_idx = torch.where(is_read, picks, picks - n_nat)
+            n_r = int(is_read.sum().item())
+            n_read_seeds += n_r
+            n_write_seeds += (k_t - n_r)
+
+            w1_parts.append(w1_t[m_idx])
+            b1_parts.append(b1_t[m_idx])
+            wref_parts.append(w1_b[m_idx])
+            bref_parts.append(b1_b[m_idx])
+            lam_parts.append(is_read.float())
+
+            d_cand = torch.where(is_read.unsqueeze(-1), v0_mat[m_idx], dv_t[m_idx])  # [k_t, D]
+            s_mag = d_cand.norm(dim=-1)  # [k_t]
+            s_blk = torch.zeros((self.n_tasks, k_t), dtype=torch.float32)
+            s_blk[t] = s_mag
+            dvec_parts.append(F.normalize(d_cand, dim=-1, eps=1e-8))
+            s_parts.append(s_blk)
+
+        perm = torch.randperm(n_seed_tot, generator=gen)
+        W_seed = torch.cat(w1_parts, dim=0)[perm].view(self.c_l, q_nat, self.d_model).to(dev)
+        b_seed = torch.cat(b1_parts, dim=0)[perm].view(self.c_l, q_nat).to(dev)
+        W_ref_seed = torch.cat(wref_parts, dim=0)[perm].view(self.c_l, q_nat, self.d_model).to(dev)
+        b_ref_seed = torch.cat(bref_parts, dim=0)[perm].view(self.c_l, q_nat).to(dev)
+        lam_seed = torch.cat(lam_parts, dim=0)[perm].view(self.c_l, q_nat).to(dev)
+        D_seed = torch.cat(dvec_parts, dim=0)[perm].view(self.c_l, q_nat, self.d_model).to(dev)
+        s_seed = torch.cat(s_parts, dim=1)[:, perm].view(self.n_tasks, self.c_l, q_nat).to(dev)
+
+        gamma = safe_signed_scale(self.ln2_w.float(), 1e-6)
+        beta = self.ln2_b.float()
+        mu = self.h_bar_mean.float()
+        r = self.h_bar_rms.float().clamp_min(1e-6)
+        g_shift = (gamma * mu + beta).view(1, 1, -1)
+
+        w_tilde = r * (W_seed * gamma.view(1, 1, -1))
+        b_tilde = b_seed + (W_seed * g_shift).sum(dim=-1)
+        w_norm_raw = w_tilde.norm(dim=-1)
+        w_norm = w_norm_raw.clamp(0.05, 64.0)
+
+        w_ref_tilde = r * (W_ref_seed * gamma.view(1, 1, -1))
+        b_ref_tilde = b_ref_seed + (W_ref_seed * g_shift).sum(dim=-1)
+        w_ref_norm_raw = w_ref_tilde.norm(dim=-1)
+        w_ref_norm = w_ref_norm_raw.clamp(0.05, 64.0)
+
+        self.E_raw.data[:, :q_nat].copy_(F.normalize(w_tilde, dim=-1, eps=1e-8))
+        self.log_g.data[:, :q_nat].copy_(torch.log(w_norm))
+        self.b_enc.data[:, :q_nat].copy_(b_tilde)
+        self.E_ref_raw.data[:, :q_nat].copy_(F.normalize(w_ref_tilde, dim=-1, eps=1e-8))
+        self.log_g_ref.data[:, :q_nat].copy_(torch.log(w_ref_norm))
+        self.b_ref.data[:, :q_nat].copy_(b_ref_tilde)
+        self.lam_diff.data[:, :q_nat].copy_(lam_seed)
+        self.D_raw.data[:, :q_nat].copy_(D_seed)
+        self.s.data[:, :, :q_nat].copy_(s_seed)
+        self.theta.data.zero_()
+        self.tau_cap.data.zero_()
+
+        all_wn = torch.cat([w_norm_raw.reshape(-1), w_ref_norm_raw.reshape(-1)], dim=0)
+        return {
+            "n_seeded": int(n_seed_tot),
+            "n_read_seeds": int(n_read_seeds),
+            "n_write_seeds": int(n_write_seeds),
+            "q_nat": int(q_nat),
+            "q_rand": int(q_rand),
+            "w_norm_min": float(all_wn.min().item()),
+            "w_norm_max": float(all_wn.max().item()),
+        }
 
     @torch.no_grad()
     def init_native_seeded_bank(
@@ -297,9 +544,15 @@ class LayerCapabilityBank(nn.Module):
         return (h_bar - self.h_bar_mean) / self.h_bar_rms.clamp_min(1e-6)
 
     def effective_read_vectors(self) -> torch.Tensor:
-        """Returns [c_l, q_max, d_model] scaled read vectors in h_tilde space."""
+        """Returns [c_l, q_max, d_model] scaled primary read vectors in h_tilde space."""
         e_hat = F.normalize(self.E_raw.float(), dim=-1, eps=1e-8)
         return torch.exp(self.log_g.float()).unsqueeze(-1) * e_hat
+
+    def effective_ref_read_vectors(self) -> torch.Tensor:
+        """Returns [c_l, q_max, d_model] scaled reference read vectors in h_tilde space."""
+        assert self.rw_mode == "differential", "effective_ref_read_vectors requires rw_mode='differential'"
+        e_ref_hat = F.normalize(self.E_ref_raw.float(), dim=-1, eps=1e-8)
+        return torch.exp(self.log_g_ref.float()).unsqueeze(-1) * e_ref_hat
 
     def unit_write_vectors(self) -> torch.Tensor:
         """Returns [c_l, q_max, d_model] unit write directions."""
@@ -318,7 +571,8 @@ class LayerCapabilityBank(nn.Module):
 
     @torch.no_grad()
     def project_orthogonal_grads_(self) -> None:
-        for p in (self.E_raw, self.D_raw):
+        raw_vecs = (self.E_raw, self.E_ref_raw, self.D_raw) if self.rw_mode == "differential" else (self.E_raw, self.D_raw)
+        for p in raw_vecs:
             if p.grad is not None:
                 u = F.normalize(p.data, dim=-1, eps=1e-8)
                 par = (p.grad.data * u).sum(dim=-1, keepdim=True)
@@ -329,8 +583,49 @@ class LayerCapabilityBank(nn.Module):
         self.E_raw.data.copy_(F.normalize(self.E_raw.data, dim=-1, eps=1e-8))
         self.D_raw.data.copy_(F.normalize(self.D_raw.data, dim=-1, eps=1e-8))
         self.log_g.data.clamp_(math.log(0.05), math.log(64.0))
-        self.theta.data.clamp_(-3.5, 4.0)
+        if self.rw_mode == "differential":
+            self.E_ref_raw.data.copy_(F.normalize(self.E_ref_raw.data, dim=-1, eps=1e-8))
+            self.log_g_ref.data.clamp_(math.log(0.05), math.log(64.0))
+            self.lam_diff.data.clamp_(0.0, 1.5)
+            self.theta.data.clamp_(0.0, 2.0)
+        else:
+            self.theta.data.clamp_(-3.5, 4.0)
         self.tau_cap.data.clamp_(0.0, 12.0)
+
+    def compute_diff_activation_from_pre(
+        self,
+        u_pre_flat: torch.Tensor,
+        u_ref_flat: torch.Tensor,
+        differentiable: bool = True,
+        tau_override_flat: Optional[torch.Tensor] = None,
+        lam_override_flat: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """
+        Strictly FP32 Differential RW activation + Two-Sided Magnitude Gate:
+          delta = QuickGELU(u) - lam * QuickGELU(u_ref)
+          a     = delta * I[|delta| > tau]
+        Accepts flattened [..., M_tot] inputs and returns (a, l0_raw, delta) with identical leading dims.
+        """
+        with torch.amp.autocast(device_type=u_pre_flat.device.type, enabled=False):
+            lam_f = (
+                self.lam_diff.float().clamp(0.0, 1.5).view(self.M_tot)
+                if lam_override_flat is None
+                else lam_override_flat.float().clamp(0.0, 1.5).view(self.M_tot)
+            )
+            tau_f = (
+                self.theta.float().clamp(0.0, 2.0).view(self.M_tot)
+                if tau_override_flat is None
+                else tau_override_flat.float().clamp(0.0, 2.0).view(self.M_tot)
+            )
+            delta = native_gelu(u_pre_flat.float()) - lam_f * native_gelu(u_ref_flat.float())
+            if differentiable:
+                a = TwoSidedMagGateFn.apply(delta, tau_f, self.eps_tau)
+                l0_raw = TwoSidedL0GateFn.apply(delta, tau_f, self.eps_tau)
+            else:
+                mask = (delta.abs() > tau_f).float()
+                a = delta * mask
+                l0_raw = mask
+            return a, l0_raw, delta
 
     def _gate_from_a(self, a: torch.Tensor, cap_mask: Optional[torch.Tensor] = None) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Task-agnostic shared capability drive r_{l,u}(h) and STE gate g_{l,u}(h) (zero dependence on s)."""
@@ -355,41 +650,86 @@ class LayerCapabilityBank(nn.Module):
           h_ln2: [T, N_tok, d_model]
         """
         T, N_tok, _ = h_ln2.shape
-        h_tilde = self.calibrate_h_tilde(h_ln2)
-        E_eff = self.effective_read_vectors().view(self.M_tot, self.d_model)
-        D_hat = self.unit_write_vectors().view(self.M_tot, self.d_model)
+        with torch.amp.autocast(device_type=h_ln2.device.type, enabled=False):
+            h_tilde = self.calibrate_h_tilde(h_ln2)
+            E_eff = self.effective_read_vectors().view(self.M_tot, self.d_model)
+            D_hat = self.unit_write_vectors().view(self.M_tot, self.d_model)
+            u_pre = torch.matmul(h_tilde, E_eff.T) + self.b_enc.float().view(1, 1, self.M_tot)
 
-        u_pre = torch.matmul(h_tilde, E_eff.T) + self.b_enc.view(1, 1, self.M_tot)
-        th_flat = self.theta.view(self.M_tot)
-        a = JumpGELUFn.apply(u_pre, th_flat, self.eps_j).view(T, N_tok, self.c_l, self.q_max)
-        l0_raw = StepL0GateFn.apply(u_pre, th_flat, self.eps_j).view(T, N_tok, self.c_l, self.q_max)
+            if self.rw_mode == "differential":
+                E_ref_eff = self.effective_ref_read_vectors().view(self.M_tot, self.d_model)
+                u_ref = torch.matmul(h_tilde, E_ref_eff.T) + self.b_ref.float().view(1, 1, self.M_tot)
+                a_flat, l0_flat, delta_flat = self.compute_diff_activation_from_pre(u_pre, u_ref, differentiable=True)
+                a = a_flat.view(T, N_tok, self.c_l, self.q_max)
+                l0_raw = l0_flat.view(T, N_tok, self.c_l, self.q_max)
+            else:
+                th_flat = self.theta.float().view(self.M_tot)
+                a = JumpGELUFn.apply(u_pre, th_flat, self.eps_j).view(T, N_tok, self.c_l, self.q_max)
+                l0_raw = StepL0GateFn.apply(u_pre, th_flat, self.eps_j).view(T, N_tok, self.c_l, self.q_max)
+                u_ref, delta_flat = None, None
 
-        s_act = (self.s.detach().abs() > self.eps_s)  # [T, c_l, q_max]
-        l0_eff = l0_raw * s_act[:, None, :, :].to(u_pre.dtype)
+            s_act = (self.s.detach().abs() > self.eps_s)  # [T, c_l, q_max]
+            l0_eff = l0_raw * s_act[:, None, :, :].float()
 
-        g_cap, g_hard, r_cap = self._gate_from_a(a, cap_mask=cap_mask)
-        g_hard_det = g_hard.detach()
-        l0_used = g_hard_det.unsqueeze(-1) * l0_eff
-        l0_used_hard = g_hard_det.unsqueeze(-1) * l0_eff.detach()
-        ca = a * self.s[:, None, :, :]  # [T, N_tok, c_l, q_max]
+            g_cap, g_hard, r_cap = self._gate_from_a(a, cap_mask=cap_mask)
+            g_hard_det = g_hard.detach()
+            l0_used = g_hard_det.unsqueeze(-1) * l0_eff
+            l0_used_hard = g_hard_det.unsqueeze(-1) * l0_eff.detach()
+            ca = a * self.s.float()[:, None, :, :]  # [T, N_tok, c_l, q_max]
 
-        w_flat = (g_cap.unsqueeze(-1) * ca).reshape(T * N_tok, self.M_tot)
-        dF_hat = torch.matmul(w_flat, D_hat).view(T, N_tok, self.d_model) + self.db2_native[:, None, :]
-        return {
-            "dF_hat": dF_hat,
-            "a": a,
-            "u": u_pre.view(T, N_tok, self.c_l, self.q_max),
-            "l0_raw": l0_raw,
-            "l0_eff": l0_eff,
-            "l0_used": l0_used,
-            "l0_used_hard": l0_used_hard,
-            "g_cap": g_cap,
-            "g_hard": g_hard,
-            "r_cap": r_cap,
-            "ca": ca,
-            "D_hat": D_hat.view(self.c_l, self.q_max, self.d_model),
-            "E_eff": E_eff.view(self.c_l, self.q_max, self.d_model),
-        }
+            w_flat = (g_cap.unsqueeze(-1) * ca).reshape(T * N_tok, self.M_tot)
+            dF_hat = torch.matmul(w_flat, D_hat).view(T, N_tok, self.d_model) + self.db2_native.float()[:, None, :]
+            out_dict = {
+                "dF_hat": dF_hat,
+                "a": a,
+                "u": u_pre.view(T, N_tok, self.c_l, self.q_max),
+                "l0_raw": l0_raw,
+                "l0_eff": l0_eff,
+                "l0_used": l0_used,
+                "l0_used_hard": l0_used_hard,
+                "g_cap": g_cap,
+                "g_hard": g_hard,
+                "r_cap": r_cap,
+                "ca": ca,
+                "D_hat": D_hat.view(self.c_l, self.q_max, self.d_model),
+                "E_eff": E_eff.view(self.c_l, self.q_max, self.d_model),
+            }
+            if self.rw_mode == "differential":
+                out_dict["u_ref"] = u_ref.view(T, N_tok, self.c_l, self.q_max)
+                out_dict["delta"] = delta_flat.view(T, N_tok, self.c_l, self.q_max)
+            return out_dict
+
+    def _single_task_core(
+        self,
+        t_idx: int,
+        h_ln2: torch.Tensor,
+        cap_mask: Optional[torch.Tensor] = None,
+        differentiable: bool = False,
+    ) -> torch.Tensor:
+        """Shared strictly-FP32 single-task forward (inference or differentiable L_terminal)."""
+        with torch.amp.autocast(device_type=h_ln2.device.type, enabled=False):
+            h_tilde = self.calibrate_h_tilde(h_ln2.float())
+            E_eff = self.effective_read_vectors().view(self.M_tot, self.d_model)
+            D_hat = self.unit_write_vectors().view(self.M_tot, self.d_model)
+            u_pre = torch.matmul(h_tilde, E_eff.T) + self.b_enc.float().view(1, self.M_tot)
+
+            if self.rw_mode == "differential":
+                E_ref_eff = self.effective_ref_read_vectors().view(self.M_tot, self.d_model)
+                u_ref = torch.matmul(h_tilde, E_ref_eff.T) + self.b_ref.float().view(1, self.M_tot)
+                a_flat, _, _ = self.compute_diff_activation_from_pre(u_pre, u_ref, differentiable=differentiable)
+                a = a_flat.view(-1, self.c_l, self.q_max)
+            else:
+                th_flat = self.theta.float().view(1, self.M_tot)
+                if differentiable:
+                    a = JumpGELUFn.apply(u_pre, th_flat.squeeze(0), self.eps_j).view(-1, self.c_l, self.q_max)
+                else:
+                    a = (native_gelu(u_pre) * (u_pre > th_flat).float()).view(-1, self.c_l, self.q_max)
+
+            g_cap, g_hard, _ = self._gate_from_a(a, cap_mask=cap_mask)
+            g_use = g_cap if differentiable else g_hard
+            ca = a * self.s.float()[t_idx].unsqueeze(0)  # [N_tok, c_l, q_max]
+            w_flat = (g_use.unsqueeze(-1) * ca).reshape(-1, self.M_tot)
+            return torch.matmul(w_flat, D_hat) + self.db2_native.float()[t_idx].unsqueeze(0)
 
     def forward_layer_single_task(
         self,
@@ -398,17 +738,16 @@ class LayerCapabilityBank(nn.Module):
         cap_mask: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """Fast single-task inference path for Real CLIP Dev evaluation (h_ln2: [N_tok, d_model])."""
-        h_tilde = self.calibrate_h_tilde(h_ln2.float())
-        E_eff = self.effective_read_vectors().view(self.M_tot, self.d_model)
-        D_hat = self.unit_write_vectors().view(self.M_tot, self.d_model)
+        return self._single_task_core(t_idx, h_ln2, cap_mask=cap_mask, differentiable=False)
 
-        u_pre = torch.matmul(h_tilde, E_eff.T) + self.b_enc.view(1, self.M_tot)
-        a = (native_gelu(u_pre) * (u_pre > self.theta.view(1, self.M_tot)).float()).view(-1, self.c_l, self.q_max)
-
-        _, g_hard, _ = self._gate_from_a(a, cap_mask=cap_mask)
-        ca = a * self.s[t_idx].unsqueeze(0)  # [N_tok, c_l, q_max]
-        w_flat = (g_hard.unsqueeze(-1) * ca).reshape(-1, self.M_tot)
-        return torch.matmul(w_flat, D_hat) + self.db2_native[t_idx].unsqueeze(0)
+    def forward_layer_single_task_train(
+        self,
+        t_idx: int,
+        h_ln2: torch.Tensor,
+        cap_mask: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        """Differentiable FP32 single-task forward for Terminal Functional Fidelity loss L_terminal."""
+        return self._single_task_core(t_idx, h_ln2, cap_mask=cap_mask, differentiable=True)
 
     @torch.no_grad()
     def compute_functional_output_field(
@@ -427,8 +766,14 @@ class LayerCapabilityBank(nn.Module):
         E_eff = self.effective_read_vectors().view(self.M_tot, self.d_model)
         D_hat = self.unit_write_vectors()  # [c_l, q_max, d_model]
 
-        u_pre = torch.matmul(h_tilde, E_eff.T) + self.b_enc.view(1, self.M_tot)
-        a = (native_gelu(u_pre) * (u_pre > self.theta.view(1, self.M_tot)).float()).view(-1, self.c_l, self.q_max)
+        u_pre = torch.matmul(h_tilde, E_eff.T) + self.b_enc.float().view(1, self.M_tot)
+        if self.rw_mode == "differential":
+            E_ref_eff = self.effective_ref_read_vectors().view(self.M_tot, self.d_model)
+            u_ref = torch.matmul(h_tilde, E_ref_eff.T) + self.b_ref.float().view(1, self.M_tot)
+            a_flat, _, _ = self.compute_diff_activation_from_pre(u_pre, u_ref, differentiable=False)
+            a = a_flat.view(-1, self.c_l, self.q_max)
+        else:
+            a = (native_gelu(u_pre) * (u_pre > self.theta.float().view(1, self.M_tot)).float()).view(-1, self.c_l, self.q_max)
         _, g_hard, _ = self._gate_from_a(a)
         coeff = (g_hard.unsqueeze(-1) * a * w_comp.unsqueeze(0)).to(torch.bfloat16)  # [N_ctx, c_l, q_max]
         return torch.einsum("ncq,cqd->cnd", coeff, D_hat.to(torch.bfloat16)).contiguous()
@@ -438,10 +783,11 @@ class SingleHyperbolicCapabilityProjector(nn.Module):
     """
     ONE Single Constant-Curvature Lorentz Manifold L_1^d Capability Organization Space (NO 4x16 product,
     NO Task-ID, NO Layer-ID, shared weights across ALL layers):
-      - Takes each capability instance (l, u)'s q_max RW components (e, +/-d, log_g, b_enc, theta)
+      - JumpGELU mode: components (e, +/-d, log_g, b_enc, theta)
+      - Differential mode: components (e, lam*e_ref, +/-d, log_g, b_enc, lam*log_g_ref, lam*b_ref, lam, tau)
       - Exact d -> -d parity via additive even symmetrization per component
       - Component-permutation-invariant pooling weighted by detached w_comp [c_l, q_max]
-      - Outputs single-manifold spatial coordinate z in L_1^d and tangent v in R^d
+      - Zero dependence on task call signs s; zero sensitivity to unused ref branch when lam == 0.
     """
 
     def __init__(
@@ -450,14 +796,17 @@ class SingleHyperbolicCapabilityProjector(nn.Module):
         comp_dim: int = 256,
         geom_dim: int = 32,
         r_max: float = 6.0,
+        rw_mode: str = "jumpgelu",
     ):
         super().__init__()
         self.d_model = int(d_model)
         self.comp_dim = int(comp_dim)
         self.geom_dim = int(geom_dim)
         self.r_max = float(r_max)
+        self.rw_mode = str(rw_mode)
+        assert self.rw_mode in ("jumpgelu", "differential"), f"Unsupported rw_mode={self.rw_mode}"
 
-        in_dim = 2 * self.d_model + 3
+        in_dim = (3 * self.d_model + 6) if self.rw_mode == "differential" else (2 * self.d_model + 3)
         self.comp_mlp = nn.Sequential(
             nn.Linear(in_dim, 512),
             nn.LayerNorm(512),
@@ -477,6 +826,38 @@ class SingleHyperbolicCapabilityProjector(nn.Module):
             self.cap_head[-1].bias.zero_()
         self.register_buffer("kappa_G", torch.tensor(1.0, dtype=torch.float32))
 
+    def _encode_bank_pool(
+        self,
+        bank: LayerCapabilityBank,
+        d_override: Optional[torch.Tensor] = None,
+        w_override: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        e_hat = F.normalize(bank.E_raw.float(), dim=-1, eps=1e-8)
+        d_hat = F.normalize(bank.D_raw.float(), dim=-1, eps=1e-8) if d_override is None else d_override.float()
+        lg = bank.log_g.float().unsqueeze(-1)
+        b = bank.b_enc.float().unsqueeze(-1)
+        th = bank.theta.float().unsqueeze(-1)
+        w = bank.component_importance_weights() if w_override is None else w_override.detach().float()
+        C, q, _ = e_hat.shape
+
+        if self.rw_mode == "differential":
+            lam = bank.lam_diff.float().clamp(0.0, 1.5).unsqueeze(-1)
+            e_ref_hat = F.normalize(bank.E_ref_raw.float(), dim=-1, eps=1e-8)
+            lg_ref = bank.log_g_ref.float().unsqueeze(-1)
+            b_ref = bank.b_ref.float().unsqueeze(-1)
+            feat_pos = torch.cat(
+                [e_hat, lam * e_ref_hat, d_hat, lg, b, lam * lg_ref, lam * b_ref, lam, th], dim=-1
+            ).view(C * q, -1)
+            feat_neg = torch.cat(
+                [e_hat, lam * e_ref_hat, -d_hat, lg, b, lam * lg_ref, lam * b_ref, lam, th], dim=-1
+            ).view(C * q, -1)
+        else:
+            feat_pos = torch.cat([e_hat, d_hat, lg, b, th], dim=-1).view(C * q, -1)
+            feat_neg = torch.cat([e_hat, -d_hat, lg, b, th], dim=-1).view(C * q, -1)
+
+        h_sym = 0.5 * (self.comp_mlp(feat_pos) + self.comp_mlp(feat_neg)).view(C, q, self.comp_dim)
+        return (h_sym * w.unsqueeze(-1)).sum(dim=1)  # permutation-invariant over q_max
+
     def forward_layer_bank(
         self,
         bank: LayerCapabilityBank,
@@ -484,19 +865,8 @@ class SingleHyperbolicCapabilityProjector(nn.Module):
         w_override: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Project one LayerCapabilityBank's C_l instances -> (z_l [C_l, geom_dim], v_l [C_l, geom_dim])."""
-        e_hat = F.normalize(bank.E_raw.float(), dim=-1, eps=1e-8)
-        d_hat = F.normalize(bank.D_raw.float(), dim=-1, eps=1e-8) if d_override is None else d_override.float()
-        lg = bank.log_g.float().unsqueeze(-1)
-        b = bank.b_enc.float().unsqueeze(-1)
-        th = bank.theta.float().unsqueeze(-1)
-        w = bank.component_importance_weights() if w_override is None else w_override.detach().float()
-
-        C, q, _ = e_hat.shape
-        with torch.amp.autocast(device_type=e_hat.device.type, enabled=False):
-            feat_pos = torch.cat([e_hat, d_hat, lg, b, th], dim=-1).view(C * q, -1)
-            feat_neg = torch.cat([e_hat, -d_hat, lg, b, th], dim=-1).view(C * q, -1)
-            h_sym = 0.5 * (self.comp_mlp(feat_pos) + self.comp_mlp(feat_neg)).view(C, q, self.comp_dim)
-            h_pool = (h_sym * w.unsqueeze(-1)).sum(dim=1)  # permutation-invariant over q_max
+        with torch.amp.autocast(device_type=bank.E_raw.device.type, enabled=False):
+            h_pool = self._encode_bank_pool(bank, d_override=d_override, w_override=w_override)
             v_raw = self.cap_head(h_pool)
             v_cap = smooth_tangent_cap(v_raw, r_max=self.r_max)
             z = lorentz_exp_o(v_cap)
@@ -513,20 +883,9 @@ class SingleHyperbolicCapabilityProjector(nn.Module):
         dev = banks[0].E_raw.device
         with torch.amp.autocast(device_type=dev.type, enabled=False):
             for idx, bank in enumerate(banks):
-                e_hat = F.normalize(bank.E_raw.float(), dim=-1, eps=1e-8)
                 d_ov = None if d_overrides is None else d_overrides[idx]
-                d_hat = F.normalize(bank.D_raw.float(), dim=-1, eps=1e-8) if d_ov is None else d_ov.float()
-                lg = bank.log_g.float().unsqueeze(-1)
-                b = bank.b_enc.float().unsqueeze(-1)
-                th = bank.theta.float().unsqueeze(-1)
                 w_ov = None if w_overrides is None else w_overrides[idx]
-                w = bank.component_importance_weights() if w_ov is None else w_ov.detach().float()
-
-                C_l, q_l, _ = e_hat.shape
-                feat_pos = torch.cat([e_hat, d_hat, lg, b, th], dim=-1).view(C_l * q_l, -1)
-                feat_neg = torch.cat([e_hat, -d_hat, lg, b, th], dim=-1).view(C_l * q_l, -1)
-                h_sym = 0.5 * (self.comp_mlp(feat_pos) + self.comp_mlp(feat_neg)).view(C_l, q_l, self.comp_dim)
-                h_pool_list.append((h_sym * w.unsqueeze(-1)).sum(dim=1))
+                h_pool_list.append(self._encode_bank_pool(bank, d_override=d_ov, w_override=w_ov))
 
             h_pool_all = torch.cat(h_pool_list, dim=0)
             v_raw = self.cap_head(h_pool_all)
@@ -665,7 +1024,8 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
         chunk_c: int = 8,
     ) -> torch.Tensor:
         """
-        Vectorized exact FP32 frozen CLIP Attention + LN1 + LN2 centering physical transport T_{l -> l+1}(Y_src).
+        Frozen-Attention linearized residual transport T_{l -> l+1}(Y_src) in FP32
+        (uses frozen Attention weights & fixed LayerNorm std scales; not a full nonlinear Transformer Jacobian).
           Y_src:  [TB, 197, C_src, 768]
           attn_w: [TB, H, 197, 197]
           std_ln1:[TB, 197, 1]
@@ -701,7 +1061,7 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
         chunk_v: int = 32,
     ) -> torch.Tensor:
         """
-        Exact differentiable read of transported capability residuals through B_l [C_dst, C_src]:
+        Differentiable read of transported capability residuals through B_l [C_dst, C_src]:
           dpre_hat[n, v, j] = < sum_u B_l[v, u] * T_Y[n, u],  E_hat_dst[v, j] >
         Returns dpre_hat [N_flat, C_dst, q_max] in FP32.
         """
@@ -717,9 +1077,38 @@ class SingleHyperbolicCrossLayerFlow(nn.Module):
             out[:, v0:v1, :] = torch.einsum("nvd,vjd->nvj", dh, E_f[v0:v1])
         return out
 
+    @staticmethod
+    def apply_routed_dual_read_transport(
+        B_l: torch.Tensor,
+        T_Y: torch.Tensor,
+        E_hat_dst: torch.Tensor,
+        E_ref_hat_dst: torch.Tensor,
+        chunk_v: int = 32,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """
+        Differentiable dual-read projection of transported residuals through B_l [C_dst, C_src] in FP32:
+          du_hat[n, v, j]     = < dh[n, v], E_hat_dst[v, j] >
+          du_ref_hat[n, v, j] = < dh[n, v], E_ref_hat_dst[v, j] >
+        Returns (du_hat, du_ref_hat), each [N_flat, C_dst, q_max] in FP32.
+        """
+        C_dst, _ = B_l.shape
+        N_flat = int(T_Y.shape[0])
+        q_max = int(E_hat_dst.shape[1])
+        T_Y_f = T_Y.float()
+        E_f = E_hat_dst.float()
+        Er_f = E_ref_hat_dst.float()
+        du_out = torch.empty((N_flat, C_dst, q_max), device=B_l.device, dtype=torch.float32)
+        du_ref_out = torch.empty((N_flat, C_dst, q_max), device=B_l.device, dtype=torch.float32)
+        for v0 in range(0, C_dst, chunk_v):
+            v1 = min(C_dst, v0 + chunk_v)
+            dh = torch.einsum("vc,ncd->nvd", B_l[v0:v1].float(), T_Y_f)
+            du_out[:, v0:v1, :] = torch.einsum("nvd,vjd->nvj", dh, E_f[v0:v1])
+            du_ref_out[:, v0:v1, :] = torch.einsum("nvd,vjd->nvj", dh, Er_f[v0:v1])
+        return du_out, du_ref_out
+
 
 class CapabilityHyperbolicCrosscoder(nn.Module):
-    """Unified MHRON 7.0 Per-Layer Capability-Centric Hyperbolic Crosscoder (B5..B12)."""
+    """Unified MHRON 7.0/7.2/7.3 Per-Layer Capability-Centric Hyperbolic Crosscoder (B5..B12)."""
 
     def __init__(
         self,
@@ -731,6 +1120,7 @@ class CapabilityHyperbolicCrosscoder(nn.Module):
         d_model: int = 768,
         geom_dim: int = 32,
         beta_pop: float = 0.35,
+        rw_mode: str = "jumpgelu",
     ):
         super().__init__()
         self.layer_indices = tuple(int(x) for x in layer_indices)
@@ -747,14 +1137,18 @@ class CapabilityHyperbolicCrosscoder(nn.Module):
         self.d_model = int(d_model)
         self.geom_dim = int(geom_dim)
         self.beta_pop = float(beta_pop)
+        self.rw_mode = str(rw_mode)
+        assert self.rw_mode in ("jumpgelu", "differential"), f"Unsupported rw_mode={self.rw_mode}"
 
         self.banks = nn.ModuleList([
             LayerCapabilityBank(
-                c_l=c_per_layer, q_max=self.q_max_per_layer[loc_l], n_tasks=n_tasks, d_model=d_model
+                c_l=c_per_layer, q_max=self.q_max_per_layer[loc_l], n_tasks=n_tasks, d_model=d_model, rw_mode=self.rw_mode
             )
             for loc_l in range(self.num_layers)
         ])
-        self.proj = SingleHyperbolicCapabilityProjector(d_model=d_model, comp_dim=256, geom_dim=geom_dim, r_max=6.0)
+        self.proj = SingleHyperbolicCapabilityProjector(
+            d_model=d_model, comp_dim=256, geom_dim=geom_dim, r_max=6.0, rw_mode=self.rw_mode
+        )
         self.flow = SingleHyperbolicCrossLayerFlow(
             num_layers=self.num_layers, c_per_layer=c_per_layer, geom_dim=geom_dim, r_max=6.0, beta_pop=beta_pop
         )
@@ -791,7 +1185,7 @@ class CapabilityHyperbolicCrosscoder(nn.Module):
 
 
 def run_unit_tests(device: torch.device) -> None:
-    print("=== Running MHRON 7.0 Capability-Centric Hyperbolic Crosscoder Unit Tests (8 Checks) ===", flush=True)
+    print("=== Running MHRON 7.0/7.1/7.2/7.3 Capability-Centric Hyperbolic Crosscoder Unit Tests (15 Checks) ===", flush=True)
     disable_tf32()
     torch.manual_seed(42)
 
@@ -1179,7 +1573,266 @@ def run_unit_tests(device: torch.device) -> None:
     row_sum_err = float((W_np.sum(dim=1) - 1.0).abs().max().item())
     assert w_np_err < 1e-6 and row_sum_err < 1e-6, f"W_np error: val={w_np_err}, row={row_sum_err}"
     print(f"  [Test 12 PASS] Gate-coupled l0_used (mask=0.0, theta_grad=0/pos, tau_grad=None) & W_st alpha=0.25 exact ({w_np_err:.1e}).", flush=True)
-    print("ALL 12 MHRON 7.0/7.1/7.2 CAPABILITY UNIT TESTS PASSED", flush=True)
+
+    # Test 13: Differential RW Two-Sided Magnitude Gate, Exact Step-0 Read+Write Reconstruction, & lam_diff Grad at 0
+    delta_chk = torch.tensor([[-0.22, -0.04, 0.04, 0.25]], device=device, dtype=torch.float32, requires_grad=True)
+    tau_chk = torch.tensor([0.10, 0.10, 0.10, 0.10], device=device, dtype=torch.float32, requires_grad=True)
+    # Include a near-threshold element for non-zero STE tau grad
+    delta_ste = torch.tensor([[-0.11, 0.11, -0.09, 0.50]], device=device, dtype=torch.float32, requires_grad=True)
+    a_two = TwoSidedMagGateFn.apply(delta_chk, tau_chk, 0.05)
+    assert torch.allclose(a_two.detach(), torch.tensor([[-0.22, 0.0, 0.0, 0.25]], device=device))
+    a_ste = TwoSidedMagGateFn.apply(delta_ste, tau_chk, 0.05)
+    l0_ste = TwoSidedL0GateFn.apply(delta_ste, tau_chk, 0.05)
+    (a_ste.pow(2).sum() + l0_ste.sum()).backward()
+    assert delta_ste.grad is not None and tau_chk.grad is not None
+    assert float(tau_chk.grad.abs().sum().item()) > 0.0, "TwoSided gate missing STE tau grad"
+
+    # Full native Read+Write exact decomposition check: n_nat=4, T=3 => 2*n_nat*T = 24 exact terms in c_l=4, q_max=6
+    d_syn, n_nat_d, t_syn = 16, 4, 3
+    W1_0_d = torch.randn(n_nat_d, d_syn, device=device) * 0.5
+    b1_0_d = torch.randn(n_nat_d, device=device) * 0.2
+    W2_0_d = torch.randn(d_syn, n_nat_d, device=device) * 0.4
+    ls2_d = torch.rand(d_syn, device=device) + 0.5
+    dW1_d = torch.randn(t_syn, n_nat_d, d_syn, device=device) * 0.2
+    db1_d = torch.randn(t_syn, n_nat_d, device=device) * 0.1
+    dW2_d = torch.randn(t_syn, d_syn, n_nat_d, device=device) * 0.2
+    db2_d = torch.randn(t_syn, d_syn, device=device) * 0.05
+    ln2_w_d = torch.randn(d_syn, device=device) * 0.6 + 0.4
+    ln2_w_d[1] = -0.35
+    ln2_b_d = torch.randn(d_syn, device=device) * 0.15
+    h_mean_d = torch.randn(d_syn, device=device) * 0.2
+    h_rms_d = torch.tensor(1.4, device=device)
+    Ir_d = torch.ones(t_syn, n_nat_d, device=device)
+    Iw_d = torch.ones(t_syn, n_nat_d, device=device)
+
+    b_diff = LayerCapabilityBank(c_l=4, q_max=6, n_tasks=t_syn, d_model=d_syn, rw_mode="differential").to(device)
+    diff_info = b_diff.init_diff_functional_seeded_bank(
+        ln2_w=ln2_w_d, ln2_b=ln2_b_d, h_bar_mean=h_mean_d, h_bar_rms=h_rms_d,
+        db2_native=db2_d * ls2_d.unsqueeze(0), dF_rms=1.0,
+        W1_base=W1_0_d, b1_base=b1_0_d, W2_base=W2_0_d, ls2=ls2_d,
+        dW1_tasks=dW1_d, db1_tasks=db1_d, dW2_tasks=dW2_d,
+        I_read_tm=Ir_d, I_write_tm=Iw_d, native_seed_frac=1.0, seed=73,
+    )
+    assert diff_info["n_read_seeds"] + diff_info["n_write_seeds"] == 24
+    with torch.no_grad():
+        h_d_in = torch.randn(t_syn, 12, d_syn, device=device) * 1.2
+        dF_nat_d = torch.zeros_like(h_d_in)
+        for tt in range(t_syn):
+            u0_d = h_d_in[tt] @ W1_0_d.T + b1_0_d
+            ut_d = h_d_in[tt] @ (W1_0_d + dW1_d[tt]).T + (b1_0_d + db1_d[tt])
+            y0_d = (native_gelu(u0_d) @ W2_0_d.T) * ls2_d
+            yt_d = (native_gelu(ut_d) @ (W2_0_d + dW2_d[tt]).T + db2_d[tt]) * ls2_d
+            dF_nat_d[tt] = yt_d - y0_d
+        out_df = b_diff.forward_layer(h_d_in)
+        step0_rec_err = float((out_df["dF_hat"] - dF_nat_d).abs().max().item())
+        assert step0_rec_err < 1e-4, f"Step-0 Differential RW Read+Write exact identity error: {step0_rec_err}"
+
+    # Verify coherent f_read_t allocation honors exact k_r / k_w split
+    b_fr = LayerCapabilityBank(c_l=4, q_max=6, n_tasks=t_syn, d_model=d_syn, rw_mode="differential").to(device)
+    fr_info = b_fr.init_diff_functional_seeded_bank(
+        ln2_w=ln2_w_d, ln2_b=ln2_b_d, h_bar_mean=h_mean_d, h_bar_rms=h_rms_d,
+        db2_native=db2_d * ls2_d.unsqueeze(0), dF_rms=1.0,
+        W1_base=W1_0_d, b1_base=b1_0_d, W2_base=W2_0_d, ls2=ls2_d,
+        dW1_tasks=dW1_d, db1_tasks=db1_d, dW2_tasks=dW2_d,
+        I_read_tm=Ir_d, I_write_tm=Iw_d, native_seed_frac=1.0, seed=74,
+        f_read_t=torch.tensor([0.25, 0.50, 0.75], device=device),
+    )
+    assert fr_info["n_read_seeds"] == 12 and fr_info["n_write_seeds"] == 12, f"Bad f_read_t split: {fr_info}"
+
+    # Verify lam=0 random slot has non-zero gradient wrt lam_diff
+    b_lam0 = LayerCapabilityBank(c_l=2, q_max=4, n_tasks=3, d_model=16, rw_mode="differential").to(device)
+    b_lam0.init_functional_bank(
+        ln2_w=torch.ones(16, device=device), ln2_b=torch.zeros(16, device=device),
+        h_bar_mean=torch.zeros(16, device=device), h_bar_rms=torch.tensor(1.0, device=device),
+        db2_native=torch.zeros(3, 16, device=device), dF_rms=1.0, seed=99,
+    )
+    assert float(b_lam0.lam_diff.abs().max().item()) == 0.0
+    b_lam0.zero_grad(set_to_none=True)
+    out_l0_chk = b_lam0.forward_layer(torch.randn(3, 8, 16, device=device))
+    out_l0_chk["dF_hat"].pow(2).mean().backward()
+    lam_g0 = float(b_lam0.lam_diff.grad.abs().max().item()) if b_lam0.lam_diff.grad is not None else 0.0
+    assert lam_g0 > 0.0, "Random slot lam_diff=0.0 failed to receive gradient to enter differential mode"
+    print(f"  [Test 13 PASS] Two-sided gate, Step-0 Read+Write exact rec err={step0_rec_err:.2e}, lam_diff@0 grad={lam_g0:.2e}.", flush=True)
+
+    # Test 14: Differential H^32 Projector Parity/Perm/LayerID/lam=0 Invariance + Dual-Read Flow Equivalence & Zero Leak
+    net_d = CapabilityHyperbolicCrosscoder(
+        layer_indices=[0, 1, 2], c_per_layer=8, q_max_per_layer=[6, 8, 6],
+        n_tasks=3, d_model=32, geom_dim=32, beta_pop=0.35, rw_mode="differential",
+    ).to(device)
+    with torch.no_grad():
+        for li, bk in enumerate(net_d.banks):
+            bk.init_functional_bank(
+                ln2_w=torch.ones(32, device=device), ln2_b=torch.zeros(32, device=device),
+                h_bar_mean=torch.zeros(32, device=device), h_bar_rms=torch.tensor(1.0, device=device),
+                db2_native=torch.randn(3, 32, device=device) * 0.05, dF_rms=1.0, seed=500 + li,
+            )
+            bk.lam_diff.data[:, : bk.q_max // 2].fill_(1.0)
+            bk.lam_diff.data[:, bk.q_max // 2 :].fill_(0.0)
+        z_d0, _ = net_d.encode_all_capabilities()
+        d_hats_d = [F.normalize(b.D_raw.float(), dim=-1) for b in net_d.banks]
+        z_dneg, _ = net_d.encode_all_capabilities(d_overrides=[-dh for dh in d_hats_d])
+        par_d_err = float((z_dneg - z_d0).abs().max().item())
+
+        # Permutation invariance on bank 0 across ALL differential parameters
+        b0 = net_d.banks[0]
+        pq = torch.randperm(b0.q_max, device=device)
+        diff_keys = ("E_raw", "E_ref_raw", "D_raw", "log_g", "log_g_ref", "b_enc", "b_ref", "lam_diff", "theta")
+        saved0 = {k: getattr(b0, k).data.clone() for k in diff_keys}
+        s0_old = b0.s.data.clone()
+        for k in diff_keys:
+            getattr(b0, k).data.copy_(saved0[k][:, pq])
+        b0.s.data.copy_(s0_old[:, :, pq])
+        z_dperm, _ = net_d.encode_all_capabilities()
+        for k in diff_keys:
+            getattr(b0, k).data.copy_(saved0[k])
+        b0.s.data.copy_(s0_old)
+        perm_d_err = float((z_dperm - z_d0).abs().max().item())
+
+        # lam=0 invariance: perturbing E_ref_raw, log_g_ref, b_ref ONLY where lam_diff == 0 must give 0.0 change in z
+        e_ref_save = b0.E_ref_raw.data.clone()
+        lg_ref_save = b0.log_g_ref.data.clone()
+        b_ref_save = b0.b_ref.data.clone()
+        q_half = b0.q_max // 2
+        b0.E_ref_raw.data[:, q_half:] = F.normalize(torch.randn_like(b0.E_ref_raw[:, q_half:]), dim=-1)
+        b0.log_g_ref.data[:, q_half:] += 1.5
+        b0.b_ref.data[:, q_half:] -= 2.0
+        z_lam0_chk, _ = net_d.encode_all_capabilities()
+        lam0_inv_err = float((z_lam0_chk - z_d0).abs().max().item())
+        b0.E_ref_raw.data.copy_(e_ref_save)
+        b0.log_g_ref.data.copy_(lg_ref_save)
+        b0.b_ref.data.copy_(b_ref_save)
+
+        net_d.banks[2].load_state_dict(net_d.banks[0].state_dict())
+        z_ddup, _ = net_d.encode_all_capabilities()
+        lid_d_err = float((z_ddup[net_d.layer_slice(2)] - z_ddup[net_d.layer_slice(0)]).abs().max().item())
+        assert par_d_err < 1e-5 and perm_d_err < 1e-5 and lam0_inv_err == 0.0 and lid_d_err == 0.0, (
+            f"Diff projector failed: par={par_d_err}, perm={perm_d_err}, lam0={lam0_inv_err}, lid={lid_d_err}"
+        )
+
+    # Dual-read Flow dense equivalence & unbroken grad chain
+    ty_d = torch.randn(12, 8, 32, device=device)
+    Ed1 = torch.randn(8, 8, 32, device=device)
+    Edr1 = torch.randn(8, 8, 32, device=device)
+    Bd_ref = torch.rand(8, 8, device=device, requires_grad=True)
+    Bd_tst = Bd_ref.detach().clone().requires_grad_(True)
+    du1_ref = torch.einsum("vc,ncd,vjd->nvj", Bd_ref, ty_d, Ed1)
+    du2_ref = torch.einsum("vc,ncd,vjd->nvj", Bd_ref, ty_d, Edr1)
+    du1_fast, du2_fast = net_d.flow.apply_routed_dual_read_transport(Bd_tst, ty_d, Ed1, Edr1, chunk_v=3)
+    dfwd = max(float((du1_fast - du1_ref).abs().max().item()), float((du2_fast - du2_ref).abs().max().item()))
+    w1_g, w2_g = torch.randn_like(du1_ref), torch.randn_like(du2_ref)
+    (du1_ref * w1_g + du2_ref * w2_g).sum().backward()
+    (du1_fast * w1_g + du2_fast * w2_g).sum().backward()
+    dbgrad = float((Bd_tst.grad - Bd_ref.grad).abs().max().item())
+    assert dfwd < 1e-4 and dbgrad < 1e-3, f"Dual-read Flow mismatch: fwd={dfwd}, grad={dbgrad}"
+
+    net_d.train()
+    net_d.zero_grad(set_to_none=True)
+    _, vd_live = net_d.encode_all_capabilities()
+    Bd_0, _ = net_d.flow.compute_attention(vd_live[net_d.layer_slice(0)], vd_live[net_d.layer_slice(1)], trans_l=0, update_ema=False)
+    du_l, dur_l = net_d.flow.apply_routed_dual_read_transport(Bd_0, ty_d.detach(), Ed1, Edr1)
+    (du_l.pow(2).mean() + dur_l.pow(2).mean()).backward()
+    net_d.eval()
+    gd_E = float(net_d.banks[0].E_raw.grad.norm().item()) if net_d.banks[0].E_raw.grad is not None else 0.0
+    gd_Er = float(net_d.banks[0].E_ref_raw.grad.norm().item()) if net_d.banks[0].E_ref_raw.grad is not None else 0.0
+    gd_D = float(net_d.banks[0].D_raw.grad.norm().item()) if net_d.banks[0].D_raw.grad is not None else 0.0
+    gd_lam = float(net_d.banks[0].lam_diff.grad.norm().item()) if net_d.banks[0].lam_diff.grad is not None else 0.0
+    gd_s = float(net_d.banks[0].s.grad.abs().max().item()) if net_d.banks[0].s.grad is not None else 0.0
+    gd_tau = float(net_d.banks[0].tau_cap.grad.abs().max().item()) if net_d.banks[0].tau_cap.grad is not None else 0.0
+    assert gd_E > 0 and gd_Er > 0 and gd_D > 0 and gd_lam > 0 and gd_s == 0.0 and gd_tau == 0.0, (
+        f"Diff flow grad check failed: E={gd_E}, Er={gd_Er}, D={gd_D}, lam={gd_lam}, s={gd_s}, tau={gd_tau}"
+    )
+    net_d.zero_grad(set_to_none=True)
+    print(f"  [Test 14 PASS] Diff H^32 (lam0_err=0.0, par={par_d_err:.2e}) & Dual-Read Flow (fwd={dfwd:.2e}, E_ref_grad={gd_Er:.2e}, leak=0.0).", flush=True)
+
+    # Test 15: Terminal Functional Fidelity Zero-Residual + Exact Gradient Isolation (banks only; proj/flow/wrapper/head strictly None)
+    d_t = 16
+    net_term = CapabilityHyperbolicCrosscoder(
+        layer_indices=[0, 1], c_per_layer=4, q_max_per_layer=[4, 4],
+        n_tasks=2, d_model=d_t, geom_dim=32, beta_pop=0.35, rw_mode="differential",
+    ).to(device)
+    with torch.no_grad():
+        for li in range(2):
+            net_term.banks[li].init_diff_functional_seeded_bank(
+                ln2_w=torch.ones(d_t, device=device), ln2_b=torch.zeros(d_t, device=device),
+                h_bar_mean=torch.zeros(d_t, device=device), h_bar_rms=torch.tensor(1.0, device=device),
+                db2_native=torch.zeros(2, d_t, device=device), dF_rms=1.0,
+                W1_base=W1_0_d, b1_base=b1_0_d, W2_base=W2_0_d, ls2=ls2_d,
+                dW1_tasks=dW1_d[:2], db1_tasks=db1_d[:2], dW2_tasks=dW2_d[:2],
+                I_read_tm=Ir_d[:2], I_write_tm=Iw_d[:2], native_seed_frac=1.0, seed=700 + li,
+            )
+
+    class _TermVisualMock(nn.Module):
+        def __init__(self, d):
+            super().__init__()
+            self.ln1 = nn.ModuleList([nn.LayerNorm(d), nn.LayerNorm(d)])
+            self.ln2 = nn.ModuleList([nn.LayerNorm(d), nn.LayerNorm(d)])
+            self.proj_attn = nn.ModuleList([nn.Linear(d, d), nn.Linear(d, d)])
+            self.mlp_w1 = [W1_0_d, W1_0_d]
+            self.mlp_b1 = [b1_0_d, b1_0_d]
+            self.mlp_w2 = [W2_0_d, W2_0_d]
+            self.ls2 = [ls2_d, ls2_d]
+            self.ln_post = nn.LayerNorm(d)
+            self.proj = nn.Parameter(torch.randn(d, 12) * 0.3)
+            for p in self.parameters():
+                p.requires_grad_(False)
+
+        def forward_b5_b12(self, x0, dW1_l, db1_l, dW2_l, db2_l, net_banks=None, t_idx=0):
+            x = x0
+            for l in range(2):
+                x = x + self.proj_attn[l](self.ln1[l](x))
+                h_l = self.ln2[l](x)
+                y0 = (native_gelu(h_l @ self.mlp_w1[l].T + self.mlp_b1[l]) @ self.mlp_w2[l].T) * self.ls2[l]
+                if net_banks is None:
+                    ut = h_l @ (self.mlp_w1[l] + dW1_l[l]).T + (self.mlp_b1[l] + db1_l[l])
+                    yt = (native_gelu(ut) @ (self.mlp_w2[l] + dW2_l[l]).T + db2_l[l]) * self.ls2[l]
+                    dF = yt - y0
+                else:
+                    bsz, sq, _ = h_l.shape
+                    dF = net_banks[l].forward_layer_single_task_train(t_idx, h_l.reshape(-1, d_t)).view(bsz, sq, d_t)
+                x = x + y0 + dF
+            xf = self.ln_post(x[:, 0]) @ self.proj
+            return F.normalize(xf, dim=-1), xf
+
+    v_mock = _TermVisualMock(d_t).to(device).eval()
+    head_mock = nn.Linear(12, 5, device=device)
+    for p in head_mock.parameters():
+        p.requires_grad_(False)
+    x_tm = torch.randn(4, 3, d_t, device=device)
+    dw1_2l = torch.stack([dW1_d[0], dW1_d[0]], dim=0)
+    db1_2l = torch.stack([db1_d[0], db1_d[0]], dim=0)
+    dw2_2l = torch.stack([dW2_d[0], dW2_d[0]], dim=0)
+    db2_2l = torch.zeros(2, d_t, device=device)
+    with torch.no_grad():
+        z_nat_t, xf_nat_t = v_mock.forward_b5_b12(x_tm, dw1_2l, db1_2l, dw2_2l, db2_2l, net_banks=None)
+        lg_nat_t = head_mock(F.normalize(xf_nat_t, dim=-1))
+    # Part A: exact Step-0 zero residual when dF_hat == dF_native
+    with torch.no_grad():
+        z_hat_0, xf_hat_0 = v_mock.forward_b5_b12(x_tm, dw1_2l, db1_2l, dw2_2l, db2_2l, net_banks=net_term.banks, t_idx=0)
+        lg_hat_0 = head_mock(F.normalize(xf_hat_0, dim=-1))
+        T_kl = 2.0
+        l_cos_0 = float((1.0 - F.cosine_similarity(z_nat_t, z_hat_0, dim=-1)).mean().item())
+        l_kl_0 = float((T_kl ** 2) * F.kl_div(F.log_softmax(lg_hat_0 / T_kl, dim=-1), F.softmax(lg_nat_t / T_kl, dim=-1), reduction="batchmean").item())
+        assert l_cos_0 < 1e-6 and l_kl_0 < 1e-6, f"L_terminal zero-residual failed: cos={l_cos_0}, kl={l_kl_0}"
+
+    # Part B: perturbed bank gradient isolation (banks including s non-zero; proj/flow/wrapper/head strictly None)
+    net_term.banks[1].s.data.mul_(0.5)
+    net_term.zero_grad(set_to_none=True)
+    z_hat_p, xf_hat_p = v_mock.forward_b5_b12(x_tm, dw1_2l, db1_2l, dw2_2l, db2_2l, net_banks=net_term.banks, t_idx=0)
+    lg_hat_p = head_mock(F.normalize(xf_hat_p, dim=-1))
+    l_term_p = (1.0 - F.cosine_similarity(z_nat_t, z_hat_p, dim=-1)).mean() + (T_kl ** 2) * F.kl_div(
+        F.log_softmax(lg_hat_p / T_kl, dim=-1), F.softmax(lg_nat_t / T_kl, dim=-1), reduction="batchmean"
+    )
+    l_term_p.backward()
+    assert float(net_term.banks[0].s.grad.abs().max().item()) > 0.0, "L_terminal missing s grad"
+    assert float(net_term.banks[0].E_raw.grad.abs().max().item()) > 0.0, "L_terminal missing E_raw grad"
+    assert float(net_term.banks[0].D_raw.grad.abs().max().item()) > 0.0, "L_terminal missing D_raw grad"
+    assert all(p.grad is None for p in net_term.proj.parameters()), "L_terminal leaked into proj"
+    assert all(p.grad is None for p in net_term.flow.parameters()), "L_terminal leaked into flow"
+    assert all(p.grad is None for p in v_mock.parameters()), "L_terminal leaked into frozen wrapper"
+    assert all(p.grad is None for p in head_mock.parameters()), "L_terminal leaked into frozen head"
+    net_term.zero_grad(set_to_none=True)
+    print(f"  [Test 15 PASS] L_terminal zero-res (cos={l_cos_0:.1e}, kl={l_kl_0:.1e}) & strict isolation (proj/flow/wrapper/head=None).", flush=True)
+    print("ALL 15 MHRON 7.0/7.1/7.2/7.3 CAPABILITY UNIT TESTS PASSED", flush=True)
 
 
 if __name__ == "__main__":
