@@ -534,7 +534,7 @@ class AdaptiveDiffTranscoder(nn.Module):
         un_r = torch.nonzero(~self.used_native_read, as_tuple=False).view(-1)
         un_w = torch.nonzero(~self.used_native_write, as_tuple=False).view(-1)
         n_nat_avail = int(un_r.numel() + un_w.numel())
-        n_nat_pick = min(dk // 2, n_nat_avail)
+        n_nat_pick = min(dk, n_nat_avail)
 
         e_list, lg_list, b_list = [], [], []
         er_list, lgr_list, br_list = [], [], []
@@ -627,10 +627,10 @@ class AdaptiveDiffTranscoder(nn.Module):
             jitter_er = torch.randn((n_res_pick, self.d_model), generator=gen, dtype=torch.float32).to(dev) * 0.05
             e_res = F.normalize(F.normalize(ht_sel, dim=-1, eps=1e-8) + jitter_e, dim=-1, eps=1e-8)
             er_res = F.normalize(e_res + jitter_er, dim=-1, eps=1e-8)
-            g_init = 2.0
+            g_init = 1.0
             lg_res = torch.full((n_res_pick,), math.log(g_init), dtype=torch.float32, device=dev)
-            b_res = 1.0 - g_init * (ht_sel * e_res).sum(dim=-1)
-            br_res = 0.8 - g_init * (ht_sel * er_res).sum(dim=-1)
+            b_res = torch.zeros((n_res_pick,), dtype=torch.float32, device=dev)
+            br_res = torch.zeros((n_res_pick,), dtype=torch.float32, device=dev)
             d_res = F.normalize(rt_sel, dim=-1, eps=1e-8)
             s_res = 0.05 * rt_sel.norm(dim=-1) / math.sqrt(float(max(1, n_res_pick)))
             lam_res = torch.zeros((n_res_pick,), dtype=torch.float32, device=dev)

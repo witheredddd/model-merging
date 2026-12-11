@@ -555,12 +555,12 @@ def main() -> None:
     p.add_argument("--delta_k", type=int, default=256)
     p.add_argument("--target_fvu", type=float, default=0.03)
     p.add_argument("--k_safety_cap", type=int, default=4096)
-    p.add_argument("--lambda_sp", type=float, default=2e-5)
+    p.add_argument("--lambda_sp", type=float, default=2e-6)
     p.add_argument("--burnin_steps", type=int, default=250)
     p.add_argument("--gated_init_steps", type=int, default=350)
     p.add_argument("--grow_fit_steps", type=int, default=120)
     p.add_argument("--grow_unfreeze_ug_steps", type=int, default=60)
-    p.add_argument("--grow_joint_steps", type=int, default=250)
+    p.add_argument("--grow_joint_steps", type=int, default=200)
     p.add_argument("--max_grow_rounds", type=int, default=16)
     p.add_argument("--prune_i_global", type=float, default=1e-5)
     p.add_argument("--prune_i_max_img", type=float, default=5e-4)
@@ -715,8 +715,8 @@ def main() -> None:
             print(f"[Growth Stop] reached safety guard line K={model.K_cur} >= {args.k_safety_cap}", flush=True)
             break
 
-        # Check convergence before growing (only in full mode)
-        if not args.smoke and len(val_a_history) >= 2:
+        # Check convergence before growing when already close to target (only in full mode)
+        if not args.smoke and len(val_a_history) >= 2 and cur_fvu < 0.08:
             prev_fvu = val_a_history[-2]["in_domain_own"]["fvu_v73_relmse"]
             for _settle in range(2):
                 if (prev_fvu - cur_fvu) > 0.005:
@@ -769,7 +769,7 @@ def main() -> None:
         g_step, hg1 = run_train_steps(
             model, opt, base_lrs, sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
             n_steps=args.grow_fit_steps, global_step=g_step, total_warmup_steps=warmup_steps,
-            lambda_sp=args.lambda_sp, lam_sp_start=args.lambda_sp, freeze_first_k=old_k,
+            lambda_sp=0.0, lam_sp_start=0.0, freeze_first_k=old_k,
             log_prefix=f"p2_g{g_round+1}_fitnew", log_every=60, t0=t0,
         )
         train_history.extend(hg1)
@@ -778,7 +778,7 @@ def main() -> None:
         g_step, hg2 = run_train_steps(
             model, opt, base_lrs, sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
             n_steps=args.grow_unfreeze_ug_steps, global_step=g_step, total_warmup_steps=warmup_steps,
-            lambda_sp=args.lambda_sp, lam_sp_start=args.lambda_sp, freeze_first_k=0,
+            lambda_sp=0.0, lam_sp_start=0.0, freeze_first_k=0,
             log_prefix=f"p2_g{g_round+1}_ugjoint", log_every=60, t0=t0,
         )
         train_history.extend(hg2)
@@ -788,8 +788,8 @@ def main() -> None:
         g_step, hg3 = run_train_steps(
             model, opt, base_lrs, sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
             n_steps=args.grow_joint_steps, global_step=g_step, total_warmup_steps=warmup_steps,
-            lambda_sp=args.lambda_sp, lam_sp_start=args.lambda_sp, freeze_first_k=0,
-            log_prefix=f"p2_g{g_round+1}_joint", log_every=125, t0=t0,
+            lambda_sp=args.lambda_sp, lam_sp_start=0.0, freeze_first_k=0,
+            log_prefix=f"p2_g{g_round+1}_joint", log_every=100, t0=t0,
         )
         train_history.extend(hg3)
         cur_val = _eval_val(val_a_cache, "val_a_fp", g_step, f"p2_g{g_round+1}_end")
