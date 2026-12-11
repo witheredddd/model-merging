@@ -49,6 +49,7 @@ from rw_set_lorentz import JumpGELUFn, native_gelu  # noqa: E402
 from train_mhron60_lorentz import _cosine_warmup_lr, _sample_balanced_idx  # noqa: E402
 from capability_lorentz_net import (  # noqa: E402
     CapabilityHyperbolicCrosscoder,
+    native_priority_weight_matrix,
     safe_signed_scale,
     single_lorentz_dist,
 )
@@ -338,25 +339,27 @@ def evaluate_capability_heldout(
     experts: Dict[str, object],
     device: torch.device,
     eval_bs: int = 32,
+    split_key: str = "val_idx",
 ) -> dict:
     """
-    Evaluate exact held-out FVU_{t,l}^{val} on BOTH:
-      - pooled-domain (all T tasks x all held-out images; unchanged keys for Exp D / 7.0 comparison)
-      - strict task-matched in-domain (expert t evaluated ONLY on held-out images with dom == t).
+    Evaluate exact held-out FVU_{s,t,l}^{val} 3x3 matrix + pooled & strict in-domain summaries + L0_used/eff/raw:
+      - pooled-domain (all T experts x all held-out images)
+      - strict task-matched in-domain (diagonal s == t)
+      - full 3x3 matrix (expert s, input task t) per layer and macro across layers
     """
     T = len(TASKS_3)
     L_sel = net.num_layers
     C = net.c_per_layer
-    val_idx = probe["val_idx"]
+    val_idx = probe.get(split_key, probe["val_idx"])
+    used_split = split_key if split_key in probe else "val_idx"
     dom_all = probe["dom"]
     hb4_all = probe["hb4"]
 
-    num_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
-    den_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
-    in_dom_num_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
-    in_dom_den_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
+    cell_num_stl = torch.zeros(T, T, L_sel, device=device, dtype=torch.float64)
+    cell_den_stl = torch.zeros(T, T, L_sel, device=device, dtype=torch.float64)
     l0_raw_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
     l0_eff_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
+    l0_used_tl = torch.zeros(T, L_sel, device=device, dtype=torch.float64)
     g_sum_lc = torch.zeros(L_sel, C, device=device, dtype=torch.float64)
     co_sum = 0.0
     tok_cnt = 0
@@ -374,28 +377,34 @@ def evaluate_capability_heldout(
             h_l = traj["h_ln2"][glob_l].reshape(T, n_tok, 768)
             dF_l = traj["dF_native"][glob_l].reshape(T, n_tok, 768)
             out = net.banks[loc_l].forward_layer(h_l)
-            err = dF_l.float() - out["dF_hat"].float()
-            num_tl[:, loc_l] += (err * err).sum(dim=(1, 2)).double()
-            den_tl[:, loc_l] += (dF_l.float() * dF_l.float()).sum(dim=(1, 2)).double()
-            err_b = err.view(T, b_sub, 197, 768)
+            err_b = (dF_l.float() - out["dF_hat"].float()).view(T, b_sub, 197, 768)
             dF_b = dF_l.float().view(T, b_sub, 197, 768)
             for t in range(T):
                 mt = (dom_b == t)
                 if mt.any():
-                    et = err_b[t, mt]
-                    dt = dF_b[t, mt]
-                    in_dom_num_tl[t, loc_l] += (et * et).sum().double()
-                    in_dom_den_tl[t, loc_l] += (dt * dt).sum().double()
+                    et = err_b[:, mt]
+                    dt = dF_b[:, mt]
+                    cell_num_stl[:, t, loc_l] += (et * et).sum(dim=(1, 2, 3)).double()
+                    cell_den_stl[:, t, loc_l] += (dt * dt).sum(dim=(1, 2, 3)).double()
             l0_raw_tl[:, loc_l] += out["l0_raw"].sum(dim=(-2, -1)).sum(dim=1).double()
             l0_eff_tl[:, loc_l] += out["l0_eff"].sum(dim=(-2, -1)).sum(dim=1).double()
+            l0_used_tl[:, loc_l] += out["l0_used_hard"].sum(dim=(-2, -1)).sum(dim=1).double()
             g_sum_lc[loc_l] += out["g_hard"].sum(dim=(0, 1)).double()
             co_sum += float(out["g_hard"].sum(dim=-1).sum().item())
         del hb4_b, traj
 
+    num_tl = cell_num_stl.sum(dim=1)
+    den_tl = cell_den_stl.sum(dim=1)
     fvu_tl = (num_tl / den_tl.clamp_min(1e-12)).cpu()
-    in_dom_fvu_tl = (in_dom_num_tl / in_dom_den_tl.clamp_min(1e-12)).cpu()
+    fvu_3x3_stl = (cell_num_stl / cell_den_stl.clamp_min(1e-12)).cpu()
+    diag_idx = torch.arange(T)
+    in_dom_fvu_tl = fvu_3x3_stl[diag_idx, diag_idx, :]  # [T, L_sel]
+    off_mask = ~torch.eye(T, dtype=torch.bool)
+    offdiag_vals = fvu_3x3_stl[off_mask]  # [T*(T-1), L_sel]
+
     per_layer = []
     in_dom_per_layer = []
+    fvu_3x3_per_layer = []
     c_act_tot = 0
     shared_tot = 0
     q_eff_vals = []
@@ -431,18 +440,34 @@ def evaluate_capability_heldout(
             "fvu_by_task": {TASKS_3[t]: round(float(in_dom_fvu_tl[t, loc_l].item()), 6) for t in range(T)},
             "max_fvu": round(float(in_dom_fvu_tl[:, loc_l].max().item()), 6),
         })
+        fvu_3x3_per_layer.append({
+            "block": blk_name,
+            "matrix": {
+                TASKS_3[s]: {TASKS_3[t]: round(float(fvu_3x3_stl[s, t, loc_l].item()), 6) for t in range(T)}
+                for s in range(T)
+            },
+        })
+
+    fvu_3x3_mean_across_layers = {
+        TASKS_3[s]: {TASKS_3[t]: round(float(fvu_3x3_stl[s, t].mean().item()), 6) for t in range(T)}
+        for s in range(T)
+    }
 
     mean_q_eff = float(sum(q_eff_vals) / max(1, len(q_eff_vals)))
     g_frac = float(sum(g_act_vals) / max(1, len(g_act_vals)))
     mean_co = co_sum / float(max(1, tok_cnt * T * L_sel))
 
     return {
+        "split_key": used_split,
         "max_fvu_all": float(fvu_tl.max().item()),
         "mean_fvu_all": float(fvu_tl.mean().item()),
         "in_domain_max_fvu_all": float(in_dom_fvu_tl.max().item()),
         "in_domain_mean_fvu_all": float(in_dom_fvu_tl.mean().item()),
+        "offdiag_max_fvu_all": float(offdiag_vals.max().item()),
+        "offdiag_mean_fvu_all": float(offdiag_vals.mean().item()),
         "mean_l0_raw_all": float((l0_raw_tl / float(max(1, tok_cnt))).mean().item()),
         "mean_l0_eff_all": float((l0_eff_tl / float(max(1, tok_cnt))).mean().item()),
+        "mean_l0_used_all": float((l0_used_tl / float(max(1, tok_cnt))).mean().item()),
         "C_active_total": c_act_tot,
         "N_cap": net.N_cap,
         "C_active_per_layer": [r["C_active"] for r in per_layer],
@@ -452,20 +477,25 @@ def evaluate_capability_heldout(
         "mean_coactive_caps_per_tok": round(mean_co, 2),
         "per_layer": per_layer,
         "in_domain_per_layer": in_dom_per_layer,
+        "fvu_3x3_mean_across_layers": fvu_3x3_mean_across_layers,
+        "fvu_3x3_per_layer": fvu_3x3_per_layer,
     }
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--smoke", action="store_true")
-    parser.add_argument("--data_mode", type=str, default="v71_d", choices=["v71_d", "v71_e_taskfocus", "v70_legacy"])
+    parser.add_argument("--data_mode", type=str, default="v71_d", choices=["v71_d", "v71_e_taskfocus", "v72_expr", "v70_legacy"])
     parser.add_argument("--n_own_per_t", type=int, default=6)
     parser.add_argument("--n_other_each", type=int, default=1)
     parser.add_argument("--fp_refresh", type=int, default=-1)
     parser.add_argument("--layers", type=str, default="0,1,2,3,4,5,6,7")
     parser.add_argument("--c_per_layer", type=int, default=64)
     parser.add_argument("--q_max", type=int, default=32)
-    parser.add_argument("--q_max_deep", type=int, default=48)
+    parser.add_argument("--q_max_b9", type=int, default=-1)
+    parser.add_argument("--q_max_deep", type=int, default=-1)
+    parser.add_argument("--alpha_cross", type=float, default=0.25)
+    parser.add_argument("--native_seed_frac", type=float, default=0.50)
     parser.add_argument("--geom_dim", type=int, default=32)
     parser.add_argument("--beta_pop", type=float, default=0.35)
     parser.add_argument("--total_steps", type=int, default=1500)
@@ -493,8 +523,9 @@ def main():
     layer_indices = [int(x.strip()) for x in args.layers.split(",") if x.strip()]
     L_sel = len(layer_indices)
     T = len(TASKS_3)
+    is_v72 = (args.data_mode == "v72_expr")
     is_v71_e = (args.data_mode == "v71_e_taskfocus")
-    is_v71 = args.data_mode in ("v71_d", "v71_e_taskfocus")
+    is_v71 = args.data_mode in ("v71_d", "v71_e_taskfocus", "v72_expr")
 
     enc, heads = load_clip_and_heads(TASKS_3, device=device)
     wrapper = FrozenCLIPMLPWrapper(enc.model.visual, block_indices=DEFAULT_BLOCKS).to(device)
@@ -529,31 +560,89 @@ def main():
         train_idx, dom = probe["train_idx"], probe["dom"]
         train_by_task = [train_idx[dom[train_idx] == t] for t in range(T)]
 
-    q_max_per_layer = [args.q_max_deep if g in (5, 6) else args.q_max for g in layer_indices]
+    q_b9 = int(args.q_max_b9) if int(args.q_max_b9) > 0 else (48 if is_v72 else int(args.q_max))
+    q_deep = int(args.q_max_deep) if int(args.q_max_deep) > 0 else (64 if is_v72 else 48)
+    q_max_per_layer = [
+        q_deep if g in (5, 6) else (q_b9 if g == 4 else int(args.q_max))
+        for g in layer_indices
+    ]
     net = CapabilityHyperbolicCrosscoder(
         layer_indices=layer_indices, c_per_layer=args.c_per_layer, q_max_per_layer=q_max_per_layer,
         n_tasks=T, geom_dim=args.geom_dim, beta_pop=args.beta_pop,
     ).to(device)
+    seed_stats_list: List[dict] = []
     for loc_l in range(L_sel):
-        net.banks[loc_l].init_functional_bank(
-            ln2_w=stats["ln2_w"][loc_l],
-            ln2_b=stats["ln2_b"][loc_l],
-            h_bar_mean=stats["h_bar_means"][loc_l],
-            h_bar_rms=stats["h_bar_rms"][loc_l],
-            db2_native=stats["db2_native"][loc_l],
-            dF_rms=float(stats["dF_vec_rms"][loc_l].item()),
-            seed=args.seed + 1000 * loc_l,
-        )
+        glob_l = layer_indices[loc_l]
+        if is_v72:
+            s_st = net.banks[loc_l].init_native_seeded_bank(
+                ln2_w=stats["ln2_w"][loc_l],
+                ln2_b=stats["ln2_b"][loc_l],
+                h_bar_mean=stats["h_bar_means"][loc_l],
+                h_bar_rms=stats["h_bar_rms"][loc_l],
+                db2_native=stats["db2_native"][loc_l],
+                dF_rms=float(stats["dF_vec_rms"][loc_l].item()),
+                W1_base=base_mlp["W1"][glob_l],
+                b1_base=base_mlp["b1"][glob_l],
+                W2_base=base_mlp["W2"][glob_l],
+                ls2=base_mlp["ls2"][glob_l],
+                dW1_tasks=experts["dW1"][:, glob_l],
+                db1_tasks=experts["db1"][:, glob_l],
+                dW2_tasks=experts["dW2"][:, glob_l],
+                native_seed_frac=args.native_seed_frac,
+                seed=args.seed + 1000 * loc_l,
+            )
+            seed_stats_list.append(s_st)
+        else:
+            net.banks[loc_l].init_functional_bank(
+                ln2_w=stats["ln2_w"][loc_l],
+                ln2_b=stats["ln2_b"][loc_l],
+                h_bar_mean=stats["h_bar_means"][loc_l],
+                h_bar_rms=stats["h_bar_rms"][loc_l],
+                db2_native=stats["db2_native"][loc_l],
+                dF_rms=float(stats["dF_vec_rms"][loc_l].item()),
+                seed=args.seed + 1000 * loc_l,
+            )
+    tot_rw_comp = sum(b.M_tot for b in net.banks)
     print(
         f"[Init Per-Layer CapabilityBanks] data_mode={args.data_mode} L={L_sel} C_l={args.c_per_layer} (N_cap={net.N_cap}) "
-        f"q_max_per_layer={list(net.q_max_per_layer)} beta_pop={args.beta_pop} geom=H^{args.geom_dim}",
+        f"q_max_per_layer={list(net.q_max_per_layer)} total_rw_components={tot_rw_comp} beta_pop={args.beta_pop} geom=H^{args.geom_dim}",
         flush=True,
     )
+    if is_v72 and seed_stats_list:
+        wn_min = min(r["w_norm_min"] for r in seed_stats_list)
+        wn_max = max(r["w_norm_max"] for r in seed_stats_list)
+        with torch.no_grad():
+            chk_idx = probe["init_calib"][:8]
+            hb4_chk = probe["hb4"][:, chk_idx].to(device)
+            traj_chk = run_expert_trajectories(wrapper, hb4_chk, experts, return_counterfactual=False)
+            max_ln2_eq_err = 0.0
+            for loc_l, glob_l in enumerate(layer_indices):
+                bk = net.banks[loc_l]
+                h_real = traj_chk["h_ln2"][glob_l][0].reshape(-1, 768).float()
+                gamma = safe_signed_scale(bk.ln2_w.float(), 1e-6)
+                mu, r = bk.h_bar_mean.float(), bk.h_bar_rms.float().clamp_min(1e-6)
+                W_nat = (base_mlp["W1"][glob_l] + experts["dW1"][0, glob_l]).float()[:32]
+                b_nat = (base_mlp["b1"][glob_l] + experts["db1"][0, glob_l]).float()[:32]
+                w_til = r * (W_nat * gamma.view(1, -1))
+                b_til = b_nat + (W_nat * (gamma * mu + bk.ln2_b.float()).view(1, -1)).sum(dim=-1)
+                pre_nat = h_real @ W_nat.T + b_nat.unsqueeze(0)
+                pre_til = bk.calibrate_h_tilde(h_real) @ w_til.T + b_til.unsqueeze(0)
+                max_ln2_eq_err = max(max_ln2_eq_err, float((pre_til - pre_nat).abs().max().item()))
+            del hb4_chk, traj_chk
+            assert max_ln2_eq_err < 1e-3, f"Real CLIP pre-LN2 equivalence error too large: {max_ln2_eq_err}"
+        print(
+            f"[Gate F Native Seed & LN2 Equiv] seed_frac={args.native_seed_frac:.2f} "
+            f"n_seeded_tot={sum(r['n_seeded'] for r in seed_stats_list)}/{tot_rw_comp} "
+            f"w_norm=[{wn_min:.3f}, {wn_max:.3f}] max_abs_pre_act_err={max_ln2_eq_err:.2e}",
+            flush=True,
+        )
 
-    # Calibrate Step-0 JumpGELU L0 lambda (on init_calib for v71_d so train_rec sampler remains pristine)
+    # Calibrate Step-0 JumpGELU L0 lambda (on init_calib for v71_d/v72_expr so train_rec sampler remains pristine)
     gen = torch.Generator(device="cpu").manual_seed(args.seed + 101)
     n_micro_per_t = max(1, args.b_micro // T)
     n_flow_per_t = max(1, args.b_flow // T)
+    alpha_used = float(args.alpha_cross) if is_v72 else 1.0
+    W_st = native_priority_weight_matrix(T, alpha_used, device=device, dtype=torch.float32)
 
     if is_v71:
         init_idx = probe["init_calib"]
@@ -562,6 +651,9 @@ def main():
         idx_cal0 = _sample_balanced_idx(init_by_task, n_micro_per_t, gen)
     else:
         idx_cal0 = _sample_balanced_idx(train_by_task, n_micro_per_t, gen)
+    if is_v72:
+        expected_dom0 = torch.arange(T, dtype=torch.long).repeat_interleave(n_micro_per_t)
+        assert torch.equal(probe["dom"][idx_cal0], expected_dom0), "Step-0 calibration batch dom order mismatch"
     hb4_0 = probe["hb4"][:, idx_cal0].to(device)
     traj0 = run_expert_trajectories(wrapper, hb4_0, experts, return_counterfactual=False)
     n_tok0 = int(hb4_0.shape[1]) * 197
@@ -571,21 +663,33 @@ def main():
         out0 = net.banks[loc_l].forward_layer(traj0["h_ln2"][glob_l].reshape(T, n_tok0, 768))
         dF0 = traj0["dF_native"][glob_l].reshape(T, n_tok0, 768).float()
         err0 = dF0 - out0["dF_hat"].float()
-        lr0 = ((err0 * err0).sum(dim=(1, 2)) / (dF0 * dF0).sum(dim=(1, 2)).clamp_min(1e-8)).mean()
+        if is_v72:
+            err0_5 = err0.view(T, T, n_micro_per_t, 197, 768)
+            dF0_5 = dF0.view(T, T, n_micro_per_t, 197, 768)
+            lr0_st = (err0_5 * err0_5).sum(dim=(2, 3, 4)) / (dF0_5 * dF0_5).sum(dim=(2, 3, 4)).clamp_min(1e-8)
+            lr0 = (W_st * lr0_st).sum() / float(T)
+        else:
+            lr0 = ((err0 * err0).sum(dim=(1, 2)) / (dF0 * dF0).sum(dim=(1, 2)).clamp_min(1e-8)).mean()
         (lr0 / float(L_sel)).backward()
         l_rec0 += float(lr0.item()) / float(L_sel)
     gn_rec0 = float(torch.sqrt(sum(b.E_raw.grad.pow(2).sum() + b.D_raw.grad.pow(2).sum() for b in net.banks)).item())
     net.zero_grad(set_to_none=True)
     for loc_l, glob_l in enumerate(layer_indices):
-        out0 = net.banks[loc_l].forward_layer(traj0["h_ln2"][glob_l].reshape(T, n_tok0, 768))
-        le0 = out0["l0_eff"].sum(dim=(-2, -1)).mean()
+        bank0 = net.banks[loc_l]
+        out0 = bank0.forward_layer(traj0["h_ln2"][glob_l].reshape(T, n_tok0, 768))
+        if is_v72:
+            l0_st0 = out0["l0_used"].view(T, T, n_micro_per_t, 197, bank0.c_l, bank0.q_max).sum(dim=(-2, -1)).mean(dim=(2, 3))
+            le0 = (W_st * l0_st0).sum() / float(T)
+        else:
+            le0 = out0["l0_eff"].sum(dim=(-2, -1)).mean()
         (le0 / float(L_sel)).backward()
         l0_eff0 += float(le0.item()) / float(L_sel)
     gn_th0 = float(torch.sqrt(sum(b.theta.grad.pow(2).sum() for b in net.banks if b.theta.grad is not None)).item())
     lam_l0 = 0.12 * gn_rec0 / max(gn_th0, 1e-8)
     net.zero_grad(set_to_none=True)
     del hb4_0, traj0
-    print(f"[Step-0 Calib] l_rec={l_rec0:.5f} L0_eff={l0_eff0:.1f} lam_l0={lam_l0:.3e}", flush=True)
+    l0_cal_tag = "L0_used" if is_v72 else "L0_eff"
+    print(f"[Step-0 Calib] l_rec={l_rec0:.5f} {l0_cal_tag}={l0_eff0:.1f} lam_l0={lam_l0:.3e} alpha_cross={alpha_used:.2f}", flush=True)
 
     # Optimizers (AdamW on RW vectors + AdamW on s/theta/tau_cap + proximal shrinkage after burn-in + AdamW on proj+flow)
     lr_ed, lr_gb, lr_s, lr_th, lr_tau = 3e-3, 3e-3, 4e-3, 5e-3, 2e-2
@@ -612,10 +716,22 @@ def main():
     ], betas=(0.9, 0.99))
 
     total_steps = 40 if args.smoke else int(args.total_steps)
-    sp_start = 6 if args.smoke else max(100, int(0.10 * total_steps))
-    org_start = 8 if args.smoke else max(100, int(0.10 * total_steps))
-    flow_start = 15 if args.smoke else max(org_start + 15, int(0.20 * total_steps))
-    p2_end = 28 if args.smoke else int(0.45 * total_steps)
+    if is_v72:
+        sp_start = 8 if args.smoke else 300
+        sp_end = 26 if args.smoke else 900
+        org_start = 8 if args.smoke else 300
+        fp_end = 20 if args.smoke else 600
+        flow_start = 12 if args.smoke else 350
+        flow_end = 26 if args.smoke else 900
+        p2_end = flow_end
+    else:
+        sp_start = 6 if args.smoke else max(100, int(0.10 * total_steps))
+        sp_end = 15 if args.smoke else max(max(100, int(0.10 * total_steps)) + 15, int(0.20 * total_steps))
+        org_start = 8 if args.smoke else max(100, int(0.10 * total_steps))
+        flow_start = 15 if args.smoke else max(org_start + 15, int(0.20 * total_steps))
+        fp_end = flow_start
+        p2_end = 28 if args.smoke else int(0.45 * total_steps)
+        flow_end = p2_end
     if args.fp_refresh > 0:
         fp_refresh = int(args.fp_refresh)
     else:
@@ -626,7 +742,11 @@ def main():
     monitor_history: List[dict] = []
     last_flow_by_task: Optional[Dict[str, float]] = None
 
-    if is_v71_e:
+    if is_v72:
+        exp_tag = f"MHRON 7.2 Expression Enhancement (alpha={alpha_used:.2f}, seed={args.native_seed_frac:.2f}, delayed 300/900)"
+        rw_b_desc = str(args.b_micro)
+        fl_b_desc = str(args.b_flow)
+    elif is_v71_e:
         exp_tag = f"MHRON 7.1 Experiment E (Task-Focused {args.n_own_per_t} own + {T - 1}*{args.n_other_each} shared cross)"
         rw_b_desc = f"{args.n_own_per_t}own+{(T-1)*args.n_other_each}sh"
         fl_b_desc = "2own+1sh"
@@ -682,9 +802,9 @@ def main():
         opt_rw_s.zero_grad(set_to_none=True)
         opt_geom.zero_grad(set_to_none=True)
 
-        ramp_sp = min(1.0, float(max(0, step - sp_start)) / float(max(1, flow_start - sp_start)))
-        ramp_fp = min(1.0, float(max(0, step - org_start)) / float(max(1, flow_start - org_start)))
-        ramp_flow = min(1.0, float(max(0, step - flow_start)) / float(max(1, p2_end - flow_start)))
+        ramp_sp = min(1.0, float(max(0, step - sp_start)) / float(max(1, sp_end - sp_start)))
+        ramp_fp = min(1.0, float(max(0, step - org_start)) / float(max(1, fp_end - org_start)))
+        ramp_flow = min(1.0, float(max(0, step - flow_start)) / float(max(1, flow_end - flow_start)))
 
         # (1) L_RW-rec + (2) L_sparse + selective Flow per mode
         hb4_b = None
@@ -737,8 +857,16 @@ def main():
                 }
             dF_l = traj["dF_native"][glob_l].reshape(T, n_tok, 768).float()
             err = dF_l - out["dF_hat"].float()
-            l_rec = ((err * err).sum(dim=(1, 2)) / (dF_l * dF_l).sum(dim=(1, 2)).clamp_min(1e-8)).mean()
-            l_l0 = out["l0_eff"].sum(dim=(-2, -1)).mean()
+            if is_v72:
+                err_5d = err.view(T, T, n_micro_per_t, 197, 768)
+                dF_5d = dF_l.view(T, T, n_micro_per_t, 197, 768)
+                l_rec_st = (err_5d * err_5d).sum(dim=(2, 3, 4)) / (dF_5d * dF_5d).sum(dim=(2, 3, 4)).clamp_min(1e-8)
+                l_rec = (W_st * l_rec_st).sum() / float(T)
+                l0_st = out["l0_used"].view(T, T, n_micro_per_t, 197, bank.c_l, bank.q_max).sum(dim=(-2, -1)).mean(dim=(2, 3))
+                l_l0 = (W_st * l0_st).sum() / float(T)
+            else:
+                l_rec = ((err * err).sum(dim=(1, 2)) / (dF_l * dF_l).sum(dim=(1, 2)).clamp_min(1e-8)).mean()
+                l_l0 = out["l0_eff"].sum(dim=(-2, -1)).mean()
 
             # Input-level mass-weighted capability gate sparsity across occupied capabilities
             cap_mass = bank.s.detach().abs().sum(dim=(0, 2))
@@ -855,12 +983,23 @@ def main():
                             n_eff_list.append(float(torch.exp(-(p_col * p_col.clamp_min(1e-12).log()).sum()).item()))
 
                 dpre_hat = net.flow.apply_routed_read_transport(B_l, T_Y, E_hat_dst)
-                l_pre = (((dpre_true - dpre_hat) * m_u) ** 2).sum() / den_pre
                 u_hat_flat = (pre_cf + dpre_hat).reshape(T * n_flow_tok, bank_dst.M_tot)
                 a_hat = JumpGELUFn.apply(u_hat_flat, bank_dst.theta.detach().view(bank_dst.M_tot), bank_dst.eps_j).view(T * n_flow_tok, net.c_per_layer, q_dst)
                 da_pred = (a_hat - a_cf) * s_act_dst.unsqueeze(0).float()
-                l_act = ((da_true - da_pred) ** 2).sum() / den_act
-                l_fl = 0.5 * l_pre + 0.5 * l_act
+                if is_v72:
+                    err_p5d = ((dpre_true - dpre_hat) * m_u).view(T, T, -1, net.c_per_layer, q_dst)
+                    den_p5d = (dpre_true * m_u).view(T, T, -1, net.c_per_layer, q_dst)
+                    l_pre_st = (err_p5d ** 2).sum(dim=(2, 3, 4)) / (den_p5d ** 2).sum(dim=(2, 3, 4)).clamp_min(1e-8)
+                    err_a5d = (da_true - da_pred).view(T, T, -1, net.c_per_layer, q_dst)
+                    den_a5d = da_true.view(T, T, -1, net.c_per_layer, q_dst)
+                    l_act_st = (err_a5d ** 2).sum(dim=(2, 3, 4)) / (den_a5d ** 2).sum(dim=(2, 3, 4)).clamp_min(1e-8)
+                    l_pre = (W_st * l_pre_st).sum() / float(T)
+                    l_act = (W_st * l_act_st).sum() / float(T)
+                    l_fl = 0.5 * l_pre + 0.5 * l_act
+                else:
+                    l_pre = (((dpre_true - dpre_hat) * m_u) ** 2).sum() / den_pre
+                    l_act = ((da_true - da_pred) ** 2).sum() / den_act
+                    l_fl = 0.5 * l_pre + 0.5 * l_act
 
                 with torch.no_grad():
                     da_err_t = ((da_true - da_pred.detach()).view(T, n_flow_tok, net.c_per_layer, q_dst) ** 2).sum(dim=(1, 2, 3)).double()
@@ -875,12 +1014,21 @@ def main():
                         if act_src_idx.numel() > 1:
                             perm_c[act_src_idx] = act_src_idx[torch.randperm(int(act_src_idx.numel()), generator=gen).to(device)]
                         dpre_sh = net.flow.apply_routed_read_transport(B_l[:, perm_c], T_Y, E_hat_dst)
-                        lp_s = (((dpre_true - dpre_sh) * m_u) ** 2).sum() / den_pre
                         u_sh = pre_cf + dpre_sh
                         a_sh = native_gelu(u_sh) * (u_sh > th_dst).float()
-                        la_s = (((da_true - (a_sh - a_cf) * s_act_dst.unsqueeze(0).float()) ** 2).sum()) / den_act
+                        da_sh = (a_sh - a_cf) * s_act_dst.unsqueeze(0).float()
+                        if is_v72:
+                            ep_sh5 = ((dpre_true - dpre_sh) * m_u).view(T, T, -1, net.c_per_layer, q_dst)
+                            lp_s_st = (ep_sh5 ** 2).sum(dim=(2, 3, 4)) / (den_p5d ** 2).sum(dim=(2, 3, 4)).clamp_min(1e-8)
+                            ea_sh5 = (da_true - da_sh).view(T, T, -1, net.c_per_layer, q_dst)
+                            la_s_st = (ea_sh5 ** 2).sum(dim=(2, 3, 4)) / (den_a5d ** 2).sum(dim=(2, 3, 4)).clamp_min(1e-8)
+                            l_fl_sh = (W_st * (0.5 * lp_s_st + 0.5 * la_s_st)).sum() / float(T)
+                        else:
+                            lp_s = (((dpre_true - dpre_sh) * m_u) ** 2).sum() / den_pre
+                            la_s = ((da_true - da_sh) ** 2).sum() / den_act
+                            l_fl_sh = 0.5 * lp_s + 0.5 * la_s
                         shuf_real_val = (shuf_real_val or 0.0) + float(l_fl.item()) / float(n_act_t)
-                        shuf_perm_val = (shuf_perm_val or 0.0) + float((0.5 * lp_s + 0.5 * la_s).item()) / float(n_act_t)
+                        shuf_perm_val = (shuf_perm_val or 0.0) + float(l_fl_sh.item()) / float(n_act_t)
 
                 (ramp_flow * args.lambda_flow * l_fl / float(n_act_t)).backward()
                 flow_b += float(l_fl.item()) / float(n_act_t)
@@ -921,11 +1069,16 @@ def main():
                 flush=True,
             )
 
-        check_guard = (not args.smoke and step % 100 == 0 and step >= flow_start) or (args.smoke and step == total_steps) or shuf_check
+        check_guard = (
+            (not args.smoke and step % 100 == 0 and (step >= flow_start or (is_v72 and step >= 200)))
+            or (args.smoke and step == total_steps)
+            or shuf_check
+        )
         if check_guard or (step % log_every == 0 and step >= flow_start):
-            val_snap = evaluate_capability_heldout(net, wrapper, probe, experts, device)
+            val_snap = evaluate_capability_heldout(net, wrapper, probe, experts, device, split_key="val_idx")
             if not args.smoke and step >= 200 and step % 100 == 0:
-                for loc_l, row in enumerate(val_snap["per_layer"]):
+                rw_rows = val_snap["in_domain_per_layer"] if (is_v72 or is_v71_e) else val_snap["per_layer"]
+                for loc_l, row in enumerate(rw_rows):
                     if float(row["max_fvu"]) > 0.05:
                         rec_weights[loc_l] = min(8.0, rec_weights[loc_l] * 1.3)
             shuf_s = ""
@@ -937,7 +1090,9 @@ def main():
                 "mean_FVU": round(val_snap["mean_fvu_all"], 6),
                 "in_dom_max_FVU": round(val_snap["in_domain_max_fvu_all"], 6),
                 "in_dom_mean_FVU": round(val_snap["in_domain_mean_fvu_all"], 6),
+                "offdiag_mean_FVU": round(val_snap["offdiag_mean_fvu_all"], 6),
                 "L0_eff": round(val_snap["mean_l0_eff_all"], 1),
+                "L0_used": round(val_snap["mean_l0_used_all"], 1),
                 "C_active_total": val_snap["C_active_total"],
                 "C_active_per_layer": val_snap["C_active_per_layer"],
                 "shared_cap_ratio": val_snap["shared_cap_ratio"],
@@ -951,33 +1106,48 @@ def main():
             flow_t_s = f" | flow_t={last_flow_by_task}" if last_flow_by_task is not None else ""
             print(
                 f"  [Monitor step={step}] pooled={mon_row['mean_FVU']:.5f}/{mon_row['max_FVU_tl']:.5f} "
-                f"in_dom={mon_row['in_dom_mean_FVU']:.5f}/{mon_row['in_dom_max_FVU']:.5f} "
-                f"C_act={mon_row['C_active_total']}/{net.N_cap} {mon_row['C_active_per_layer']} "
+                f"in_dom={mon_row['in_dom_mean_FVU']:.5f}/{mon_row['in_dom_max_FVU']:.5f} off={mon_row['offdiag_mean_FVU']:.5f} "
+                f"L0_u/e={mon_row['L0_used']:.1f}/{mon_row['L0_eff']:.1f} C_act={mon_row['C_active_total']}/{net.N_cap} {mon_row['C_active_per_layer']} "
                 f"q_eff={mon_row['mean_q_eff']} g_act={mon_row['g_cap_active_frac']:.3f} coact={mon_row['coactive_caps']:.1f} "
                 f"sh={mon_row['shared_cap_ratio']:.3f}{shuf_s}{flow_t_s}",
                 flush=True,
             )
 
-    final_val = evaluate_capability_heldout(net, wrapper, probe, experts, device)
+    final_val_split = "val_b_fp" if (is_v72 and "val_b_fp" in probe) else "val_idx"
+    final_val = evaluate_capability_heldout(net, wrapper, probe, experts, device, split_key=final_val_split)
     peak_vram_gb = round(float(torch.cuda.max_memory_allocated(device)) / (1024.0 ** 3), 3) if torch.cuda.is_available() else 0.0
     sampler_summary = sampler.summary() if sampler is not None else None
     ckpt_name = "capability_crosscoder_smoke.pt" if args.smoke else "capability_crosscoder.pt"
     ckpt_path = os.path.join(args.out_dir, ckpt_name)
-    ckpt_ver = "mhron_v71_experiment_e" if is_v71_e else ("mhron_v71_experiment_d" if is_v71 else "mhron_v70_final_stabilization")
+    ckpt_ver = (
+        "mhron_v72_expression_enhancement"
+        if is_v72
+        else ("mhron_v71_experiment_e" if is_v71_e else ("mhron_v71_experiment_d" if is_v71 else "mhron_v70_final_stabilization"))
+    )
     exp_label = (
-        "MHRON_7.1_Experiment_E_taskfocus_75own_25cross"
-        if is_v71_e
-        else ("MHRON_7.1_Experiment_D_data_coverage_and_fp_refresh_50" if is_v71 else "MHRON_7.0_Final_Stabilization")
+        f"MHRON_7.2_Expression_Enhancement_alpha{str(alpha_used).replace('.', '')}"
+        if is_v72
+        else (
+            "MHRON_7.1_Experiment_E_taskfocus_75own_25cross"
+            if is_v71_e
+            else ("MHRON_7.1_Experiment_D_data_coverage_and_fp_refresh_50" if is_v71 else "MHRON_7.0_Final_Stabilization")
+        )
     )
     sched_note = (
-        f"Task-focused batching ({args.n_own_per_t} own + {T-1}*{args.n_other_each} shared cross-task = 75/25 RW; 2 own + 1 shared Flow) + fp_refresh={fp_refresh}."
-        if is_v71_e
-        else ("Changed data coverage (4:4:4 RW, 1:1:1 Flow, 392/task/view 2-view, 196/task init_calib) AND fp_refresh=50 (vs 25 in 7.0)." if is_v71 else "")
+        f"q_l={list(net.q_max_per_layer)}, native_seed={args.native_seed_frac}, L0_used, delayed 0-300/300-900/900-1500, alpha_cross={alpha_used}, fp_refresh={fp_refresh}."
+        if is_v72
+        else (
+            f"Task-focused batching ({args.n_own_per_t} own + {T-1}*{args.n_other_each} shared cross-task = 75/25 RW; 2 own + 1 shared Flow) + fp_refresh={fp_refresh}."
+            if is_v71_e
+            else ("Changed data coverage (4:4:4 RW, 1:1:1 Flow, 392/task/view 2-view, 196/task init_calib) AND fp_refresh=50 (vs 25 in 7.0)." if is_v71 else "")
+        )
     )
     torch.save({
         "version": ckpt_ver,
         "data_mode": args.data_mode,
         "fp_refresh": fp_refresh,
+        "alpha_cross": alpha_used,
+        "native_seed_frac": float(args.native_seed_frac) if is_v72 else 0.0,
         "layer_indices": list(layer_indices),
         "c_per_layer": int(args.c_per_layer),
         "q_max_per_layer": list(net.q_max_per_layer),

@@ -59,6 +59,25 @@ def safe_signed_scale(w: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
     return torch.where(w >= 0.0, w.clamp_min(eps), w.clamp_max(-eps))
 
 
+def native_priority_weight_matrix(
+    n_tasks: int,
+    alpha_cross: float,
+    device: Optional[torch.device] = None,
+    dtype: torch.dtype = torch.float32,
+) -> torch.Tensor:
+    """
+    Build [T, T] row-normalized Native-Priority supervision weight matrix W_{s,t}:
+      - Diagonal (native, s == t):     1 / (1 + (T - 1) * alpha_cross)
+      - Off-diagonal (cross, s != t): alpha_cross / (1 + (T - 1) * alpha_cross)
+    """
+    t = int(n_tasks)
+    a = float(alpha_cross)
+    denom = 1.0 + max(0, t - 1) * a
+    w = torch.full((t, t), a / denom, dtype=dtype, device=device)
+    w.fill_diagonal_(1.0 / denom)
+    return w
+
+
 def single_lorentz_dist(p_s: torch.Tensor, q_s: torch.Tensor) -> torch.Tensor:
     """Pairwise geodesic distance d_H(p_s[i], q_s[j]) on single L_1^d manifold."""
     with torch.amp.autocast(device_type=p_s.device.type, enabled=False):
@@ -154,6 +173,124 @@ class LayerCapabilityBank(nn.Module):
         s_rnd = torch.randn((self.n_tasks, self.c_l, self.q_max), generator=gen, dtype=torch.float32) * s_scale
         self.s.data.copy_(s_rnd.to(dev))
 
+    @torch.no_grad()
+    def init_native_seeded_bank(
+        self,
+        ln2_w: torch.Tensor,
+        ln2_b: torch.Tensor,
+        h_bar_mean: torch.Tensor,
+        h_bar_rms: torch.Tensor,
+        db2_native: torch.Tensor,
+        dF_rms: float,
+        W1_base: torch.Tensor,
+        b1_base: torch.Tensor,
+        W2_base: torch.Tensor,
+        ls2: torch.Tensor,
+        dW1_tasks: torch.Tensor,
+        db1_tasks: torch.Tensor,
+        dW2_tasks: torch.Tensor,
+        native_seed_frac: float = 0.50,
+        seed: int = 42,
+    ) -> Dict[str, float]:
+        """
+        Partial native RW direction seed (50% seeded + 50% LN2-aligned random) with exact pre-LN2 coordinate
+        equivalence: w_tilde = r * (gamma * w), b_tilde = b + w^T (gamma * mu + beta).
+        Uses FULL native neurons from a shuffled balanced pool (Base + T experts); ZERO clustering or task pre-assignment.
+        """
+        self.init_functional_bank(
+            ln2_w=ln2_w,
+            ln2_b=ln2_b,
+            h_bar_mean=h_bar_mean,
+            h_bar_rms=h_bar_rms,
+            db2_native=db2_native,
+            dF_rms=dF_rms,
+            seed=seed,
+        )
+        q_nat = max(0, min(self.q_max, int(round(self.q_max * float(native_seed_frac)))))
+        q_rand = self.q_max - q_nat
+        if q_nat == 0:
+            return {"n_seeded": 0, "q_nat": 0, "q_rand": q_rand, "w_norm_min": 0.0, "w_norm_max": 0.0}
+
+        dev = self.E_raw.device
+        gen = torch.Generator(device="cpu").manual_seed(int(seed) + 7201)
+        n_seed_tot = self.c_l * q_nat
+        n_sources = self.n_tasks + 1
+        n_nat = int(W1_base.shape[0])
+
+        w1_b = W1_base.detach().float().cpu()
+        b1_b = b1_base.detach().float().cpu()
+        w2_b = W2_base.detach().float().cpu()
+        ls2_c = ls2.detach().float().cpu()
+        dw1_t = dW1_tasks.detach().float().cpu()
+        db1_t = db1_tasks.detach().float().cpu()
+        dw2_t = dW2_tasks.detach().float().cpu()
+
+        imp_list: List[torch.Tensor] = []
+        src_w1: List[torch.Tensor] = []
+        src_b1: List[torch.Tensor] = []
+        src_w2_ls: List[torch.Tensor] = []
+        for t in range(self.n_tasks):
+            w1_t = w1_b + dw1_t[t]
+            b1_t = b1_b + db1_t[t]
+            w2_t = w2_b + dw2_t[t]
+            imp_t = (
+                dw1_t[t].norm(dim=-1) * w2_t.norm(dim=0)
+                + w1_t.norm(dim=-1) * dw2_t[t].norm(dim=0)
+                + db1_t[t].abs() * w2_t.norm(dim=0)
+            )
+            imp_list.append(imp_t)
+            src_w1.append(w1_t)
+            src_b1.append(b1_t)
+            src_w2_ls.append(w2_t.T * ls2_c.view(1, -1))
+
+        imp_base = torch.stack(imp_list, dim=0).max(dim=0).values
+        all_imp = [imp_base] + imp_list
+        all_w1 = [w1_b] + src_w1
+        all_b1 = [b1_b] + src_b1
+        all_w2 = [w2_b.T * ls2_c.view(1, -1)] + src_w2_ls
+
+        base_q, rem_q = divmod(n_seed_tot, n_sources)
+        w_in_parts, b_in_parts, w_out_parts = [], [], []
+        for s_i in range(n_sources):
+            k_pick = base_q + (1 if s_i < rem_q else 0)
+            if k_pick == 0:
+                continue
+            if k_pick <= n_nat:
+                idx = torch.topk(all_imp[s_i], k=k_pick, largest=True).indices
+            else:
+                order = torch.argsort(all_imp[s_i], descending=True)
+                idx = order[torch.arange(k_pick) % n_nat]
+            w_in_parts.append(all_w1[s_i][idx])
+            b_in_parts.append(all_b1[s_i][idx])
+            w_out_parts.append(all_w2[s_i][idx])
+
+        perm = torch.randperm(n_seed_tot, generator=gen)
+        W_seed = torch.cat(w_in_parts, dim=0)[perm].view(self.c_l, q_nat, self.d_model).to(dev)
+        b_seed = torch.cat(b_in_parts, dim=0)[perm].view(self.c_l, q_nat).to(dev)
+        W_out_seed = torch.cat(w_out_parts, dim=0)[perm].view(self.c_l, q_nat, self.d_model).to(dev)
+
+        gamma = safe_signed_scale(self.ln2_w.float(), 1e-6)
+        beta = self.ln2_b.float()
+        mu = self.h_bar_mean.float()
+        r = self.h_bar_rms.float().clamp_min(1e-6)
+
+        w_tilde = r * (W_seed * gamma.view(1, 1, -1))
+        b_tilde = b_seed + (W_seed * (gamma * mu + beta).view(1, 1, -1)).sum(dim=-1)
+        w_norm_raw = w_tilde.norm(dim=-1)
+        w_norm = w_norm_raw.clamp(0.05, 64.0)
+
+        self.E_raw.data[:, :q_nat].copy_(F.normalize(w_tilde, dim=-1, eps=1e-8))
+        self.log_g.data[:, :q_nat].copy_(torch.log(w_norm))
+        self.b_enc.data[:, :q_nat].copy_(b_tilde)
+        self.D_raw.data[:, :q_nat].copy_(F.normalize(W_out_seed, dim=-1, eps=1e-8))
+        return {
+            "n_seeded": int(n_seed_tot),
+            "q_nat": int(q_nat),
+            "q_rand": int(q_rand),
+            "w_norm_min": float(w_norm_raw.min().item()),
+            "w_norm_max": float(w_norm_raw.max().item()),
+        }
+
     def calibrate_h_tilde(self, h_ln2: torch.Tensor) -> torch.Tensor:
         """Transform post-LN2 hidden states h_ln2 [..., d_model] into shared pre-LN2 residual coordinates."""
         h_bar = (h_ln2.float() - self.ln2_b) / safe_signed_scale(self.ln2_w, 1e-6)
@@ -191,7 +328,7 @@ class LayerCapabilityBank(nn.Module):
     def project_unit_norms_and_clamp_(self) -> None:
         self.E_raw.data.copy_(F.normalize(self.E_raw.data, dim=-1, eps=1e-8))
         self.D_raw.data.copy_(F.normalize(self.D_raw.data, dim=-1, eps=1e-8))
-        self.log_g.data.clamp_(math.log(0.05), math.log(16.0))
+        self.log_g.data.clamp_(math.log(0.05), math.log(64.0))
         self.theta.data.clamp_(-3.5, 4.0)
         self.tau_cap.data.clamp_(0.0, 12.0)
 
@@ -231,6 +368,8 @@ class LayerCapabilityBank(nn.Module):
         l0_eff = l0_raw * s_act[:, None, :, :].to(u_pre.dtype)
 
         g_cap, g_hard, r_cap = self._gate_from_a(a, cap_mask=cap_mask)
+        l0_used = g_cap.unsqueeze(-1) * l0_eff
+        l0_used_hard = g_hard.unsqueeze(-1) * l0_eff.detach()
         ca = a * self.s[:, None, :, :]  # [T, N_tok, c_l, q_max]
 
         w_flat = (g_cap.unsqueeze(-1) * ca).reshape(T * N_tok, self.M_tot)
@@ -241,6 +380,8 @@ class LayerCapabilityBank(nn.Module):
             "u": u_pre.view(T, N_tok, self.c_l, self.q_max),
             "l0_raw": l0_raw,
             "l0_eff": l0_eff,
+            "l0_used": l0_used,
+            "l0_used_hard": l0_used_hard,
             "g_cap": g_cap,
             "g_hard": g_hard,
             "r_cap": r_cap,
@@ -962,7 +1103,80 @@ def run_unit_tests(device: torch.device) -> None:
                 )
             assert tf_rw_diff == 0.0 and tf_fl_rel < 0.02, f"per_task mismatch: rw={tf_rw_diff}, fl={tf_fl_rel}"
     print(f"  [Test 10 PASS] Task-focused 75/25 sampler & per_task exactness verified (rw_exact={tf_rw_diff:.1e}, flow_bf16_rel={tf_fl_rel:.2e}).", flush=True)
-    print("ALL 10 MHRON 7.0/7.1 CAPABILITY UNIT TESTS PASSED", flush=True)
+
+    # Test 11: Partial native RW direction seed + exact pre-LN2 coordinate equivalence
+    with torch.no_grad():
+        b_seed = LayerCapabilityBank(c_l=4, q_max=6, n_tasks=3, d_model=32).to(device)
+        ln2_w_s = torch.randn(32, device=device) * 0.8 + 0.5
+        ln2_w_s[0] = -0.45  # include negative LN2 weight
+        ln2_b_s = torch.randn(32, device=device) * 0.2
+        h_mean_s = torch.randn(32, device=device) * 0.3
+        h_rms_s = torch.tensor(1.65, device=device)
+        n_nat_s = 48
+        W1_b_s = torch.randn(n_nat_s, 32, device=device) * 0.6
+        b1_b_s = torch.randn(n_nat_s, device=device) * 0.3
+        W2_b_s = torch.randn(32, n_nat_s, device=device) * 0.5
+        ls2_s = torch.rand(32, device=device) + 0.4
+        dW1_s = torch.randn(3, n_nat_s, 32, device=device) * 0.1
+        db1_s = torch.randn(3, n_nat_s, device=device) * 0.05
+        dW2_s = torch.randn(3, 32, n_nat_s, device=device) * 0.1
+        seed_info = b_seed.init_native_seeded_bank(
+            ln2_w=ln2_w_s, ln2_b=ln2_b_s, h_bar_mean=h_mean_s, h_bar_rms=h_rms_s,
+            db2_native=torch.zeros(3, 32, device=device), dF_rms=1.0,
+            W1_base=W1_b_s, b1_base=b1_b_s, W2_base=W2_b_s, ls2=ls2_s,
+            dW1_tasks=dW1_s, db1_tasks=db1_s, dW2_tasks=dW2_s, native_seed_frac=0.50, seed=72,
+        )
+        assert seed_info["q_nat"] == 3 and seed_info["q_rand"] == 3 and seed_info["n_seeded"] == 12
+        e_norm_err = float((b_seed.E_raw.norm(dim=-1) - 1.0).abs().max().item())
+        d_norm_err = float((b_seed.D_raw.norm(dim=-1) - 1.0).abs().max().item())
+        assert e_norm_err < 1e-6 and d_norm_err < 1e-6
+        # Verify exact algebraic pre-activation equivalence for any neuron mapped via (w_tilde, b_tilde)
+        h_test = torch.randn(20, 32, device=device)
+        gamma_s = safe_signed_scale(ln2_w_s, 1e-6)
+        W_test = W1_b_s[:6] + dW1_s[1, :6]
+        b_test = b1_b_s[:6] + db1_s[1, :6]
+        pre_native = h_test @ W_test.T + b_test.unsqueeze(0)
+        w_t_eq = h_rms_s * (W_test * gamma_s.view(1, -1))
+        b_t_eq = b_test + (W_test * (gamma_s * h_mean_s + ln2_b_s).view(1, -1)).sum(dim=-1)
+        h_tilde_test = (h_test - ln2_b_s) / gamma_s
+        h_tilde_test = (h_tilde_test - h_mean_s) / h_rms_s
+        pre_tilde = h_tilde_test @ w_t_eq.T + b_t_eq.unsqueeze(0)
+        eq_err = float((pre_tilde - pre_native).abs().max().item())
+        # Also verify every seeded slot in b_seed matches one of the full native source neurons on h_test
+        h_tilde_b = b_seed.calibrate_h_tilde(h_test)
+        E_seeded = b_seed.effective_read_vectors()[:, :3].reshape(12, 32)
+        b_seeded = b_seed.b_enc[:, :3].reshape(12)
+        pre_bank = h_tilde_b @ E_seeded.T + b_seeded.unsqueeze(0)
+        pool_W = torch.cat([W1_b_s] + [W1_b_s + dW1_s[t] for t in range(3)], dim=0)
+        pool_b = torch.cat([b1_b_s] + [b1_b_s + db1_s[t] for t in range(3)], dim=0)
+        pre_pool = h_test @ pool_W.T + pool_b.unsqueeze(0)
+        slot_match_err = float((pre_bank.unsqueeze(2) - pre_pool.unsqueeze(1)).abs().amax(dim=0).amin(dim=1).max().item())
+        assert eq_err < 1e-4 and slot_match_err < 1e-4, f"LN2 eq_err={eq_err}, slot_match_err={slot_match_err}"
+    print(f"  [Test 11 PASS] Native RW seed & exact pre-LN2 equivalence verified (eq={eq_err:.2e}, slot_match={slot_match_err:.2e}).", flush=True)
+
+    # Test 12: True gate-coupled l0_used & native_priority_weight_matrix
+    b_l0 = LayerCapabilityBank(c_l=4, q_max=6, n_tasks=3, d_model=16).to(device)
+    with torch.no_grad():
+        h_l0 = torch.randn(3, 10, 16, device=device) * 1.5
+        out_r0 = b_l0.forward_layer(h_l0)
+        b_l0.tau_cap.data.copy_(out_r0["r_cap"].mean(dim=(0, 1)))  # unsaturate sigmoid g_soft
+        cm_zero0 = torch.tensor([0.0, 1.0, 1.0, 1.0], device=device)
+        out_m = b_l0.forward_layer(h_l0, cap_mask=cm_zero0)
+        masked_l0_max = float(out_m["l0_used"][:, :, 0, :].abs().max().item())
+        assert masked_l0_max == 0.0, f"Masked capability leaked into l0_used: {masked_l0_max}"
+    b_l0.zero_grad(set_to_none=True)
+    out_grad = b_l0.forward_layer(h_l0)
+    out_grad["l0_used"].sum(dim=(-2, -1)).mean().backward()
+    assert b_l0.theta.grad is not None and float(b_l0.theta.grad.abs().max().item()) > 0.0
+    assert b_l0.tau_cap.grad is not None and float(b_l0.tau_cap.grad.abs().max().item()) > 0.0
+    W_np = native_priority_weight_matrix(3, 0.25, device=device)
+    L_syn = torch.tensor([[1.0, 2.0, 4.0], [3.0, 1.5, 0.5], [2.5, 3.5, 0.8]], device=device)
+    ref_np = sum((L_syn[s, s] + 0.25 * (L_syn[s].sum() - L_syn[s, s])) / 1.5 for s in range(3)) / 3.0
+    w_np_err = float(((W_np * L_syn).sum() / 3.0 - ref_np).abs().item())
+    row_sum_err = float((W_np.sum(dim=1) - 1.0).abs().max().item())
+    assert w_np_err < 1e-6 and row_sum_err < 1e-6, f"W_np error: val={w_np_err}, row={row_sum_err}"
+    print(f"  [Test 12 PASS] Gate-coupled l0_used (mask=0.0, grad_tau/theta ok) & W_st alpha=0.25 exact ({w_np_err:.1e}).", flush=True)
+    print("ALL 12 MHRON 7.0/7.1/7.2 CAPABILITY UNIT TESTS PASSED", flush=True)
 
 
 if __name__ == "__main__":
