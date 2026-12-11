@@ -766,6 +766,8 @@ def main() -> None:
     p.add_argument("--prune_recover_steps", type=int, default=120)
     p.add_argument("--max_prune_rounds", type=int, default=4)
     p.add_argument("--run_sparsity_sweep", action="store_true", default=True)
+    p.add_argument("--no_sparsity_sweep", action="store_true")
+    p.add_argument("--no_interventions", action="store_true")
     p.add_argument("--sweep_steps", type=int, default=220)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--smoke", action="store_true")
@@ -1173,7 +1175,7 @@ def main() -> None:
     # Phase 3B: JumpReLU Fidelity-Sparsity Pareto Sweep (incl. Ref 2 lambda_sp=0)
     # ------------------------------------------------------------------
     sparsity_sweep: List[dict] = []
-    if args.run_sparsity_sweep:
+    if args.run_sparsity_sweep and (not args.no_sparsity_sweep):
         base_m_snap = model.snapshot_state()
         base_opt_sd = copy.deepcopy(opt.state_dict())
         lam_grid = [0.0, 1e-5] if args.smoke else [0.0, 2e-6, 1e-5, 3e-5, 1e-4]
@@ -1250,9 +1252,12 @@ def main() -> None:
 
     clip_eval = eval_clip_from_dev_cache(wrapper, heads, experts, dev_cache, model, device, bs=32, verify_canonical=True)
     logits_base_tc = clip_eval.pop("_logits_tc")
-    interventions = run_single_primitive_clip_interventions(
-        wrapper, heads, experts, dev_cache, model, ab_vb_own, logits_base_tc, device, bs=32
-    )
+    if args.no_interventions:
+        interventions = []
+    else:
+        interventions = run_single_primitive_clip_interventions(
+            wrapper, heads, experts, dev_cache, model, ab_vb_own, logits_base_tc, device, bs=32
+        )
 
     m1_gate_passed = bool(
         ab_vb_own["fvu_v73_relmse"] <= 0.05
