@@ -1,9 +1,13 @@
 """
-MHRON 8.0 Stage I Trainer & Verifier (Milestone 1: Adaptive Sparse Differential Transcoder, Single-Task Single-Block).
+MHRON 8.0 Stage I Trainer & Verifier (v1.1 — Milestone 1: Adaptive Sparse Differential Transcoder).
 
-Reuses frozen CLIP ViT-B/16 base + Phase 0 expert deltas and v7.1 stratified B4 probe cache,
-running all B5..target_block hidden-state collection, training, exact ablation, canonical export,
-and Real CLIP Dev single-layer replacement in strict FP32 (autocast disabled, TF32 disabled).
+Faithful to Transcoder (NeurIPS 2024) + JumpReLU SAE (2024):
+  - Zero fixed capability groups, zero cross-task/cross-layer/hyperbolic losses.
+  - Strict FP32 multi-context training (own 50%, base 25%, other0 12.5%, other1 12.5%) over cached B4 states,
+    plus pure end-to-end FP32 (use_bf16=False) Real CLIP Cars Dev evaluation.
+  - Exact 2*N_nat (6,144) native differential reference check (Ref 0), zero-training native selection (Ref 1),
+    JumpReLU Fidelity-Sparsity (FVU-L0) Pareto sweep incl. lambda_sp=0 (Ref 2), provenance preservation,
+    rollback-safe growth/pruning, and single-primitive Real-CLIP causal intervention audit.
 """
 
 import argparse
@@ -42,13 +46,14 @@ from mhron60_common import (  # noqa: E402
     sha256_file,
 )
 from phase0_probe_ops import load_phase0_experts  # noqa: E402
-from rw_set_lorentz import native_gelu  # noqa: E402
-from train_mhron60_lorentz import _cosine_warmup_lr  # noqa: E402
 from train_mhron70_capability import _compute_pre_ln2_stats_and_native_bias, _compute_functional_rw_importance  # noqa: E402
 from data_pipeline_v71 import ClassBalancedQueueSampler, build_or_load_probe_b4_v71  # noqa: E402
 from stage1_diff_transcoder import (  # noqa: E402
     AdaptiveDiffTranscoder,
     PARAM_NAMES_1D,
+    RW_TYPE_NAMES,
+    TAU_MIN,
+    build_exact_native_differential_reference,
     build_stage1_optimizer,
     sync_optimizer_after_resize_,
 )
@@ -72,6 +77,20 @@ def _cars_per_class_stats(logits_cars: torch.Tensor, labels_cars: torch.Tensor) 
     }
 
 
+def _quantiles_summary(vals: np.ndarray) -> Dict[str, float]:
+    if vals.size == 0:
+        return {"min": 0.0, "p10": 0.0, "med": 0.0, "p90": 0.0, "p99": 0.0, "max": 0.0, "mean": 0.0}
+    return {
+        "min": round(float(vals.min()), 6),
+        "p10": round(float(np.percentile(vals, 10)), 6),
+        "med": round(float(np.median(vals)), 6),
+        "p90": round(float(np.percentile(vals, 90)), 6),
+        "p99": round(float(np.percentile(vals, 99)), 6),
+        "max": round(float(vals.max()), 6),
+        "mean": round(float(vals.mean()), 6),
+    }
+
+
 @torch.no_grad()
 def forward_to_block_ln2_fp32(
     wrapper: FrozenCLIPMLPWrapper,
@@ -80,10 +99,7 @@ def forward_to_block_ln2_fp32(
     ctx_task_idx: Optional[int],
     target_glob_l: int,
 ) -> torch.Tensor:
-    """
-    Propagate hb4 [197, B, 768] in strict FP32 through CLIP blocks 0..(target_glob_l-1) using either
-    base weights (ctx_task_idx=None) or task expert deltas, then return target block ln_2(x_mid) [B, 197, 768].
-    """
+    """Propagate hb4 [197, B, 768] in strict FP32 through CLIP blocks 0..(target_glob_l-1) and return target ln_2 [B, 197, 768]."""
     dev = hb4.device
     v = wrapper.visual
     blocks = wrapper.block_indices
@@ -149,15 +165,9 @@ def build_eval_cache_fp32(
     device: torch.device,
     batch_imgs: int = 24,
 ) -> Dict[str, Dict[str, torch.Tensor]]:
-    """
-    Build CPU FP32 evaluation cache for split_key ('val_a_fp' or 'val_b_fp'):
-      - in_domain_own: target-task images run along own expert trajectory (196 imgs).
-      - multi_context: target images along own + base trajectories, plus other-task images along their trajectories.
-    """
     idx_all = probe[split_key]
     dom_all = probe["dom"]
     hb4_all = probe["hb4"]
-
     own_sel = idx_all[dom_all[idx_all] == target_task_idx]
     other_tasks = [t for t in range(len(TASKS_3)) if t != target_task_idx]
 
@@ -175,8 +185,7 @@ def build_eval_cache_fp32(
 
     h_own, df_own = _run_subset(own_sel, target_task_idx)
     h_base, df_base = _run_subset(own_sel, None)
-    mh_list = [h_own, h_base]
-    mdf_list = [df_own, df_base]
+    mh_list, mdf_list = [h_own, h_base], [df_own, df_base]
     for ot in other_tasks:
         ot_sel = idx_all[dom_all[idx_all] == ot]
         ho, dfo = _run_subset(ot_sel, ot)
@@ -202,14 +211,9 @@ def sample_train_contexts_fp32(
     n_base: int = 2,
     n_other_each: int = 1,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    """
-    Sample 8 images/step (50% own, 25% base, 12.5% other0, 12.5% other1) with strict FP32 forward & diff target.
-    Returns (h_ln2 [B, 197, 768], dF_true [B, 197, 768]) on device.
-    """
     hb4_all = probe["hb4"]
     other_tasks = [t for t in range(len(TASKS_3)) if t != target_task_idx]
     h_parts, df_parts = [], []
-
     specs: List[Tuple[int, Optional[int], int]] = [
         (target_task_idx, target_task_idx, n_own),
         (target_task_idx, None, n_base),
@@ -226,7 +230,6 @@ def sample_train_contexts_fp32(
         df = compute_target_diff_fp32(wrapper, hl, experts, target_task_idx, target_glob_l)
         h_parts.append(hl)
         df_parts.append(df)
-
     return torch.cat(h_parts, dim=0), torch.cat(df_parts, dim=0)
 
 
@@ -251,7 +254,7 @@ def run_train_steps(
     log_every: int = 50,
     t0: float = 0.0,
 ) -> Tuple[int, List[dict]]:
-    """Run n_steps of strict FP32 Stage I optimization (L_rec + lambda_sp * L_sparse)."""
+    """Run n_steps of strict FP32 Stage I optimization (L_rec + lambda_sp * L_sparse) with strict frozen-slice protection."""
     history = []
     model.train()
     sp0 = float(lambda_sp if lam_sp_start is None else lam_sp_start)
@@ -263,20 +266,29 @@ def run_train_steps(
         frac = float(s_loc + 1) / float(max(1, n_steps))
         cur_lam_sp = sp0 + (sp1 - sp0) * frac
 
-        # Warmup on global_step, gentle decay only after step 1200 to preserve late adaptation
-        if global_step <= total_warmup_steps:
-            lr_mult = float(global_step) / float(max(1, total_warmup_steps))
-        else:
-            lr_mult = 1.0
+        lr_mult = float(global_step) / float(max(1, total_warmup_steps)) if global_step <= total_warmup_steps else 1.0
         for pg, blr in zip(opt.param_groups, base_lrs):
             pg["lr"] = blr * lr_mult
 
         h_b, df_b = sample_train_contexts_fp32(
             sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device
         )
-        old_snap = None
+
+        # Protect BOTH parameter values AND AdamW 1st/2nd moments of frozen [:freeze_first_k]
+        old_param_snap = None
+        old_opt_snap = None
         if freeze_first_k > 0:
-            old_snap = {name: getattr(model, name).data[:freeze_first_k].clone() for name in PARAM_NAMES_1D}
+            old_param_snap = {name: getattr(model, name).data[:freeze_first_k].clone() for name in PARAM_NAMES_1D}
+            old_opt_snap = {}
+            for name in PARAM_NAMES_1D:
+                p = getattr(model, name)
+                st = opt.state.get(p, None)
+                if st:
+                    old_opt_snap[name] = {
+                        sk: sv[:freeze_first_k].clone()
+                        for sk, sv in st.items()
+                        if isinstance(sv, torch.Tensor) and sv.ndim >= 1
+                    }
 
         opt.zero_grad(set_to_none=True)
         with torch.amp.autocast(device_type=device.type, enabled=False):
@@ -296,10 +308,14 @@ def run_train_steps(
                 if p.grad is not None:
                     p.grad.data[:freeze_first_k].zero_()
         opt.step()
-        if old_snap is not None:
+        if freeze_first_k > 0:
             with torch.no_grad():
                 for name in PARAM_NAMES_1D:
-                    getattr(model, name).data[:freeze_first_k].copy_(old_snap[name])
+                    p = getattr(model, name)
+                    p.data[:freeze_first_k].copy_(old_param_snap[name])
+                    if name in old_opt_snap and p in opt.state:
+                        for sk, sv_bak in old_opt_snap[name].items():
+                            opt.state[p][sk][:freeze_first_k].copy_(sv_bak)
         model.project_unit_norms_and_clamp_()
 
         if (s_loc + 1) % max(1, log_every) == 0 or (s_loc + 1) == n_steps:
@@ -324,22 +340,20 @@ def run_train_steps(
 
 
 @torch.no_grad()
-def evaluate_real_clip_single_layer_fp32(
+def build_dev_fp32_cache(
     wrapper: FrozenCLIPMLPWrapper,
     heads: dict,
     val_preprocess,
     experts: Dict[str, object],
     target_task_idx: int,
     target_glob_l: int,
-    model: AdaptiveDiffTranscoder,
     device: torch.device,
     bs: int = 32,
     max_imgs: Optional[int] = None,
 ) -> Dict[str, object]:
     """
-    End-to-end STRICT FP32 (use_bf16=False even for B1..B4) Real CLIP Dev single-layer replacement eval
-    on target_task test_dataset (814 CarsVal images), verifying identical results for AdaptiveDiffTranscoder
-    AND exported canonical_theta.
+    Extract pure end-to-end FP32 (use_bf16=False even for B1..B4) Real CLIP Dev caches up to target_glob_l,
+    plus Native Expert reference logits. Enables fast exact canonical eval AND single-primitive intervention audit.
     """
     task = TASKS_3[target_task_idx]
     val_ds = load_val_datasets(val_preprocess, [task], batch_size=128, num_workers=2)
@@ -353,120 +367,290 @@ def evaluate_real_clip_single_layer_fp32(
     dW1, db1, dW2, db2 = experts["dW1"], experts["db1"], experts["dW2"], experts["db2"]
     head_t = heads[task]
 
-    ct = model.export_canonical_theta().to(device)
-    c_bias = model.c_bias.to(device)
-    ug_mask = model.ungated_mask.to(device)
-    eps_tau = model.eps_tau
-
-    logits_native, logits_tc, logits_can, lbls_all = [], [], [], []
-    max_canon_h_err = 0.0
-
-    model.eval()
+    x_mid_list, h_ln2_list, y_base_list, lg_nat_list, lbl_list = [], [], [], [], []
     with torch.amp.autocast(device_type=device.type, enabled=False):
         for batch in loader:
             if isinstance(batch, (tuple, list)):
                 b_img, b_lbl = batch[0].to(device), batch[1].long().to(device)
             else:
                 b_img, b_lbl = batch["images"].to(device), batch["labels"].long().to(device)
-            lbls_all.append(b_lbl.cpu())
-            B_now = int(b_img.shape[0])
+            lbl_list.append(b_lbl.cpu())
+            x = wrapper.extract_b4(b_img.float(), use_bf16=False).float()
 
-            # Pure FP32 stem + B1..B4
-            hb4 = wrapper.extract_b4(b_img.float(), use_bf16=False).float()
+            for l in range(target_glob_l):
+                blk = v.transformer.resblocks[blocks[l]]
+                mlp = blk.mlp
+                x = x + blk.ls_1(blk.attention(blk.ln_1(x)))
+                h_l = blk.ln_2(x)
+                ut = F.linear(
+                    h_l,
+                    mlp.c_fc.weight.float() + dW1[target_task_idx, l].float(),
+                    mlp.c_fc.bias.float() + db1[target_task_idx, l].float(),
+                )
+                yt = F.linear(
+                    mlp.gelu(ut),
+                    mlp.c_proj.weight.float() + dW2[target_task_idx, l].float(),
+                    mlp.c_proj.bias.float() + db2[target_task_idx, l].float(),
+                )
+                x = x + blk.ls_2(yt).float()
 
-            def _run_clip_from_b4(mode: str) -> torch.Tensor:
-                x = hb4.clone()
-                h_tgt_cap = None
-                for l, blk_idx in enumerate(blocks):
-                    blk = v.transformer.resblocks[blk_idx]
+            blk_t = v.transformer.resblocks[blocks[target_glob_l]]
+            mlp_t = blk_t.mlp
+            x_mid = x + blk_t.ls_1(blk_t.attention(blk_t.ln_1(x)))
+            h_t = blk_t.ln_2(x_mid)
+            u0 = F.linear(h_t, mlp_t.c_fc.weight.float(), mlp_t.c_fc.bias.float())
+            y_base = blk_t.ls_2(F.linear(mlp_t.gelu(u0), mlp_t.c_proj.weight.float(), mlp_t.c_proj.bias.float())).float()
+
+            x_mid_list.append(x_mid.permute(1, 0, 2).cpu())
+            h_ln2_list.append(h_t.permute(1, 0, 2).cpu())
+            y_base_list.append(y_base.permute(1, 0, 2).cpu())
+
+            # Continue native expert through remaining blocks
+            ut = F.linear(
+                h_t,
+                mlp_t.c_fc.weight.float() + dW1[target_task_idx, target_glob_l].float(),
+                mlp_t.c_fc.bias.float() + db1[target_task_idx, target_glob_l].float(),
+            )
+            yt = F.linear(
+                mlp_t.gelu(ut),
+                mlp_t.c_proj.weight.float() + dW2[target_task_idx, target_glob_l].float(),
+                mlp_t.c_proj.bias.float() + db2[target_task_idx, target_glob_l].float(),
+            )
+            x = x_mid + blk_t.ls_2(yt).float()
+            for l in range(target_glob_l + 1, len(blocks)):
+                blk = v.transformer.resblocks[blocks[l]]
+                mlp = blk.mlp
+                x = x + blk.ls_1(blk.attention(blk.ln_1(x)))
+                h_l = blk.ln_2(x)
+                ut = F.linear(
+                    h_l,
+                    mlp.c_fc.weight.float() + dW1[target_task_idx, l].float(),
+                    mlp.c_fc.bias.float() + db1[target_task_idx, l].float(),
+                )
+                yt = F.linear(
+                    mlp.gelu(ut),
+                    mlp.c_proj.weight.float() + dW2[target_task_idx, l].float(),
+                    mlp.c_proj.bias.float() + db2[target_task_idx, l].float(),
+                )
+                x = x + blk.ls_2(yt).float()
+            xf = x.permute(1, 0, 2)
+            xf = xf.mean(dim=1) if v.global_average_pool else xf[:, 0]
+            xf = v.ln_post(xf)
+            if v.proj is not None:
+                xf = xf @ v.proj.float()
+            lg_nat_list.append(head_t(xf).cpu())
+
+    lnat = torch.cat(lg_nat_list, dim=0)
+    lbl = torch.cat(lbl_list, dim=0)
+    return {
+        "task": task,
+        "block": f"B{blocks[target_glob_l] + 1}",
+        "target_task_idx": target_task_idx,
+        "target_glob_l": target_glob_l,
+        "n_images": int(lbl.numel()),
+        "x_mid": torch.cat(x_mid_list, dim=0),      # [N, 197, 768]
+        "h_ln2": torch.cat(h_ln2_list, dim=0),      # [N, 197, 768]
+        "y_base": torch.cat(y_base_list, dim=0),    # [N, 197, 768]
+        "logits_native": lnat,
+        "labels": lbl,
+        "native_acc_pp": round(100.0 * float((lnat.argmax(dim=-1) == lbl).float().mean().item()), 3),
+    }
+
+
+@torch.no_grad()
+def eval_clip_from_dev_cache(
+    wrapper: FrozenCLIPMLPWrapper,
+    heads: dict,
+    experts: Dict[str, object],
+    dev_cache: dict,
+    model: AdaptiveDiffTranscoder,
+    device: torch.device,
+    bs: int = 32,
+    verify_canonical: bool = False,
+) -> Dict[str, object]:
+    """Run strict FP32 Real CLIP Dev eval from cached target-block states (plus optional canonical verification)."""
+    v = wrapper.visual
+    blocks = wrapper.block_indices
+    dW1, db1, dW2, db2 = experts["dW1"], experts["db1"], experts["dW2"], experts["db2"]
+    t_idx = dev_cache["target_task_idx"]
+    g_l = dev_cache["target_glob_l"]
+    head_t = heads[dev_cache["task"]]
+    N = int(dev_cache["labels"].numel())
+
+    ct = model.export_canonical_theta().to(device) if verify_canonical else None
+    c_bias = model.c_bias.to(device)
+    ug_mask = model.ungated_mask.to(device)
+    eps_tau = model.eps_tau
+
+    logits_tc, logits_can = [], []
+    max_can_df_err = 0.0
+    model.eval()
+
+    with torch.amp.autocast(device_type=device.type, enabled=False):
+        for p0 in range(0, N, bs):
+            p1 = min(N, p0 + bs)
+            xm = dev_cache["x_mid"][p0:p1].to(device).permute(1, 0, 2).float()
+            ht = dev_cache["h_ln2"][p0:p1].to(device).float()
+            yb = dev_cache["y_base"][p0:p1].to(device).permute(1, 0, 2).float()
+
+            df_t = model.forward(ht, include_bias=True)
+
+            def _tail_logits(df_in: torch.Tensor) -> torch.Tensor:
+                x = xm + yb + df_in.permute(1, 0, 2)
+                for l in range(g_l + 1, len(blocks)):
+                    blk = v.transformer.resblocks[blocks[l]]
                     mlp = blk.mlp
                     x = x + blk.ls_1(blk.attention(blk.ln_1(x)))
                     h_l = blk.ln_2(x)
-                    if mode != "native" and l == target_glob_l:
-                        h_tgt_cap = h_l
-                        u0 = F.linear(h_l, mlp.c_fc.weight.float(), mlp.c_fc.bias.float())
-                        y_base = blk.ls_2(F.linear(mlp.gelu(u0), mlp.c_proj.weight.float(), mlp.c_proj.bias.float())).float()
-                        ht = h_l.permute(1, 0, 2).reshape(B_now * 197, 768)
-                        if mode == "transcoder":
-                            dF_hat = model.forward(ht, include_bias=True)
-                        else:
-                            q_l = model.to_canonical_q(ht)
-                            dF_hat, _ = AdaptiveDiffTranscoder.forward_from_canonical_theta(
-                                q_l, ct, c_bias=c_bias, ungated_mask=ug_mask, include_bias=True, eps_tau=eps_tau
-                            )
-                        x = x + y_base + dF_hat.view(B_now, 197, 768).permute(1, 0, 2)
-                    else:
-                        ut = F.linear(
-                            h_l,
-                            mlp.c_fc.weight.float() + dW1[target_task_idx, l].float(),
-                            mlp.c_fc.bias.float() + db1[target_task_idx, l].float(),
-                        )
-                        yt = F.linear(
-                            mlp.gelu(ut),
-                            mlp.c_proj.weight.float() + dW2[target_task_idx, l].float(),
-                            mlp.c_proj.bias.float() + db2[target_task_idx, l].float(),
-                        )
-                        x = x + blk.ls_2(yt).float()
+                    ut = F.linear(
+                        h_l,
+                        mlp.c_fc.weight.float() + dW1[t_idx, l].float(),
+                        mlp.c_fc.bias.float() + db1[t_idx, l].float(),
+                    )
+                    yt = F.linear(
+                        mlp.gelu(ut),
+                        mlp.c_proj.weight.float() + dW2[t_idx, l].float(),
+                        mlp.c_proj.bias.float() + db2[t_idx, l].float(),
+                    )
+                    x = x + blk.ls_2(yt).float()
                 xf = x.permute(1, 0, 2)
                 xf = xf.mean(dim=1) if v.global_average_pool else xf[:, 0]
                 xf = v.ln_post(xf)
                 if v.proj is not None:
                     xf = xf @ v.proj.float()
-                lg = head_t(xf)
-                return lg, h_tgt_cap
+                return head_t(xf).cpu()
 
-            lg_nat, _ = _run_clip_from_b4("native")
-            lg_tc, h_cap = _run_clip_from_b4("transcoder")
-            lg_can, _ = _run_clip_from_b4("canonical")
+            logits_tc.append(_tail_logits(df_t))
+            if verify_canonical:
+                q_l = model.to_canonical_q(ht)
+                df_c, _ = AdaptiveDiffTranscoder.forward_from_canonical_theta(
+                    q_l, ct, c_bias=c_bias, ungated_mask=ug_mask, include_bias=True, eps_tau=eps_tau
+                )
+                max_can_df_err = max(max_can_df_err, float((df_t - df_c).abs().max().item()))
+                logits_can.append(_tail_logits(df_c))
 
-            ht_chk = h_cap.permute(1, 0, 2).reshape(-1, 768)
-            df_t = model.forward(ht_chk, include_bias=True)
-            df_c, _ = AdaptiveDiffTranscoder.forward_from_canonical_theta(
-                model.to_canonical_q(ht_chk), ct, c_bias=c_bias, ungated_mask=ug_mask, include_bias=True, eps_tau=eps_tau
-            )
-            max_canon_h_err = max(max_canon_h_err, float((df_t - df_c).abs().max().item()))
-
-            logits_native.append(lg_nat.cpu())
-            logits_tc.append(lg_tc.cpu())
-            logits_can.append(lg_can.cpu())
-
-    lnat = torch.cat(logits_native, dim=0)
     ltc = torch.cat(logits_tc, dim=0)
-    lcan = torch.cat(logits_can, dim=0)
-    lbl = torch.cat(lbls_all, dim=0)
-
-    acc_nat = 100.0 * float((lnat.argmax(dim=-1) == lbl).float().mean().item())
-    acc_tc = 100.0 * float((ltc.argmax(dim=-1) == lbl).float().mean().item())
-    acc_can = 100.0 * float((lcan.argmax(dim=-1) == lbl).float().mean().item())
-    logit_max_diff = float((ltc - lcan).abs().max().item())
+    lnat = dev_cache["logits_native"]
+    lbl = dev_cache["labels"]
+    p_nat = F.softmax(lnat, dim=-1).clamp_min(1e-8)
+    log_p_tc = F.log_softmax(ltc, dim=-1)
+    kl_nat_tc = float((p_nat * (torch.log(p_nat) - log_p_tc)).sum(dim=-1).mean().item())
+    agree_pct = 100.0 * float((ltc.argmax(dim=-1) == lnat.argmax(dim=-1)).float().mean().item())
+    acc_nat = dev_cache["native_acc_pp"]
+    acc_tc = round(100.0 * float((ltc.argmax(dim=-1) == lbl).float().mean().item()), 3)
 
     out = {
-        "task": task,
-        "block": f"B{blocks[target_glob_l] + 1}",
-        "n_images": int(lbl.numel()),
+        "task": dev_cache["task"],
+        "block": dev_cache["block"],
+        "n_images": N,
         "strict_fp32_end_to_end": True,
-        "native_acc_pp": round(acc_nat, 3),
-        "transcoder_acc_pp": round(acc_tc, 3),
-        "canonical_theta_acc_pp": round(acc_can, 3),
+        "native_acc_pp": acc_nat,
+        "transcoder_acc_pp": acc_tc,
         "delta_pp": round(acc_tc - acc_nat, 4),
-        "canonical_dF_max_abs_err": float(max_canon_h_err),
-        "canonical_logit_max_abs_err": float(logit_max_diff),
+        "expert_prediction_agreement_pct": round(agree_pct, 3),
+        "kl_native_to_transcoder": round(kl_nat_tc, 6),
     }
-    if task == "Cars":
+    if verify_canonical:
+        lcan = torch.cat(logits_can, dim=0)
+        acc_can = round(100.0 * float((lcan.argmax(dim=-1) == lbl).float().mean().item()), 3)
+        out["canonical_theta_acc_pp"] = acc_can
+        out["canonical_dF_max_abs_err"] = float(max_can_df_err)
+        out["canonical_logit_max_abs_err"] = float((ltc - lcan).abs().max().item())
+    if dev_cache["task"] == "Cars":
         out["cars196_native"] = _cars_per_class_stats(lnat, lbl)
         out["cars196_transcoder"] = _cars_per_class_stats(ltc, lbl)
+    out["_logits_tc"] = ltc
     return out
 
 
+@torch.no_grad()
+def run_single_primitive_clip_interventions(
+    wrapper: FrozenCLIPMLPWrapper,
+    heads: dict,
+    experts: Dict[str, object],
+    dev_cache: dict,
+    model: AdaptiveDiffTranscoder,
+    ab_val_b: dict,
+    logits_base_tc: torch.Tensor,
+    device: torch.device,
+    bs: int = 32,
+) -> List[dict]:
+    """
+    Zero-ablate individual primitives inside Real CLIP Dev FP32 forward:
+      - Top-8 by I_global
+      - 4 median by I_global
+      - 4 low-frequency (act_rate < 0.05) sorted by I_max_img
+    Logs real downstream KL(base_tc || ablated) and accuracy shift.
+    """
+    ig = ab_val_b["I_global"].numpy()
+    im = ab_val_b["I_max_img"].numpy()
+    ar = ab_val_b["act_rate"].numpy()
+    K = int(model.K_cur)
+    order_g = np.argsort(ig)[::-1]
+
+    selected: List[Tuple[int, str]] = []
+    seen = set()
+    for idx in order_g[:8]:
+        ii = int(idx)
+        if ii not in seen:
+            selected.append((ii, "top8_global"))
+            seen.add(ii)
+    mid0 = max(0, K // 2 - 2)
+    for idx in order_g[mid0 : mid0 + 4]:
+        ii = int(idx)
+        if ii not in seen:
+            selected.append((ii, "median4_global"))
+            seen.add(ii)
+    low_mask = ar < 0.05
+    if low_mask.any():
+        low_cand = np.where(low_mask)[0]
+        low_ord = low_cand[np.argsort(im[low_cand])[::-1]]
+        for idx in low_ord[:4]:
+            ii = int(idx)
+            if ii not in seen:
+                selected.append((ii, "lowfreq_high_maximg"))
+                seen.add(ii)
+
+    p_tc = F.softmax(logits_base_tc, dim=-1).clamp_min(1e-8)
+    lbl = dev_cache["labels"]
+    acc_tc = 100.0 * float((logits_base_tc.argmax(dim=-1) == lbl).float().mean().item())
+    pids = model.primitive_id.detach().cpu().numpy()
+    sidx = model.source_native_index.detach().cpu().numpy()
+    stype = model.source_rw_type.detach().cpu().numpy()
+
+    results = []
+    for ii, cat in selected:
+        orig_s = float(model.s.data[ii].item())
+        model.s.data[ii] = 0.0
+        ev = eval_clip_from_dev_cache(wrapper, heads, experts, dev_cache, model, device, bs=bs, verify_canonical=False)
+        model.s.data[ii] = orig_s
+        l_ab = ev.pop("_logits_tc")
+        kl_ab = float((p_tc * (torch.log(p_tc) - F.log_softmax(l_ab, dim=-1))).sum(dim=-1).mean().item())
+        acc_ab = 100.0 * float((l_ab.argmax(dim=-1) == lbl).float().mean().item())
+        results.append({
+            "unit_idx": ii,
+            "primitive_id": int(pids[ii]),
+            "category": cat,
+            "source_native_index": int(sidx[ii]),
+            "source_rw_type": RW_TYPE_NAMES.get(int(stype[ii]), "unknown"),
+            "act_rate": round(float(ar[ii]), 5),
+            "I_global": round(float(ig[ii]), 6),
+            "I_max_img": round(float(im[ii]), 6),
+            "real_clip_kl_from_tc": round(kl_ab, 7),
+            "real_clip_delta_acc_pp": round(acc_ab - acc_tc, 4),
+        })
+    return results
+
+
 def make_m1_figure(report: dict, out_png: str) -> None:
-    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.5), dpi=160)
+    fig, axes = plt.subplots(2, 2, figsize=(14.0, 9.8), dpi=160)
     fig.suptitle(
-        f"MHRON 8.0 Stage I — M1 ({report['task']} {report['block']} Adaptive Sparse Differential Transcoder)",
+        f"MHRON 8.0 Stage I v1.1 — M1 ({report['task']} {report['block']} JumpReLU Differential Transcoder)",
         fontsize=13,
         fontweight="bold",
     )
 
-    # Panel A: Training & Adaptive Growth / Prune FVU Trajectory
+    # Panel A: Growth & Pruning Trajectory
     ax = axes[0, 0]
     val_hist = report["val_a_trajectory"]
     steps = [v["step"] for v in val_hist]
@@ -475,68 +659,82 @@ def make_m1_figure(report: dict, out_png: str) -> None:
     k_vals = [v["k_cur"] for v in val_hist]
     ax.plot(steps, fvu_own, "-o", color="#d95f02", lw=2.0, ms=4, label="val_a In-Dom Own FVU")
     ax.plot(steps, fvu_mul, "-s", color="#1b9e77", lw=1.8, ms=4, label="val_a Multi-Ctx FVU")
-    ax.axhline(0.17797, ls="--", color="#e6ab02", lw=1.5, label="7.3 Baseline Cars B10 (0.1780)")
-    ax.axhline(report["args"]["target_fvu"], ls=":", color="#555555", lw=1.4, label=f"Target ({report['args']['target_fvu']})")
+    ax.axhline(0.17797, ls="--", color="#e6ab02", lw=1.4, label="7.3 Cars B10 (0.1780)")
+    ax.axhline(report["args"]["target_fvu"], ls=":", color="#555555", lw=1.3, label=f"Target ({report['args']['target_fvu']})")
     ax2 = ax.twinx()
     ax2.step(steps, k_vals, where="post", color="#7570b3", alpha=0.55, lw=1.8, label="K_cur")
     ax2.set_ylabel("Capacity K_cur", color="#7570b3")
     ax.set_xlabel("Optimization Step")
-    ax.set_ylabel("val_a_fp FVU (v7.3 RelMSE)")
-    ax.set_title("A. Adaptive Growth & Pruning Trajectory")
+    ax.set_ylabel("val_a_fp FVU (RelMSE)")
+    ax.set_title(f"A. Adaptive Trajectory (K_final={report['k_final']}, gate={'PASS' if report['m1_gate_passed'] else 'FAIL'})")
     ax.grid(True, alpha=0.3)
     h1, l1 = ax.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
-    ax.legend(h1 + h2, l1 + l2, fontsize=8, loc="upper right")
+    ax.legend(h1 + h2, l1 + l2, fontsize=7.8, loc="upper right")
 
-    # Panel B: Final val_b_fp & Real CLIP Cars Dev Accuracy Comparison
+    # Panel B: JumpReLU Fidelity-Sparsity Pareto Sweep (FVU & CLIP Acc vs E[L0])
     ax = axes[0, 1]
-    clip_ev = report["real_clip_single_layer"]
-    vb_own = report["val_b_final"]["in_domain_own"]
-    vb_mul = report["val_b_final"]["multi_context"]
-    labels = ["7.3 Cars B10\n(64x64)", "8.0 Stage I\nIn-Dom Own", "8.0 Stage I\nMulti-Ctx"]
-    vals = [0.17797, vb_own["fvu_v73_relmse"], vb_mul["fvu_v73_relmse"]]
-    bars = ax.bar(labels, vals, color=["#e6ab02", "#d95f02", "#1b9e77"], width=0.55)
-    for b, v in zip(bars, vals):
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.005, f"{v:.4f}", ha="center", va="bottom", fontsize=9, fontweight="bold")
-    ax.set_ylabel("Independent val_b_fp RelMSE FVU")
-    ax.set_title(
-        f"B. Independent val_b_fp & Real CLIP FP32\n"
-        f"CarsDev={clip_ev['transcoder_acc_pp']:.2f}% (Native={clip_ev['native_acc_pp']:.2f}%, {clip_ev['delta_pp']:+.3f}pp)"
-    )
-    ax.set_ylim(0, max(vals) * 1.25 + 0.01)
-    ax.grid(True, axis="y", alpha=0.3)
+    sweep = report.get("sparsity_sweep", [])
+    if sweep:
+        l0s = [s["l0_mean"] for s in sweep]
+        fvu_s = [s["val_b_own_fvu"] for s in sweep]
+        accs = [s["real_clip_acc_pp"] for s in sweep]
+        ax.plot(l0s, fvu_s, "-o", color="#d95f02", lw=2.0, ms=5, label="val_b Own FVU")
+        for s in sweep:
+            ax.annotate(f"λ={s['lambda_sp']:.0e}", (s["l0_mean"], s["val_b_own_fvu"]), textcoords="offset points", xytext=(4, 5), fontsize=7.5)
+        ax_r = ax.twinx()
+        ax_r.plot(l0s, accs, "-^", color="#386cb0", lw=1.8, ms=5, label="Real CLIP Cars (%)")
+        ax_r.axhline(report["real_clip_single_layer"]["native_acc_pp"], ls="--", color="#555555", lw=1.2, label="Native FP32")
+        ax_r.set_ylabel("Real CLIP Cars Dev Acc (%)", color="#386cb0")
+        ax.set_xlabel("Expected Active Units E[L0]")
+        ax.set_ylabel("val_b Own FVU", color="#d95f02")
+        ax.set_title("B. JumpReLU Fidelity–Sparsity Pareto Curve")
+        ax.grid(True, alpha=0.3)
+        h1, l1 = ax.get_legend_handles_labels()
+        h2, l2 = ax_r.get_legend_handles_labels()
+        ax.legend(h1 + h2, l1 + l2, fontsize=8, loc="center right")
+    else:
+        ax.text(0.5, 0.5, "No Sparsity Sweep Data", ha="center", va="center")
 
-    # Panel C: Exact Ablation Importance & Activation Sparsity Distribution
+    # Panel C: Single-Primitive Real CLIP Intervention KL vs Local I_global
     ax = axes[1, 0]
-    ab_sum = report["final_unit_summary"]
-    ig = np.array(ab_sum["I_global_sorted"], dtype=np.float64)
-    im = np.array(ab_sum["I_max_img_sorted"], dtype=np.float64)
-    x_idx = np.arange(len(ig))
-    ax.semilogy(x_idx, np.clip(ig, 1e-9, None), color="#386cb0", lw=1.8, label="I_global (leave-1-out)")
-    ax.semilogy(x_idx, np.clip(im, 1e-9, None), color="#f0027f", lw=1.4, alpha=0.8, label="I_max_img (peak 1-img)")
-    ax.axhline(report["args"]["prune_i_global"], ls="--", color="#386cb0", alpha=0.6, lw=1.0)
-    ax.axhline(report["args"]["prune_i_max_img"], ls="--", color="#f0027f", alpha=0.6, lw=1.0)
-    ax.set_xlabel(f"Units sorted by I_global (K_final={len(ig)})")
-    ax.set_ylabel("Exact Local Ablation Delta-MSE (log)")
-    ax.set_title(
-        f"C. Unit Contribution Tail (E[L0]={vb_own['l0_mean']:.1f}/{len(ig)}, "
-        f"act_ratio={vb_own['l0_mean']/max(1, len(ig)):.3f})"
-    )
-    ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8.5, loc="upper right")
+    inter = report.get("single_primitive_interventions", [])
+    colors = {"read_shift": "#1b9e77", "write_shift": "#d95f02", "residual_syn": "#7570b3"}
+    if inter:
+        for rw_t in ("read_shift", "write_shift", "residual_syn"):
+            sub = [r for r in inter if r["source_rw_type"] == rw_t]
+            if sub:
+                ax.scatter(
+                    [max(1e-9, r["I_global"]) for r in sub],
+                    [max(1e-9, r["real_clip_kl_from_tc"]) for r in sub],
+                    c=colors[rw_t], s=50, alpha=0.85, label=rw_t, edgecolors="white",
+                )
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlabel("Local val_b Leave-1-Out I_global (log)")
+        ax.set_ylabel("Real CLIP Dev KL Shift (log)")
+        ax.set_title(
+            f"C. Single-Primitive Causal Check (CLIP agree={report['real_clip_single_layer']['expert_prediction_agreement_pct']:.1f}%)"
+        )
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=8.5, loc="lower right")
+    else:
+        ax.text(0.5, 0.5, "No Intervention Data", ha="center", va="center")
 
-    # Panel D: Differential lam_diff & Two-Sided tau Distributions
+    # Panel D: Threshold tau = exp(log_tau) & lam_diff Distributions
     ax = axes[1, 1]
+    ab_sum = report["final_unit_summary"]
     lam_vals = np.array(ab_sum["lam_diff_vals"], dtype=np.float64)
     tau_vals = np.array(ab_sum["tau_vals"], dtype=np.float64)
-    ax.hist(lam_vals, bins=24, range=(0.0, 1.5), color="#66a61e", alpha=0.75, edgecolor="white", label=f"lam_diff (med={np.median(lam_vals):.3f})")
+    vb_own = report["val_b_final"]["in_domain_own"]
+    ax.hist(lam_vals, bins=24, range=(0.0, 1.5), color="#66a61e", alpha=0.72, edgecolor="white", label=f"lam_diff (med={np.median(lam_vals):.3f})")
     ax_t = ax.twinx()
-    ax_t.hist(tau_vals, bins=24, range=(0.0, max(0.8, float(tau_vals.max()) + 0.05)), color="#7570b3", alpha=0.45, histtype="stepfilled", label=f"tau (med={np.median(tau_vals):.3f})")
+    ax_t.hist(tau_vals, bins=24, range=(0.0, max(0.3, float(tau_vals.max()) + 0.02)), color="#7570b3", alpha=0.45, histtype="stepfilled", label=f"tau=exp(log_tau) (med={np.median(tau_vals):.4f})")
     ax.set_xlabel("Parameter Value")
-    ax.set_ylabel("Unit Count (lam_diff)", color="#66a61e")
-    ax_t.set_ylabel("Unit Count (tau)", color="#7570b3")
+    ax.set_ylabel("Count (lam_diff)", color="#66a61e")
+    ax_t.set_ylabel("Count (tau)", color="#7570b3")
     ax.set_title(
-        f"D. Differential & Gate Params (lam>0.5: {float((lam_vals > 0.5).mean())*100:.1f}%, dead: {vb_own['dead_frac']*100:.2f}%)"
+        f"D. Params & Health (dead={vb_own['dead_frac']*100:.2f}%, >90%on={vb_own['always_on_gt90_frac']*100:.2f}%)"
     )
     ax.grid(True, alpha=0.25)
 
@@ -548,14 +746,14 @@ def make_m1_figure(report: dict, out_png: str) -> None:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--task", type=str, default="Cars", choices=list(TASKS_3))
-    p.add_argument("--block", type=int, default=10, help="1-indexed ViT block 5..12 (default 10 = B10)")
-    p.add_argument("--out_dir", type=str, default="/root/autodl-tmp/mhron_v80/results_m1_cars_b10")
+    p.add_argument("--block", type=int, default=10)
+    p.add_argument("--out_dir", type=str, default="/root/autodl-tmp/mhron_v80/results_m1_v11_cars_b10")
     p.add_argument("--probe_cache", type=str, default="/root/autodl-tmp/mhron_v70/cache/probe_b4_v71_stratified.pt")
     p.add_argument("--k_init", type=int, default=512)
     p.add_argument("--delta_k", type=int, default=256)
     p.add_argument("--target_fvu", type=float, default=0.03)
     p.add_argument("--k_safety_cap", type=int, default=4096)
-    p.add_argument("--lambda_sp", type=float, default=2e-6)
+    p.add_argument("--lambda_sp", type=float, default=5e-6)
     p.add_argument("--burnin_steps", type=int, default=250)
     p.add_argument("--gated_init_steps", type=int, default=350)
     p.add_argument("--grow_fit_steps", type=int, default=120)
@@ -567,6 +765,8 @@ def main() -> None:
     p.add_argument("--prune_max_frac", type=float, default=0.08)
     p.add_argument("--prune_recover_steps", type=int, default=120)
     p.add_argument("--max_prune_rounds", type=int, default=4)
+    p.add_argument("--run_sparsity_sweep", action="store_true", default=True)
+    p.add_argument("--sweep_steps", type=int, default=220)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--smoke", action="store_true")
     args = p.parse_args()
@@ -582,6 +782,7 @@ def main() -> None:
         args.max_grow_rounds = 1
         args.prune_recover_steps = 15
         args.max_prune_rounds = 1
+        args.sweep_steps = 20
 
     assert 5 <= int(args.block) <= 12
     target_glob_l = int(args.block) - 5
@@ -593,7 +794,7 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     t0 = time.time()
 
-    print(f"[MHRON 8.0 Stage I M1] task={args.task} block=B{args.block} (glob_l={target_glob_l}) device={device} smoke={args.smoke}", flush=True)
+    print(f"[MHRON 8.0 Stage I v1.1] task={args.task} block=B{args.block} (glob_l={target_glob_l}) device={device} smoke={args.smoke}", flush=True)
     enc, heads = load_clip_and_heads(TASKS_3, device=device)
     val_preprocess = enc.val_preprocess
     wrapper = FrozenCLIPMLPWrapper(enc.model.visual, block_indices=DEFAULT_BLOCKS).to(device)
@@ -604,7 +805,6 @@ def main() -> None:
     probe = build_or_load_probe_b4_v71(wrapper, val_preprocess, experts, device, cache_path=args.probe_cache)
     sampler = ClassBalancedQueueSampler(probe, split_key="train_rec", seed=args.seed)
 
-    # Pre-LN2 calibration + functional Read/Write importance on init_calib (same helper as 7.3)
     calib = _compute_pre_ln2_stats_and_native_bias(
         wrapper, base_mlp, probe, experts, [target_glob_l], device=device, use_v71_calib=True
     )
@@ -614,17 +814,58 @@ def main() -> None:
 
     val_a_cache = build_eval_cache_fp32(wrapper, probe, experts, "val_a_fp", target_task_idx, target_glob_l, device)
     val_b_cache = build_eval_cache_fp32(wrapper, probe, experts, "val_b_fp", target_task_idx, target_glob_l, device)
+    dev_cache = build_dev_fp32_cache(
+        wrapper, heads, val_preprocess, experts, target_task_idx, target_glob_l, device,
+        bs=32, max_imgs=(64 if args.smoke else None),
+    )
     print(
-        f"[Eval Caches FP32] val_a own={tuple(val_a_cache['in_domain_own']['h'].shape)}, "
-        f"multi={tuple(val_a_cache['multi_context']['h'].shape)} | "
-        f"val_b own={tuple(val_b_cache['in_domain_own']['h'].shape)}, "
-        f"f_read={float(f_read_lt[0, target_task_idx].item()):.4f}",
+        f"[Caches Ready] val_a={tuple(val_a_cache['in_domain_own']['h'].shape)} | "
+        f"val_b={tuple(val_b_cache['in_domain_own']['h'].shape)} | "
+        f"dev_fp32={dev_cache['n_images']} imgs (Native={dev_cache['native_acc_pp']:.3f}%)",
         flush=True,
     )
 
     ls2_l = base_mlp["ls2"][target_glob_l].detach().float()
     db2_raw_l = experts["db2"][target_task_idx, target_glob_l].detach().float()
-    model = AdaptiveDiffTranscoder(k_init=args.k_init, d_model=768, n_native=int(base_mlp["W1"].shape[1]), eps_tau=0.05).to(device)
+
+    # ------------------------------------------------------------------
+    # Ref 0: Exact 2*N_nat (6,144) Full Native Differential Verification
+    # ------------------------------------------------------------------
+    ref_full, n_clip_ref6144 = build_exact_native_differential_reference(
+        ln2_w=calib["ln2_w"][0],
+        ln2_b=calib["ln2_b"][0],
+        h_bar_mean=calib["h_bar_means"][0],
+        h_bar_rms=calib["h_bar_rms"][0],
+        ls2=ls2_l,
+        db2_raw=db2_raw_l,
+        W1_base=base_mlp["W1"][target_glob_l],
+        b1_base=base_mlp["b1"][target_glob_l],
+        W2_base=base_mlp["W2"][target_glob_l],
+        dW1_task=experts["dW1"][target_task_idx, target_glob_l],
+        db1_task=experts["db1"][target_task_idx, target_glob_l],
+        dW2_task=experts["dW2"][target_task_idx, target_glob_l],
+        source_expert=args.task,
+        source_block=f"B{args.block}",
+    )
+    with torch.no_grad():
+        h_ref_v = val_b_cache["in_domain_own"]["h"][:32].to(device)
+        df_ref_true = val_b_cache["in_domain_own"]["dF"][:32].to(device)
+        df_ref_pred = ref_full.forward(h_ref_v, include_bias=True)
+        ref0_max_abs = float((df_ref_true - df_ref_pred).abs().max().item())
+        ref0_rel_err = float(((df_ref_true - df_ref_pred).norm() / df_ref_true.norm().clamp_min(1e-8)).item())
+    del ref_full
+    print(f"[Ref 0: Exact 6,144 Native Diff] max_abs={ref0_max_abs:.2e} rel_err={ref0_rel_err:.2e} would_clip={n_clip_ref6144}", flush=True)
+
+    # ------------------------------------------------------------------
+    # Init Model & Calibration + Ref 1 (Zero-Training Init Baseline)
+    # ------------------------------------------------------------------
+    model = AdaptiveDiffTranscoder(
+        k_init=args.k_init,
+        d_model=768,
+        n_native=int(base_mlp["W1"].shape[1]),
+        source_expert=args.task,
+        source_block=f"B{args.block}",
+    ).to(device)
     init_info = model.init_from_native_rw_(
         ln2_w=calib["ln2_w"][0],
         ln2_b=calib["ln2_b"][0],
@@ -644,7 +885,10 @@ def main() -> None:
         f_read=float(f_read_lt[0, target_task_idx].item()),
         seed=args.seed,
     )
-    print(f"[Init] {init_info}", flush=True)
+    tau_calib_init = model.calibrate_tau_and_eps_(val_a_cache["in_domain_own"]["h"][:32])
+    ab_ref1_init = model.compute_exact_ablation_scores(val_b_cache["in_domain_own"]["h"], val_b_cache["in_domain_own"]["dF"])
+    ref1_init = {"k": int(args.k_init), "val_b_own_fvu": round(ab_ref1_init["fvu_v73_relmse"], 6)}
+    print(f"[Init] {init_info} | tau_calib={tau_calib_init} | Ref1(K={args.k_init}) fvu={ref1_init['val_b_own_fvu']}", flush=True)
 
     opt, lr_spec = build_stage1_optimizer(model)
     base_lrs = [lr for _, lr in lr_spec]
@@ -664,22 +908,22 @@ def main() -> None:
             "phase": phase_tag,
             "split": split_tag,
             "k_cur": int(model.K_cur),
-            "in_domain_own": {k: own_res[k] for k in ("fvu_v73_relmse", "fvu_centered", "l0_mean", "dead_frac")},
-            "multi_context": {k: mul_res[k] for k in ("fvu_v73_relmse", "fvu_centered", "l0_mean", "dead_frac")},
+            "in_domain_own": {k: own_res[k] for k in ("fvu_v73_relmse", "fvu_centered", "l0_mean", "dead_frac", "always_on_gt90_frac")},
+            "multi_context": {k: mul_res[k] for k in ("fvu_v73_relmse", "fvu_centered", "l0_mean", "dead_frac", "always_on_gt90_frac")},
         }
         print(
             f"  [Eval {split_tag} step={step_now:4d} {phase_tag}] K={model.K_cur} "
             f"own_fvu={own_res['fvu_v73_relmse']:.5f}(ctr={own_res['fvu_centered']:.5f}) "
-            f"multi_fvu={mul_res['fvu_v73_relmse']:.5f} L0={own_res['l0_mean']:.1f} dead={own_res['dead_frac']*100:.2f}%",
+            f"multi_fvu={mul_res['fvu_v73_relmse']:.5f} L0={own_res['l0_mean']:.1f} "
+            f"dead={own_res['dead_frac']*100:.2f}% >90%={own_res['always_on_gt90_frac']*100:.1f}%",
             flush=True,
         )
         return rec
 
-    # Step 0 baseline check
     val_a_history.append(_eval_val(val_a_cache, "val_a_fp", 0, "init"))
 
     # ------------------------------------------------------------------
-    # Phase 1: Burn-in (ungated) -> Gated Initial Training with L0 ramp
+    # Phase 1: Burn-in (ungated) -> Calibrate JumpReLU log_tau & eps_tau -> Gated Initial Training
     # ------------------------------------------------------------------
     model.ungated_mask.fill_(True)
     g_step, h1 = run_train_steps(
@@ -690,6 +934,8 @@ def main() -> None:
     train_history.extend(h1)
     val_a_history.append(_eval_val(val_a_cache, "val_a_fp", g_step, "p1_burnin"))
 
+    tau_calib_post_burnin = model.calibrate_tau_and_eps_(val_a_cache["in_domain_own"]["h"][:32])
+    print(f"[Calib Post-Burnin] {tau_calib_post_burnin}", flush=True)
     model.ungated_mask.fill_(False)
     g_step, h2 = run_train_steps(
         model, opt, base_lrs, sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
@@ -700,8 +946,11 @@ def main() -> None:
     cur_val = _eval_val(val_a_cache, "val_a_fp", g_step, "p1_gated")
     val_a_history.append(cur_val)
 
+    best_fvu_seen = cur_val["in_domain_own"]["fvu_v73_relmse"]
+    best_snap = model.snapshot_state()
+
     # ------------------------------------------------------------------
-    # Phase 2: Adaptive Residual-Driven Growth Loop
+    # Phase 2: Adaptive Residual-Driven Growth with Universal Convergence Check & Rollback
     # ------------------------------------------------------------------
     consec_small_gain = 0
     hit_safety_cap = False
@@ -715,12 +964,12 @@ def main() -> None:
             print(f"[Growth Stop] reached safety guard line K={model.K_cur} >= {args.k_safety_cap}", flush=True)
             break
 
-        # Check convergence before growing when already close to target (only in full mode)
-        if not args.smoke and len(val_a_history) >= 2 and cur_fvu < 0.08:
+        # Universal convergence check before growing (Section VI)
+        if not args.smoke and len(val_a_history) >= 2:
             prev_fvu = val_a_history[-2]["in_domain_own"]["fvu_v73_relmse"]
             for _settle in range(2):
-                if (prev_fvu - cur_fvu) > 0.005:
-                    print(f"  [Pre-Grow Settle] delta={prev_fvu - cur_fvu:.5f} > 0.005; training 150 more steps...", flush=True)
+                if (prev_fvu - cur_fvu) > 0.004:
+                    print(f"  [Pre-Grow Settle] delta={prev_fvu - cur_fvu:.5f} > 0.004; training 150 more steps...", flush=True)
                     prev_fvu = cur_fvu
                     g_step, hs = run_train_steps(
                         model, opt, base_lrs, sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
@@ -731,18 +980,23 @@ def main() -> None:
                     cur_val = _eval_val(val_a_cache, "val_a_fp", g_step, f"p2_settle{g_round+1}")
                     val_a_history.append(cur_val)
                     cur_fvu = cur_val["in_domain_own"]["fvu_v73_relmse"]
+                    if cur_fvu < best_fvu_seen:
+                        best_fvu_seen = cur_fvu
+                        best_snap = model.snapshot_state()
                 else:
                     break
 
         if cur_fvu <= args.target_fvu:
             break
-
         add_k = min(int(args.delta_k), int(args.k_safety_cap) - model.K_cur)
         if add_k <= 0:
             hit_safety_cap = True
             break
 
-        # Gather 24-img residual batch from train_rec (12 own, 6 base, 3 other0, 3 other1)
+        pre_grow_snap = model.snapshot_state()
+        pre_grow_opt_sd = copy.deepcopy(opt.state_dict())
+        pre_grow_fvu = cur_fvu
+
         with torch.no_grad():
             h_res, df_res = sample_train_contexts_fp32(
                 sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
@@ -750,7 +1004,6 @@ def main() -> None:
             )
             model.eval()
             R_res = df_res - model.forward(h_res, include_bias=True)
-            pre_grow_fvu = cur_fvu
             old_k, new_k, ginfo = model.grow_from_residual_(
                 h_res, R_res,
                 W1_base=base_mlp["W1"][target_glob_l],
@@ -765,7 +1018,6 @@ def main() -> None:
             sync_optimizer_after_resize_(opt, model, old_k, keep_mask=None)
         print(f"[Growth Round {g_round+1}] {ginfo}", flush=True)
 
-        # Step A: Fit ONLY new units (ungated) against residual while 0..old_k strictly frozen
         g_step, hg1 = run_train_steps(
             model, opt, base_lrs, sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
             n_steps=args.grow_fit_steps, global_step=g_step, total_warmup_steps=warmup_steps,
@@ -774,7 +1026,6 @@ def main() -> None:
         )
         train_history.extend(hg1)
 
-        # Step B: Unfreeze all, keep new units ungated briefly
         g_step, hg2 = run_train_steps(
             model, opt, base_lrs, sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
             n_steps=args.grow_unfreeze_ug_steps, global_step=g_step, total_warmup_steps=warmup_steps,
@@ -783,7 +1034,6 @@ def main() -> None:
         )
         train_history.extend(hg2)
 
-        # Step C: Enable gating on new units + joint L0 sparsity
         model.ungated_mask.fill_(False)
         g_step, hg3 = run_train_steps(
             model, opt, base_lrs, sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
@@ -792,18 +1042,33 @@ def main() -> None:
             log_prefix=f"p2_g{g_round+1}_joint", log_every=100, t0=t0,
         )
         train_history.extend(hg3)
-        cur_val = _eval_val(val_a_cache, "val_a_fp", g_step, f"p2_g{g_round+1}_end")
-        val_a_history.append(cur_val)
-        post_grow_fvu = cur_val["in_domain_own"]["fvu_v73_relmse"]
+        post_val = _eval_val(val_a_cache, "val_a_fp", g_step, f"p2_g{g_round+1}_end")
+        post_grow_fvu = post_val["in_domain_own"]["fvu_v73_relmse"]
         gain = pre_grow_fvu - post_grow_fvu
+
+        # Growth acceptance gate (Section 5.2): rollback & stop if growth degraded val_a FVU
+        if post_grow_fvu > pre_grow_fvu + 1e-4:
+            print(f"[Growth Rollback] Round {g_round+1} degraded val_a FVU {pre_grow_fvu:.5f} -> {post_grow_fvu:.5f}; ROLLBACK & stop growth.", flush=True)
+            model.restore_state(pre_grow_snap)
+            opt, lr_spec = build_stage1_optimizer(model)
+            opt.load_state_dict(pre_grow_opt_sd)
+            growth_events.append({
+                "round": g_round + 1, "status": "rollback", "old_k": old_k, "new_k": new_k,
+                "pre_grow_val_a_own_fvu": round(pre_grow_fvu, 6), "post_grow_val_a_own_fvu": round(post_grow_fvu, 6),
+                "fvu_reduction": round(gain, 6),
+            })
+            break
+
+        cur_val = post_val
+        val_a_history.append(cur_val)
+        if post_grow_fvu < best_fvu_seen:
+            best_fvu_seen = post_grow_fvu
+            best_snap = model.snapshot_state()
         growth_events.append({
-            "round": g_round + 1,
-            "old_k": old_k,
-            "new_k": new_k,
-            "n_nat_added": ginfo["n_nat_added"],
-            "n_res_added": ginfo["n_res_added"],
-            "pre_grow_val_a_own_fvu": round(pre_grow_fvu, 6),
-            "post_grow_val_a_own_fvu": round(post_grow_fvu, 6),
+            "round": g_round + 1, "status": "accepted", "old_k": old_k, "new_k": new_k,
+            "n_nat_added": ginfo["n_nat_added"], "n_res_added": ginfo["n_res_added"],
+            "n_gain_clipped": ginfo["n_gain_clipped"],
+            "pre_grow_val_a_own_fvu": round(pre_grow_fvu, 6), "post_grow_val_a_own_fvu": round(post_grow_fvu, 6),
             "fvu_reduction": round(gain, 6),
         })
         if gain < 0.0015:
@@ -811,11 +1076,33 @@ def main() -> None:
         else:
             consec_small_gain = 0
         if consec_small_gain >= 2:
-            print(f"[Growth Stop] 2 consecutive growth rounds had gain < 0.0015 (gain={gain:.5f}); saturated.", flush=True)
+            print(f"[Growth Stop] 2 consecutive rounds gain < 0.0015 (gain={gain:.5f}); saturated.", flush=True)
             break
 
+    # Restore best validation checkpoint from Phase 2 if final round ended slightly higher
+    if cur_val["in_domain_own"]["fvu_v73_relmse"] > best_fvu_seen + 1e-6:
+        print(f"[Restore Best] restoring best_snap with val_a_own={best_fvu_seen:.5f}", flush=True)
+        model.restore_state(best_snap)
+        opt, lr_spec = build_stage1_optimizer(model)
+
+    # Zero-training Ref 1 at matched final K_cur before pruning
+    with torch.no_grad():
+        m_ref1_k = AdaptiveDiffTranscoder(k_init=model.K_cur, d_model=768, n_native=int(base_mlp["W1"].shape[1])).to(device)
+        m_ref1_k.init_from_native_rw_(
+            ln2_w=calib["ln2_w"][0], ln2_b=calib["ln2_b"][0], h_bar_mean=calib["h_bar_means"][0], h_bar_rms=calib["h_bar_rms"][0],
+            ls2=ls2_l, db2_raw=db2_raw_l, dF_rms=float(calib["dF_vec_rms"][0].item()),
+            W1_base=base_mlp["W1"][target_glob_l], b1_base=base_mlp["b1"][target_glob_l], W2_base=base_mlp["W2"][target_glob_l],
+            dW1_task=experts["dW1"][target_task_idx, target_glob_l], db1_task=experts["db1"][target_task_idx, target_glob_l], dW2_task=experts["dW2"][target_task_idx, target_glob_l],
+            I_read_m=I_read_ltm[0, target_task_idx], I_write_m=I_write_ltm[0, target_task_idx],
+            f_read=float(f_read_lt[0, target_task_idx].item()), seed=args.seed,
+        )
+        ab_ref1_k = m_ref1_k.compute_exact_ablation_scores(val_b_cache["in_domain_own"]["h"], val_b_cache["in_domain_own"]["dF"])
+        ref1_matched_k = {"k": int(model.K_cur), "val_b_own_fvu": round(ab_ref1_k["fvu_v73_relmse"], 6)}
+        del m_ref1_k
+    print(f"[Ref 1 Matched-K={ref1_matched_k['k']} Zero-Train] val_b own_fvu={ref1_matched_k['val_b_own_fvu']}", flush=True)
+
     # ------------------------------------------------------------------
-    # Phase 3: Small-Batch Exact-Ablation Pruning with Rollback Guard
+    # Phase 3: Small-Batch Exact-Ablation Pruning with Dual-Context Rollback Guard
     # ------------------------------------------------------------------
     model.ungated_mask.fill_(False)
     for p_round in range(args.max_prune_rounds):
@@ -823,6 +1110,7 @@ def main() -> None:
         ab_own = model.compute_exact_ablation_scores(val_a_cache["in_domain_own"]["h"], val_a_cache["in_domain_own"]["dF"])
         ab_mul = model.compute_exact_ablation_scores(val_a_cache["multi_context"]["h"], val_a_cache["multi_context"]["dF"])
         pre_own_fvu = ab_own["fvu_v73_relmse"]
+        pre_mul_fvu = ab_mul["fvu_v73_relmse"]
         K_now = model.K_cur
         cand_mask = (
             (ab_own["I_global"] < args.prune_i_global)
@@ -830,11 +1118,11 @@ def main() -> None:
             & (ab_mul["I_global"] < args.prune_i_global)
         )
         n_cand = int(cand_mask.sum().item())
-        if n_cand == 0 or K_now <= 64:
+        if n_cand == 0 or K_now <= 1:
             print(f"[Prune Round {p_round+1}] 0 safe candidates; stopping prune.", flush=True)
             break
 
-        max_drop = max(1, int(math.floor(K_now * float(args.prune_max_frac))))
+        max_drop = min(K_now - 1, max(1, int(math.floor(K_now * float(args.prune_max_frac)))))
         cand_idx = torch.nonzero(cand_mask, as_tuple=False).view(-1)
         order = torch.argsort(ab_own["I_global"][cand_idx], descending=False)
         drop_idx = cand_idx[order[:max_drop]]
@@ -847,13 +1135,15 @@ def main() -> None:
         sync_optimizer_after_resize_(opt, model, old_k, keep_mask=keep_mask)
 
         imm_own = model.compute_exact_ablation_scores(val_a_cache["in_domain_own"]["h"], val_a_cache["in_domain_own"]["dF"])
-        imm_delta = imm_own["fvu_v73_relmse"] - pre_own_fvu
-        if imm_delta > 0.003:
-            print(f"  [Prune Rollback-Immediate] drop={len(drop_idx)} imm_delta={imm_delta:+.5f} > 0.003 -> ROLLBACK", flush=True)
+        imm_mul = model.compute_exact_ablation_scores(val_a_cache["multi_context"]["h"], val_a_cache["multi_context"]["dF"])
+        imm_d_own = imm_own["fvu_v73_relmse"] - pre_own_fvu
+        imm_d_mul = imm_mul["fvu_v73_relmse"] - pre_mul_fvu
+        if imm_d_own > 0.003 or imm_d_mul > 0.004:
+            print(f"  [Prune Rollback-Immediate] drop={len(drop_idx)} own={imm_d_own:+.5f} multi={imm_d_mul:+.5f} -> ROLLBACK", flush=True)
             model.restore_state(snap_m)
             opt, lr_spec = build_stage1_optimizer(model)
             opt.load_state_dict(snap_opt)
-            prune_events.append({"round": p_round + 1, "status": "rollback_immediate", "n_drop_attempted": len(drop_idx), "imm_delta": round(imm_delta, 6)})
+            prune_events.append({"round": p_round + 1, "status": "rollback_immediate", "n_drop_attempted": len(drop_idx), "imm_delta_own": round(imm_d_own, 6), "imm_delta_multi": round(imm_d_mul, 6)})
             break
 
         g_step, hp = run_train_steps(
@@ -863,28 +1153,72 @@ def main() -> None:
         )
         train_history.extend(hp)
         post_val = _eval_val(val_a_cache, "val_a_fp", g_step, f"p3_prune{p_round+1}")
-        post_delta = post_val["in_domain_own"]["fvu_v73_relmse"] - pre_own_fvu
-        if post_delta > 0.002:
-            print(f"  [Prune Rollback-PostRecover] drop={len(drop_idx)} post_delta={post_delta:+.5f} > 0.002 -> ROLLBACK", flush=True)
+        post_d_own = post_val["in_domain_own"]["fvu_v73_relmse"] - pre_own_fvu
+        post_d_mul = post_val["multi_context"]["fvu_v73_relmse"] - pre_mul_fvu
+        if post_d_own > 0.002 or post_d_mul > 0.003:
+            print(f"  [Prune Rollback-PostRecover] drop={len(drop_idx)} own={post_d_own:+.5f} multi={post_d_mul:+.5f} -> ROLLBACK", flush=True)
             model.restore_state(snap_m)
             opt, lr_spec = build_stage1_optimizer(model)
             opt.load_state_dict(snap_opt)
-            prune_events.append({"round": p_round + 1, "status": "rollback_post", "n_drop_attempted": len(drop_idx), "post_delta": round(post_delta, 6)})
+            prune_events.append({"round": p_round + 1, "status": "rollback_post", "n_drop_attempted": len(drop_idx), "post_delta_own": round(post_d_own, 6), "post_delta_multi": round(post_d_mul, 6)})
             break
 
         val_a_history.append(post_val)
         prune_events.append({
-            "round": p_round + 1,
-            "status": "accepted",
-            "old_k": old_k,
-            "new_k": new_k,
-            "n_dropped": int(len(drop_idx)),
-            "imm_delta": round(imm_delta, 6),
-            "post_delta": round(post_delta, 6),
+            "round": p_round + 1, "status": "accepted", "old_k": old_k, "new_k": new_k,
+            "n_dropped": int(len(drop_idx)), "imm_delta_own": round(imm_d_own, 6), "post_delta_own": round(post_d_own, 6),
         })
 
     # ------------------------------------------------------------------
-    # Phase 4: Freeze, Canonical Export & Verify, Independent val_b_fp & FP32 CLIP Dev Eval
+    # Phase 3B: JumpReLU Fidelity-Sparsity Pareto Sweep (incl. Ref 2 lambda_sp=0)
+    # ------------------------------------------------------------------
+    sparsity_sweep: List[dict] = []
+    if args.run_sparsity_sweep:
+        base_m_snap = model.snapshot_state()
+        base_opt_sd = copy.deepcopy(opt.state_dict())
+        lam_grid = [0.0, 1e-5] if args.smoke else [0.0, 2e-6, 1e-5, 3e-5, 1e-4]
+        print(f"[Sparsity Sweep] grid={lam_grid} steps={args.sweep_steps}", flush=True)
+        for lam_cand in lam_grid:
+            model.restore_state(base_m_snap)
+            opt_sw, sw_spec = build_stage1_optimizer(model)
+            opt_sw.load_state_dict(base_opt_sd)
+            sw_lrs = [lr for _, lr in sw_spec]
+            _, _ = run_train_steps(
+                model, opt_sw, sw_lrs, sampler, wrapper, probe, experts, target_task_idx, target_glob_l, device,
+                n_steps=args.sweep_steps, global_step=warmup_steps + 1, total_warmup_steps=warmup_steps,
+                lambda_sp=lam_cand, lam_sp_start=lam_cand, log_prefix=f"sw_{lam_cand:.0e}", log_every=args.sweep_steps, t0=t0,
+            )
+            model.eval()
+            ab_sw_own = model.compute_exact_ablation_scores(val_b_cache["in_domain_own"]["h"], val_b_cache["in_domain_own"]["dF"])
+            ab_sw_mul = model.compute_exact_ablation_scores(val_b_cache["multi_context"]["h"], val_b_cache["multi_context"]["dF"])
+            ev_sw = eval_clip_from_dev_cache(wrapper, heads, experts, dev_cache, model, device, bs=32, verify_canonical=False)
+            ev_sw.pop("_logits_tc", None)
+            tau_sw = model.effective_tau().detach().cpu().numpy()
+            k_active = int((ab_sw_own["act_rate"].numpy() >= 1e-4).sum())
+            row = {
+                "lambda_sp": float(lam_cand),
+                "k_cur": int(model.K_cur),
+                "k_active": k_active,
+                "l0_mean": round(float(ab_sw_own["l0_mean"]), 3),
+                "l0_over_k": round(float(ab_sw_own["l0_mean"]) / max(1, int(model.K_cur)), 5),
+                "dead_frac": round(float(ab_sw_own["dead_frac"]), 5),
+                "always_on_gt90_frac": round(float(ab_sw_own["always_on_gt90_frac"]), 5),
+                "tau_med": round(float(np.median(tau_sw)), 6),
+                "val_b_own_fvu": round(float(ab_sw_own["fvu_v73_relmse"]), 6),
+                "val_b_multi_fvu": round(float(ab_sw_mul["fvu_v73_relmse"]), 6),
+                "real_clip_acc_pp": ev_sw["transcoder_acc_pp"],
+                "real_clip_delta_pp": ev_sw["delta_pp"],
+                "expert_pred_agreement_pct": ev_sw["expert_prediction_agreement_pct"],
+                "real_clip_kl": ev_sw["kl_native_to_transcoder"],
+            }
+            sparsity_sweep.append(row)
+            print(f"  [Sweep lam={lam_cand:.0e}] {row}", flush=True)
+        model.restore_state(base_m_snap)
+        opt, lr_spec = build_stage1_optimizer(model)
+        opt.load_state_dict(base_opt_sd)
+
+    # ------------------------------------------------------------------
+    # Phase 4: Freeze, Canonical Export & Verify, Final Audit, & Single-Primitive Interventions
     # ------------------------------------------------------------------
     for param in model.parameters():
         param.requires_grad_(False)
@@ -905,26 +1239,33 @@ def main() -> None:
         vb_gate_match = float((~flips).float().mean().item())
         vb_n_flips = int(flips.sum().item())
         vb_max_flip_margin = (
-            float((det_vb_m["r"].abs() - model.tau.view(1, 1, -1)).abs()[flips].max().item())
-            if vb_n_flips > 0
-            else 0.0
+            float((det_vb_m["r"].abs() - det_vb_m["tau"].view(1, 1, -1)).abs()[flips].max().item())
+            if vb_n_flips > 0 else 0.0
         )
-        away_tok = ((det_vb_m["r"].abs() - model.tau.view(1, 1, -1)).abs() > 1e-4).all(dim=-1)
+        away_tok = ((det_vb_m["r"].abs() - det_vb_m["tau"].view(1, 1, -1)).abs() > 1e-4).all(dim=-1)
         vb_away_max_abs = float((df_vb_m - df_vb_c)[away_tok].abs().max().item()) if bool(away_tok.any().item()) else vb_can_max_abs
 
     ab_vb_own = model.compute_exact_ablation_scores(val_b_cache["in_domain_own"]["h"], val_b_cache["in_domain_own"]["dF"])
     ab_vb_mul = model.compute_exact_ablation_scores(val_b_cache["multi_context"]["h"], val_b_cache["multi_context"]["dF"])
 
-    clip_eval = evaluate_real_clip_single_layer_fp32(
-        wrapper, heads, val_preprocess, experts, target_task_idx, target_glob_l, model, device,
-        bs=32, max_imgs=(64 if args.smoke else None),
+    clip_eval = eval_clip_from_dev_cache(wrapper, heads, experts, dev_cache, model, device, bs=32, verify_canonical=True)
+    logits_base_tc = clip_eval.pop("_logits_tc")
+    interventions = run_single_primitive_clip_interventions(
+        wrapper, heads, experts, dev_cache, model, ab_vb_own, logits_base_tc, device, bs=32
+    )
+
+    m1_gate_passed = bool(
+        ab_vb_own["fvu_v73_relmse"] <= 0.05
+        and abs(clip_eval["delta_pp"]) <= 0.3
+        and vb_away_max_abs < 1e-4
     )
     print(
-        f"[Stage I Final Audit] K_final={model.K_cur} | val_b own_fvu={ab_vb_own['fvu_v73_relmse']:.5f} "
-        f"(ctr={ab_vb_own['fvu_centered']:.5f}) multi_fvu={ab_vb_mul['fvu_v73_relmse']:.5f} | "
+        f"[Stage I v1.1 Final] K_final={model.K_cur} prov={model.provenance_summary()} | "
+        f"val_b own={ab_vb_own['fvu_v73_relmse']:.5f} multi={ab_vb_mul['fvu_v73_relmse']:.5f} | "
         f"L0={ab_vb_own['l0_mean']:.2f} ({ab_vb_own['l0_mean']/max(1, model.K_cur):.4f}) | "
         f"RealCLIP {clip_eval['task']}={clip_eval['transcoder_acc_pp']:.3f}% (Native={clip_eval['native_acc_pp']:.3f}%, "
-        f"delta={clip_eval['delta_pp']:+.4f}pp) | can_err={vb_can_max_abs:.2e}/{clip_eval['canonical_dF_max_abs_err']:.2e}",
+        f"delta={clip_eval['delta_pp']:+.4f}pp, agree={clip_eval['expert_prediction_agreement_pct']:.2f}%, kl={clip_eval['kl_native_to_transcoder']:.5f}) | "
+        f"gate_passed={m1_gate_passed}",
         flush=True,
     )
 
@@ -934,6 +1275,7 @@ def main() -> None:
         "block": f"B{args.block}",
         "target_task_idx": target_task_idx,
         "target_glob_l": target_glob_l,
+        "m1_gate_passed": m1_gate_passed,
         "k_final": int(model.K_cur),
         "state_dict": model.state_dict(),
         "canonical_theta": canonical_theta,
@@ -943,6 +1285,9 @@ def main() -> None:
         "ls2": model.ls2.detach().cpu(),
         "h_bar_mean": model.h_bar_mean.detach().cpu(),
         "h_bar_rms": model.h_bar_rms.detach().cpu(),
+        "primitive_id": model.primitive_id.detach().cpu(),
+        "source_native_index": model.source_native_index.detach().cpu(),
+        "source_rw_type": model.source_rw_type.detach().cpu(),
         "I_global_val_b_own": ab_vb_own["I_global"],
         "I_max_img_val_b_own": ab_vb_own["I_max_img"],
         "act_rate_val_b_own": ab_vb_own["act_rate"],
@@ -953,12 +1298,16 @@ def main() -> None:
     ckpt_sha = sha256_file(ckpt_path)
 
     lam_np = model.lam_diff.detach().cpu().numpy()
-    tau_np = model.tau.detach().cpu().numpy()
+    tau_np = model.effective_tau().detach().cpu().numpy()
+    ar_np = ab_vb_own["act_rate"].numpy()
     ig_sorted = np.sort(ab_vb_own["I_global"].numpy())[::-1]
     im_sorted = ab_vb_own["I_max_img"].numpy()[np.argsort(ab_vb_own["I_global"].numpy())[::-1]]
 
     report = {
-        "milestone": "MHRON_8.0_Stage1_M1",
+        "milestone": "MHRON_8.0_Stage1_v1.1_M1",
+        "m1_gate_passed": m1_gate_passed,
+        "training_probe_precision": "FP32_over_BF16_B4_cache",
+        "clip_dev_eval_precision": "strict_FP32_end_to_end",
         "task": args.task,
         "block": f"B{args.block}",
         "git_commit": get_git_commit(_HERE),
@@ -968,16 +1317,27 @@ def main() -> None:
         "peak_vram_gb": round(float(torch.cuda.max_memory_allocated(device) / (1024 ** 3)), 3) if torch.cuda.is_available() else 0.0,
         "args": vars(args),
         "init_info": init_info,
+        "tau_calibration": {"init": tau_calib_init, "post_burnin": tau_calib_post_burnin},
+        "ref0_exact_native_6144": {
+            "max_abs_err": ref0_max_abs,
+            "rel_err": ref0_rel_err,
+            "would_clip_at_005_64": n_clip_ref6144,
+        },
+        "ref1_zero_training_native_energy": {"init_k": ref1_init, "matched_k": ref1_matched_k},
+        "provenance_summary": model.provenance_summary(),
         "hit_safety_cap": bool(hit_safety_cap),
         "k_final": int(model.K_cur),
         "growth_events": growth_events,
         "prune_events": prune_events,
         "val_a_trajectory": val_a_history,
         "val_b_final": {
-            "in_domain_own": {k: round(float(ab_vb_own[k]), 6) for k in ("fvu_v73_relmse", "fvu_centered", "l0_mean", "dead_frac")},
-            "multi_context": {k: round(float(ab_vb_mul[k]), 6) for k in ("fvu_v73_relmse", "fvu_centered", "l0_mean", "dead_frac")},
+            "in_domain_own": {k: round(float(ab_vb_own[k]), 6) for k in ("fvu_v73_relmse", "fvu_centered", "l0_mean", "dead_frac", "always_on_gt90_frac")},
+            "multi_context": {k: round(float(ab_vb_mul[k]), 6) for k in ("fvu_v73_relmse", "fvu_centered", "l0_mean", "dead_frac", "always_on_gt90_frac")},
             "l0_over_k_final_own": round(float(ab_vb_own["l0_mean"]) / max(1, int(model.K_cur)), 6),
         },
+        "act_rate_quantiles_val_b_own": _quantiles_summary(ar_np),
+        "sparsity_sweep": sparsity_sweep,
+        "single_primitive_interventions": interventions,
         "canonical_verify": {
             "val_b_max_abs_err": vb_can_max_abs,
             "val_b_rel_err": vb_can_rel_err,
@@ -994,10 +1354,7 @@ def main() -> None:
             "lam_med": round(float(np.median(lam_np)), 4),
             "lam_frac_eq_0": round(float((lam_np < 1e-6).mean()), 4),
             "lam_frac_gt_05": round(float((lam_np > 0.5).mean()), 4),
-            "tau_mean": round(float(tau_np.mean()), 4),
-            "tau_med": round(float(np.median(tau_np)), 4),
-            "tau_p90": round(float(np.percentile(tau_np, 90)), 4),
-            "tau_max": round(float(tau_np.max()), 4),
+            "tau_quantiles": _quantiles_summary(tau_np),
         },
         "final_unit_summary": {
             "I_global_sorted": [float(x) for x in ig_sorted.tolist()],
