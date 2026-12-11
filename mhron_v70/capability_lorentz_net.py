@@ -368,8 +368,9 @@ class LayerCapabilityBank(nn.Module):
         l0_eff = l0_raw * s_act[:, None, :, :].to(u_pre.dtype)
 
         g_cap, g_hard, r_cap = self._gate_from_a(a, cap_mask=cap_mask)
-        l0_used = g_cap.unsqueeze(-1) * l0_eff
-        l0_used_hard = g_hard.unsqueeze(-1) * l0_eff.detach()
+        g_hard_det = g_hard.detach()
+        l0_used = g_hard_det.unsqueeze(-1) * l0_eff
+        l0_used_hard = g_hard_det.unsqueeze(-1) * l0_eff.detach()
         ca = a * self.s[:, None, :, :]  # [T, N_tok, c_l, q_max]
 
         w_flat = (g_cap.unsqueeze(-1) * ca).reshape(T * N_tok, self.M_tot)
@@ -1154,28 +1155,30 @@ def run_unit_tests(device: torch.device) -> None:
         assert eq_err < 1e-4 and slot_match_err < 1e-4, f"LN2 eq_err={eq_err}, slot_match_err={slot_match_err}"
     print(f"  [Test 11 PASS] Native RW seed & exact pre-LN2 equivalence verified (eq={eq_err:.2e}, slot_match={slot_match_err:.2e}).", flush=True)
 
-    # Test 12: True gate-coupled l0_used & native_priority_weight_matrix
+    # Test 12: True gate-coupled l0_used (detached g_hard mask, zero double-penalty on tau_cap) & native_priority_weight_matrix
     b_l0 = LayerCapabilityBank(c_l=4, q_max=6, n_tasks=3, d_model=16).to(device)
     with torch.no_grad():
         h_l0 = torch.randn(3, 10, 16, device=device) * 1.5
         out_r0 = b_l0.forward_layer(h_l0)
-        b_l0.tau_cap.data.copy_(out_r0["r_cap"].mean(dim=(0, 1)))  # unsaturate sigmoid g_soft
+        b_l0.tau_cap.data.copy_(out_r0["r_cap"].mean(dim=(0, 1)))  # partial open/close on tau_cap
         cm_zero0 = torch.tensor([0.0, 1.0, 1.0, 1.0], device=device)
         out_m = b_l0.forward_layer(h_l0, cap_mask=cm_zero0)
         masked_l0_max = float(out_m["l0_used"][:, :, 0, :].abs().max().item())
         assert masked_l0_max == 0.0, f"Masked capability leaked into l0_used: {masked_l0_max}"
     b_l0.zero_grad(set_to_none=True)
-    out_grad = b_l0.forward_layer(h_l0)
+    out_grad = b_l0.forward_layer(h_l0, cap_mask=cm_zero0)
     out_grad["l0_used"].sum(dim=(-2, -1)).mean().backward()
-    assert b_l0.theta.grad is not None and float(b_l0.theta.grad.abs().max().item()) > 0.0
-    assert b_l0.tau_cap.grad is not None and float(b_l0.tau_cap.grad.abs().max().item()) > 0.0
+    assert b_l0.theta.grad is not None
+    assert float(b_l0.theta.grad[0].abs().max().item()) == 0.0, "Closed capability leaked theta grad"
+    assert float(b_l0.theta.grad[1:].abs().max().item()) > 0.0, "Open capability missing theta grad"
+    assert b_l0.tau_cap.grad is None, f"Double-penalty leak into tau_cap from l0_used: {b_l0.tau_cap.grad}"
     W_np = native_priority_weight_matrix(3, 0.25, device=device)
     L_syn = torch.tensor([[1.0, 2.0, 4.0], [3.0, 1.5, 0.5], [2.5, 3.5, 0.8]], device=device)
     ref_np = sum((L_syn[s, s] + 0.25 * (L_syn[s].sum() - L_syn[s, s])) / 1.5 for s in range(3)) / 3.0
     w_np_err = float(((W_np * L_syn).sum() / 3.0 - ref_np).abs().item())
     row_sum_err = float((W_np.sum(dim=1) - 1.0).abs().max().item())
     assert w_np_err < 1e-6 and row_sum_err < 1e-6, f"W_np error: val={w_np_err}, row={row_sum_err}"
-    print(f"  [Test 12 PASS] Gate-coupled l0_used (mask=0.0, grad_tau/theta ok) & W_st alpha=0.25 exact ({w_np_err:.1e}).", flush=True)
+    print(f"  [Test 12 PASS] Gate-coupled l0_used (mask=0.0, theta_grad=0/pos, tau_grad=None) & W_st alpha=0.25 exact ({w_np_err:.1e}).", flush=True)
     print("ALL 12 MHRON 7.0/7.1/7.2 CAPABILITY UNIT TESTS PASSED", flush=True)
 
 
