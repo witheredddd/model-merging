@@ -40,10 +40,17 @@ def main(block,dim):
     if block>5:
         run("grow_flow.py",block)
     result = stage(block,dim)
-    failed = any(m["fvu"]>.05 or abs(m["functional"]["delta_pp"])>.3 for m in result["layers"][str(block)]["tasks"].values())
+    failed = any(
+        m["fvu"]>.05 or m["native_fvu"]>.05
+        or abs(m["functional"]["delta_pp"])>.3
+        or abs(m["native"]["delta_pp"])>.3
+        for m in result["layers"][str(block)]["tasks"].values()
+    )
     if failed and dim==384 and block==5:
         result = stage(block,768)
     print("GATE",block,result["passed"],result["violations"],flush=True)
+    if not result["passed"]:
+        sys.exit(1)
 
 
 if __name__=="__main__":

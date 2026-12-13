@@ -1,0 +1,68 @@
+{
+  "manifest_sha256": "3ef6c9e451af44dc4a4622b18f314fbeabea3f8d73c78969dcffe4e1fd52b2a6",
+  "block": 7,
+  "supported_count": 23699,
+  "supported_per_task": {
+    "MNIST": 7447,
+    "Cars": 8179,
+    "DTD": 8073
+  },
+  "usable_for_graph": 9358,
+  "val_anticorr_pairs": 439,
+  "val_anticorr_thresh": "rho>=0.20,w_cos<=-0.25",
+  "aud_anticorr_pairs": 409,
+  "aud_anticorr_thresh": "rho>=0.20,w_cos<=-0.25",
+  "group_stats": {
+    "MNIST": {
+      "certified_total": 20,
+      "coherent_count": 18,
+      "complementary_count": 2,
+      "median_val_erank": 1.606023907661438,
+      "median_aud_erank": 1.6051243543624878,
+      "median_val_joint_kl": 2.753026274149306e-05,
+      "median_aud_joint_kl": 7.732470839982852e-05,
+      "rand_val_kl_mean": 9.864682404270297e-09,
+      "rand_aud_kl_mean": 4.40344635171952e-07,
+      "median_aud_kl_ratio": 175.60043334960938,
+      "median_interaction_ratio": 1.0589771270751953,
+      "median_cross_sub_cos": 0.09067850559949875,
+      "median_rand_sub_cos": -0.006708703935146332,
+      "median_cross_sub_err": 0.9908146858215332,
+      "median_rand_sub_err": 1.0
+    },
+    "Cars": {
+      "certified_total": 56,
+      "coherent_count": 41,
+      "complementary_count": 15,
+      "median_val_erank": 1.5804444551467896,
+      "median_aud_erank": 1.5637462139129639,
+      "median_val_joint_kl": 0.0006663920939899981,
+      "median_aud_joint_kl": 0.00100316375028342,
+      "rand_val_kl_mean": 6.1032383200654294e-05,
+      "rand_aud_kl_mean": 6.444313794418122e-05,
+      "median_aud_kl_ratio": 15.566649436950684,
+      "median_interaction_ratio": 0.6956371665000916,
+      "median_cross_sub_cos": 0.08420431613922119,
+      "median_rand_sub_cos": 0.0013219525571912527,
+      "median_cross_sub_err": 0.9924637079238892,
+      "median_rand_sub_err": 0.9999973773956299
+    },
+    "DTD": {
+      "certified_total": 32,
+      "coherent_count": 32,
+      "complementary_count": 0,
+      "median_val_erank": 1.3899940252304077,
+      "median_aud_erank": 1.3820459842681885,
+      "median_val_joint_kl": 3.5921777453040704e-05,
+      "median_aud_joint_kl": 5.7605604524724185e-05,
+      "rand_val_kl_mean": 4.4508874452731106e-07,
+      "rand_aud_kl_mean": 5.145190016264678e-07,
+      "median_aud_kl_ratio": 111.96011352539062,
+      "median_interaction_ratio": 1.1888275146484375,
+      "median_cross_sub_cos": 0.10213376581668854,
+      "median_rand_sub_cos": -0.00033682232606224716,
+      "median_cross_sub_err": 0.9862032532691956,
+      "median_rand_sub_err": 1.0
+    }
+  }
+}

@@ -1,0 +1,971 @@
+{
+  "manifest_sha256": "3ef6c9e451af44dc4a4622b18f314fbeabea3f8d73c78969dcffe4e1fd52b2a6",
+  "manifold": "H^256 x (H^256 / Z2)",
+  "dim": 256,
+  "invariance_final": {
+    "max_scale_dist": 2.5262158718916433e-06,
+    "scale_dists": {
+      "0.05": 2.2404080432971343e-06,
+      "0.2": 2.2404080432971343e-06,
+      "5.0": 2.5262158718916433e-06,
+      "20.0": 2.5262158718916433e-06
+    },
+    "max_write_sign_quotient_dist": 7.300048299977713e-08,
+    "max_write_odd_equivariance_linf": 0.0,
+    "passed": true
+  },
+  "init_val_eval": {
+    "layers": {
+      "5": {
+        "recall16": 0.1973876953125,
+        "anticorr_auroc": 0.9976169466972351,
+        "anticorr_pairs": 561,
+        "radius_r_median": 0.9779622554779053,
+        "radius_w_median": 0.9753135442733765
+      },
+      "6": {
+        "recall16": 0.181365966796875,
+        "anticorr_auroc": 0.9956162571907043,
+        "anticorr_pairs": 446,
+        "radius_r_median": 0.9849390983581543,
+        "radius_w_median": 0.9819326400756836
+      },
+      "7": {
+        "recall16": 0.15997314453125,
+        "anticorr_auroc": 0.9941781163215637,
+        "anticorr_pairs": 439,
+        "radius_r_median": 0.9832086563110352,
+        "radius_w_median": 0.9598187208175659
+      }
+    },
+    "min_recall16": 0.15997314453125,
+    "min_anticorr_auroc": 0.9941781163215637,
+    "flow": [
+      {
+        "src": 5,
+        "dst": 6,
+        "task": "MNIST",
+        "geometry_only_recall16": 0.012019230984151363,
+        "geom_plus_skip_recall16": 0.014423077926039696,
+        "directed_recall16": 0.036057692021131516,
+        "popularity_recall16": 0.016826923936605453,
+        "sign_acc": 0.7176470756530762
+      },
+      {
+        "src": 5,
+        "dst": 6,
+        "task": "Cars",
+        "geometry_only_recall16": 0.013888888992369175,
+        "geom_plus_skip_recall16": 0.0225694440305233,
+        "directed_recall16": 0.013888888992369175,
+        "popularity_recall16": 0.0086805559694767,
+        "sign_acc": 0.592391312122345
+      },
+      {
+        "src": 5,
+        "dst": 6,
+        "task": "DTD",
+        "geometry_only_recall16": 0.00679347850382328,
+        "geom_plus_skip_recall16": 0.009510870091617107,
+        "directed_recall16": 0.0027173913549631834,
+        "popularity_recall16": 0.00679347850382328,
+        "sign_acc": 0.4949999749660492
+      },
+      {
+        "src": 5,
+        "dst": 7,
+        "task": "MNIST",
+        "geometry_only_recall16": 0.0,
+        "geom_plus_skip_recall16": 0.0,
+        "directed_recall16": 0.021551724523305893,
+        "popularity_recall16": 0.03017241321504116,
+        "sign_acc": 0.3636363744735718
+      },
+      {
+        "src": 5,
+        "dst": 7,
+        "task": "Cars",
+        "geometry_only_recall16": 0.0034722222480922937,
+        "geom_plus_skip_recall16": 0.0069444444961845875,
+        "directed_recall16": 0.0069444444961845875,
+        "popularity_recall16": 0.0086805559694767,
+        "sign_acc": 0.3414633870124817
+      },
+      {
+        "src": 5,
+        "dst": 7,
+        "task": "DTD",
+        "geometry_only_recall16": 0.002659574383869767,
+        "geom_plus_skip_recall16": 0.0013297871919348836,
+        "directed_recall16": 0.009308510459959507,
+        "popularity_recall16": 0.006648935843259096,
+        "sign_acc": 0.5028901696205139
+      },
+      {
+        "src": 6,
+        "dst": 7,
+        "task": "MNIST",
+        "geometry_only_recall16": 0.002016128972172737,
+        "geom_plus_skip_recall16": 0.002016128972172737,
+        "directed_recall16": 0.024193547666072845,
+        "popularity_recall16": 0.018145160749554634,
+        "sign_acc": 0.3636363744735718
+      },
+      {
+        "src": 6,
+        "dst": 7,
+        "task": "Cars",
+        "geometry_only_recall16": 0.00679347850382328,
+        "geom_plus_skip_recall16": 0.009510870091617107,
+        "directed_recall16": 0.019021740183234215,
+        "popularity_recall16": 0.008152173832058907,
+        "sign_acc": 0.3719511926174164
+      },
+      {
+        "src": 6,
+        "dst": 7,
+        "task": "DTD",
+        "geometry_only_recall16": 0.00390625,
+        "geom_plus_skip_recall16": 0.006510416977107525,
+        "directed_recall16": 0.00911458395421505,
+        "popularity_recall16": 0.010416666977107525,
+        "sign_acc": 0.42038217186927795
+      }
+    ],
+    "flow_beat_pop_frac": 0.5555555555555556,
+    "flow_mean_dir_minus_pop": 0.003142406517225835,
+    "flow_mean_sign_acc": 0.4632220036453671
+  },
+  "best_val_eval": {
+    "layers": {
+      "5": {
+        "recall16": 0.302490234375,
+        "anticorr_auroc": 0.9999586939811707,
+        "anticorr_pairs": 561,
+        "radius_r_median": 1.0987293720245361,
+        "radius_w_median": 0.8307403326034546
+      },
+      "6": {
+        "recall16": 0.263336181640625,
+        "anticorr_auroc": 0.9999749064445496,
+        "anticorr_pairs": 446,
+        "radius_r_median": 1.091360092163086,
+        "radius_w_median": 0.8279308080673218
+      },
+      "7": {
+        "recall16": 0.2232666015625,
+        "anticorr_auroc": 0.9997820854187012,
+        "anticorr_pairs": 439,
+        "radius_r_median": 1.078242540359497,
+        "radius_w_median": 0.8300452828407288
+      }
+    },
+    "min_recall16": 0.2232666015625,
+    "min_anticorr_auroc": 0.9997820854187012,
+    "flow": [
+      {
+        "src": 5,
+        "dst": 6,
+        "task": "MNIST",
+        "geometry_only_recall16": 0.004807692486792803,
+        "geom_plus_skip_recall16": 0.012019230984151363,
+        "directed_recall16": 0.026442307978868484,
+        "popularity_recall16": 0.016826923936605453,
+        "sign_acc": 0.8117647171020508
+      },
+      {
+        "src": 5,
+        "dst": 6,
+        "task": "Cars",
+        "geometry_only_recall16": 0.010416666977107525,
+        "geom_plus_skip_recall16": 0.02604166604578495,
+        "directed_recall16": 0.0069444444961845875,
+        "popularity_recall16": 0.0086805559694767,
+        "sign_acc": 0.85326087474823
+      },
+      {
+        "src": 5,
+        "dst": 6,
+        "task": "DTD",
+        "geometry_only_recall16": 0.004076086916029453,
+        "geom_plus_skip_recall16": 0.008152173832058907,
+        "directed_recall16": 0.009510870091617107,
+        "popularity_recall16": 0.00679347850382328,
+        "sign_acc": 0.8700000047683716
+      },
+      {
+        "src": 5,
+        "dst": 7,
+        "task": "MNIST",
+        "geometry_only_recall16": 0.0021551724057644606,
+        "geom_plus_skip_recall16": 0.0021551724057644606,
+        "directed_recall16": 0.03017241321504116,
+        "popularity_recall16": 0.03017241321504116,
+        "sign_acc": 0.701298713684082
+      },
+      {
+        "src": 5,
+        "dst": 7,
+        "task": "Cars",
+        "geometry_only_recall16": 0.0,
+        "geom_plus_skip_recall16": 0.0034722222480922937,
+        "directed_recall16": 0.0052083334885537624,
+        "popularity_recall16": 0.0086805559694767,
+        "sign_acc": 0.772357702255249
+      },
+      {
+        "src": 5,
+        "dst": 7,
+        "task": "DTD",
+        "geometry_only_recall16": 0.003989361692219973,
+        "geom_plus_skip_recall16": 0.003989361692219973,
+        "directed_recall16": 0.006648935843259096,
+        "popularity_recall16": 0.006648935843259096,
+        "sign_acc": 0.6820809245109558
+      },
+      {
+        "src": 6,
+        "dst": 7,
+        "task": "MNIST",
+        "geometry_only_recall16": 0.008064515888690948,
+        "geom_plus_skip_recall16": 0.010080644860863686,
+        "directed_recall16": 0.02016128972172737,
+        "popularity_recall16": 0.018145160749554634,
+        "sign_acc": 0.811188817024231
+      },
+      {
+        "src": 6,
+        "dst": 7,
+        "task": "Cars",
+        "geometry_only_recall16": 0.0027173913549631834,
+        "geom_plus_skip_recall16": 0.00679347850382328,
+        "directed_recall16": 0.01766304299235344,
+        "popularity_recall16": 0.008152173832058907,
+        "sign_acc": 0.8597560524940491
+      },
+      {
+        "src": 6,
+        "dst": 7,
+        "task": "DTD",
+        "geometry_only_recall16": 0.0026041667442768812,
+        "geom_plus_skip_recall16": 0.010416666977107525,
+        "directed_recall16": 0.01302083395421505,
+        "popularity_recall16": 0.010416666977107525,
+        "sign_acc": 0.8471337556838989
+      }
+    ],
+    "flow_beat_pop_frac": 0.5555555555555556,
+    "flow_mean_dir_minus_pop": 0.0023617340872685113,
+    "flow_mean_sign_acc": 0.800982395807902
+  },
+  "n_group_centroids": 334,
+  "history": [
+    {
+      "phase": 1,
+      "step": 1,
+      "l_horiz": 1.9429295063018799,
+      "l_group": 1.6728389263153076
+    },
+    {
+      "phase": 1,
+      "step": 200,
+      "l_horiz": 0.8237390518188477,
+      "l_group": 0.9673635363578796
+    },
+    {
+      "phase": 1,
+      "step": 400,
+      "l_horiz": 0.7795060873031616,
+      "l_group": 0.7872196435928345,
+      "val_min_r16": 0.218170166015625,
+      "val_layers": {
+        "5": 0.2794,
+        "6": 0.2457,
+        "7": 0.2182
+      },
+      "val_min_anti_auroc": 0.9997203946113586
+    },
+    {
+      "phase": 1,
+      "step": 600,
+      "l_horiz": 0.7337716817855835,
+      "l_group": 0.7932142019271851
+    },
+    {
+      "phase": 1,
+      "step": 800,
+      "l_horiz": 0.7413166761398315,
+      "l_group": 0.7460063695907593,
+      "val_min_r16": 0.2232666015625,
+      "val_layers": {
+        "5": 0.3025,
+        "6": 0.2633,
+        "7": 0.2233
+      },
+      "val_min_anti_auroc": 0.9997820854187012
+    },
+    {
+      "phase": 1,
+      "step": 1000,
+      "l_horiz": 0.7399077415466309,
+      "l_group": 0.6716917753219604
+    },
+    {
+      "phase": 1,
+      "step": 1200,
+      "l_horiz": 0.7097460031509399,
+      "l_group": 0.6255775094032288,
+      "val_min_r16": 0.217132568359375,
+      "val_layers": {
+        "5": 0.2995,
+        "6": 0.2558,
+        "7": 0.2171
+      },
+      "val_min_anti_auroc": 0.9996108412742615
+    },
+    {
+      "phase": 1,
+      "step": 1400,
+      "l_horiz": 0.7194843292236328,
+      "l_group": 0.6621471643447876
+    },
+    {
+      "phase": 1,
+      "step": 1600,
+      "l_horiz": 0.7230822443962097,
+      "l_group": 0.6517485976219177,
+      "val_min_r16": 0.204132080078125,
+      "val_layers": {
+        "5": 0.2907,
+        "6": 0.2448,
+        "7": 0.2041
+      },
+      "val_min_anti_auroc": 0.9996627569198608
+    },
+    {
+      "phase": 1,
+      "step": 1800,
+      "l_horiz": 0.6931626200675964,
+      "l_group": 0.5884985327720642
+    },
+    {
+      "phase": 1,
+      "step": 2000,
+      "l_horiz": 0.6946773529052734,
+      "l_group": 0.6266230344772339,
+      "val_min_r16": 0.2010498046875,
+      "val_layers": {
+        "5": 0.2858,
+        "6": 0.2398,
+        "7": 0.201
+      },
+      "val_min_anti_auroc": 0.9995797276496887
+    },
+    {
+      "phase": 2,
+      "step": 50,
+      "l_vert_kl": 8.72716236114502,
+      "l_vert_sig": 0.6654688715934753,
+      "flow": [
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.004807692486792803,
+          "geom_plus_skip_recall16": 0.012019230984151363,
+          "directed_recall16": 0.024038461968302727,
+          "popularity_recall16": 0.016826923936605453,
+          "sign_acc": 0.29411765933036804
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "Cars",
+          "geometry_only_recall16": 0.010416666977107525,
+          "geom_plus_skip_recall16": 0.0225694440305233,
+          "directed_recall16": 0.0069444444961845875,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.4184782803058624
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "DTD",
+          "geometry_only_recall16": 0.004076086916029453,
+          "geom_plus_skip_recall16": 0.009510870091617107,
+          "directed_recall16": 0.008152173832058907,
+          "popularity_recall16": 0.00679347850382328,
+          "sign_acc": 0.5049999952316284
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.0021551724057644606,
+          "geom_plus_skip_recall16": 0.0021551724057644606,
+          "directed_recall16": 0.03017241321504116,
+          "popularity_recall16": 0.03017241321504116,
+          "sign_acc": 0.6363636255264282
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0,
+          "geom_plus_skip_recall16": 0.0,
+          "directed_recall16": 0.0086805559694767,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.6585365533828735
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.003989361692219973,
+          "geom_plus_skip_recall16": 0.003989361692219973,
+          "directed_recall16": 0.006648935843259096,
+          "popularity_recall16": 0.006648935843259096,
+          "sign_acc": 0.4971098303794861
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.008064515888690948,
+          "geom_plus_skip_recall16": 0.010080644860863686,
+          "directed_recall16": 0.02217741869390011,
+          "popularity_recall16": 0.018145160749554634,
+          "sign_acc": 0.6363636255264282
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0027173913549631834,
+          "geom_plus_skip_recall16": 0.004076086916029453,
+          "directed_recall16": 0.016304347664117813,
+          "popularity_recall16": 0.008152173832058907,
+          "sign_acc": 0.6280487775802612
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.0026041667442768812,
+          "geom_plus_skip_recall16": 0.0078125,
+          "directed_recall16": 0.01302083395421505,
+          "popularity_recall16": 0.010416666977107525,
+          "sign_acc": 0.5796178579330444
+        }
+      ],
+      "flow_beat_pop_frac": 0.5555555555555556,
+      "flow_mean_dir_minus_pop": 0.0024025245155725214,
+      "flow_mean_sign_acc": 0.5392929116884867
+    },
+    {
+      "phase": 2,
+      "step": 100,
+      "l_vert_kl": 8.721312522888184,
+      "l_vert_sig": 0.6332148909568787,
+      "flow": [
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.004807692486792803,
+          "geom_plus_skip_recall16": 0.014423077926039696,
+          "directed_recall16": 0.026442307978868484,
+          "popularity_recall16": 0.016826923936605453,
+          "sign_acc": 0.4117647111415863
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "Cars",
+          "geometry_only_recall16": 0.010416666977107525,
+          "geom_plus_skip_recall16": 0.02604166604578495,
+          "directed_recall16": 0.0069444444961845875,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.54347825050354
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "DTD",
+          "geometry_only_recall16": 0.004076086916029453,
+          "geom_plus_skip_recall16": 0.008152173832058907,
+          "directed_recall16": 0.008152173832058907,
+          "popularity_recall16": 0.00679347850382328,
+          "sign_acc": 0.6349999904632568
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.0021551724057644606,
+          "geom_plus_skip_recall16": 0.0021551724057644606,
+          "directed_recall16": 0.02801724150776863,
+          "popularity_recall16": 0.03017241321504116,
+          "sign_acc": 0.6363636255264282
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0,
+          "geom_plus_skip_recall16": 0.0017361111240461469,
+          "directed_recall16": 0.0086805559694767,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.6747967004776001
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.003989361692219973,
+          "geom_plus_skip_recall16": 0.005319148767739534,
+          "directed_recall16": 0.006648935843259096,
+          "popularity_recall16": 0.006648935843259096,
+          "sign_acc": 0.4971098303794861
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.008064515888690948,
+          "geom_plus_skip_recall16": 0.010080644860863686,
+          "directed_recall16": 0.02016128972172737,
+          "popularity_recall16": 0.018145160749554634,
+          "sign_acc": 0.6713286638259888
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0027173913549631834,
+          "geom_plus_skip_recall16": 0.004076086916029453,
+          "directed_recall16": 0.016304347664117813,
+          "popularity_recall16": 0.008152173832058907,
+          "sign_acc": 0.707317054271698
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.0026041667442768812,
+          "geom_plus_skip_recall16": 0.0078125,
+          "directed_recall16": 0.01302083395421505,
+          "popularity_recall16": 0.010416666977107525,
+          "sign_acc": 0.6305732727050781
+        }
+      ],
+      "flow_beat_pop_frac": 0.5555555555555556,
+      "flow_mean_dir_minus_pop": 0.002206140663474798,
+      "flow_mean_sign_acc": 0.6008591221438514
+    },
+    {
+      "phase": 2,
+      "step": 150,
+      "l_vert_kl": 8.718404769897461,
+      "l_vert_sig": 0.5700479745864868,
+      "flow": [
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.004807692486792803,
+          "geom_plus_skip_recall16": 0.012019230984151363,
+          "directed_recall16": 0.026442307978868484,
+          "popularity_recall16": 0.016826923936605453,
+          "sign_acc": 0.7882353067398071
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "Cars",
+          "geometry_only_recall16": 0.010416666977107525,
+          "geom_plus_skip_recall16": 0.02604166604578495,
+          "directed_recall16": 0.0069444444961845875,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.760869562625885
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "DTD",
+          "geometry_only_recall16": 0.004076086916029453,
+          "geom_plus_skip_recall16": 0.009510870091617107,
+          "directed_recall16": 0.008152173832058907,
+          "popularity_recall16": 0.00679347850382328,
+          "sign_acc": 0.7699999809265137
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.0021551724057644606,
+          "geom_plus_skip_recall16": 0.0021551724057644606,
+          "directed_recall16": 0.02801724150776863,
+          "popularity_recall16": 0.03017241321504116,
+          "sign_acc": 0.7142857313156128
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0,
+          "geom_plus_skip_recall16": 0.0034722222480922937,
+          "directed_recall16": 0.0086805559694767,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.772357702255249
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.003989361692219973,
+          "geom_plus_skip_recall16": 0.005319148767739534,
+          "directed_recall16": 0.006648935843259096,
+          "popularity_recall16": 0.006648935843259096,
+          "sign_acc": 0.6011560559272766
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.008064515888690948,
+          "geom_plus_skip_recall16": 0.010080644860863686,
+          "directed_recall16": 0.02217741869390011,
+          "popularity_recall16": 0.018145160749554634,
+          "sign_acc": 0.7552447319030762
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0027173913549631834,
+          "geom_plus_skip_recall16": 0.004076086916029453,
+          "directed_recall16": 0.016304347664117813,
+          "popularity_recall16": 0.008152173832058907,
+          "sign_acc": 0.7865853309631348
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.0026041667442768812,
+          "geom_plus_skip_recall16": 0.0078125,
+          "directed_recall16": 0.01302083395421505,
+          "popularity_recall16": 0.010416666977107525,
+          "sign_acc": 0.7834395170211792
+        }
+      ],
+      "flow_beat_pop_frac": 0.5555555555555556,
+      "flow_mean_dir_minus_pop": 0.0024301549937162134,
+      "flow_mean_sign_acc": 0.7480193244086372
+    },
+    {
+      "phase": 2,
+      "step": 200,
+      "l_vert_kl": 8.716824531555176,
+      "l_vert_sig": 0.5195215940475464,
+      "flow": [
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.004807692486792803,
+          "geom_plus_skip_recall16": 0.014423077926039696,
+          "directed_recall16": 0.026442307978868484,
+          "popularity_recall16": 0.016826923936605453,
+          "sign_acc": 0.8235294222831726
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "Cars",
+          "geometry_only_recall16": 0.010416666977107525,
+          "geom_plus_skip_recall16": 0.02604166604578495,
+          "directed_recall16": 0.0069444444961845875,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.8260869979858398
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "DTD",
+          "geometry_only_recall16": 0.004076086916029453,
+          "geom_plus_skip_recall16": 0.008152173832058907,
+          "directed_recall16": 0.008152173832058907,
+          "popularity_recall16": 0.00679347850382328,
+          "sign_acc": 0.8299999833106995
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.0021551724057644606,
+          "geom_plus_skip_recall16": 0.0021551724057644606,
+          "directed_recall16": 0.02801724150776863,
+          "popularity_recall16": 0.03017241321504116,
+          "sign_acc": 0.7142857313156128
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0,
+          "geom_plus_skip_recall16": 0.0034722222480922937,
+          "directed_recall16": 0.0069444444961845875,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.7886178493499756
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.003989361692219973,
+          "geom_plus_skip_recall16": 0.005319148767739534,
+          "directed_recall16": 0.006648935843259096,
+          "popularity_recall16": 0.006648935843259096,
+          "sign_acc": 0.6705201864242554
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.008064515888690948,
+          "geom_plus_skip_recall16": 0.010080644860863686,
+          "directed_recall16": 0.024193547666072845,
+          "popularity_recall16": 0.018145160749554634,
+          "sign_acc": 0.8041958212852478
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0027173913549631834,
+          "geom_plus_skip_recall16": 0.005434782709926367,
+          "directed_recall16": 0.01766304299235344,
+          "popularity_recall16": 0.008152173832058907,
+          "sign_acc": 0.8475609421730042
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.0026041667442768812,
+          "geom_plus_skip_recall16": 0.00911458395421505,
+          "directed_recall16": 0.01302083395421505,
+          "popularity_recall16": 0.010416666977107525,
+          "sign_acc": 0.8280254602432251
+        }
+      ],
+      "flow_beat_pop_frac": 0.5555555555555556,
+      "flow_mean_dir_minus_pop": 0.00261223419672913,
+      "flow_mean_sign_acc": 0.7925358215967814
+    },
+    {
+      "phase": 2,
+      "step": 250,
+      "l_vert_kl": 8.71603775024414,
+      "l_vert_sig": 0.49501487612724304,
+      "flow": [
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.004807692486792803,
+          "geom_plus_skip_recall16": 0.012019230984151363,
+          "directed_recall16": 0.026442307978868484,
+          "popularity_recall16": 0.016826923936605453,
+          "sign_acc": 0.8117647171020508
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "Cars",
+          "geometry_only_recall16": 0.010416666977107525,
+          "geom_plus_skip_recall16": 0.02604166604578495,
+          "directed_recall16": 0.0069444444961845875,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.842391312122345
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "DTD",
+          "geometry_only_recall16": 0.004076086916029453,
+          "geom_plus_skip_recall16": 0.008152173832058907,
+          "directed_recall16": 0.009510870091617107,
+          "popularity_recall16": 0.00679347850382328,
+          "sign_acc": 0.8499999642372131
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.0021551724057644606,
+          "geom_plus_skip_recall16": 0.0021551724057644606,
+          "directed_recall16": 0.03017241321504116,
+          "popularity_recall16": 0.03017241321504116,
+          "sign_acc": 0.701298713684082
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0,
+          "geom_plus_skip_recall16": 0.0034722222480922937,
+          "directed_recall16": 0.0052083334885537624,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.7804877758026123
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.003989361692219973,
+          "geom_plus_skip_recall16": 0.005319148767739534,
+          "directed_recall16": 0.006648935843259096,
+          "popularity_recall16": 0.006648935843259096,
+          "sign_acc": 0.6705201864242554
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.008064515888690948,
+          "geom_plus_skip_recall16": 0.010080644860863686,
+          "directed_recall16": 0.024193547666072845,
+          "popularity_recall16": 0.018145160749554634,
+          "sign_acc": 0.811188817024231
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0027173913549631834,
+          "geom_plus_skip_recall16": 0.005434782709926367,
+          "directed_recall16": 0.01766304299235344,
+          "popularity_recall16": 0.008152173832058907,
+          "sign_acc": 0.8475609421730042
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.0026041667442768812,
+          "geom_plus_skip_recall16": 0.010416666977107525,
+          "directed_recall16": 0.01302083395421505,
+          "popularity_recall16": 0.010416666977107525,
+          "sign_acc": 0.8407643437385559
+        }
+      ],
+      "flow_beat_pop_frac": 0.5555555555555556,
+      "flow_mean_dir_minus_pop": 0.002809762747751342,
+      "flow_mean_sign_acc": 0.7951085302564833
+    },
+    {
+      "phase": 2,
+      "step": 300,
+      "l_vert_kl": 8.71565055847168,
+      "l_vert_sig": 0.48416998982429504,
+      "flow": [
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.004807692486792803,
+          "geom_plus_skip_recall16": 0.012019230984151363,
+          "directed_recall16": 0.026442307978868484,
+          "popularity_recall16": 0.016826923936605453,
+          "sign_acc": 0.8117647171020508
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "Cars",
+          "geometry_only_recall16": 0.010416666977107525,
+          "geom_plus_skip_recall16": 0.02604166604578495,
+          "directed_recall16": 0.0069444444961845875,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.85326087474823
+        },
+        {
+          "src": 5,
+          "dst": 6,
+          "task": "DTD",
+          "geometry_only_recall16": 0.004076086916029453,
+          "geom_plus_skip_recall16": 0.008152173832058907,
+          "directed_recall16": 0.009510870091617107,
+          "popularity_recall16": 0.00679347850382328,
+          "sign_acc": 0.8700000047683716
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.0021551724057644606,
+          "geom_plus_skip_recall16": 0.0021551724057644606,
+          "directed_recall16": 0.03017241321504116,
+          "popularity_recall16": 0.03017241321504116,
+          "sign_acc": 0.701298713684082
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0,
+          "geom_plus_skip_recall16": 0.0034722222480922937,
+          "directed_recall16": 0.0052083334885537624,
+          "popularity_recall16": 0.0086805559694767,
+          "sign_acc": 0.772357702255249
+        },
+        {
+          "src": 5,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.003989361692219973,
+          "geom_plus_skip_recall16": 0.003989361692219973,
+          "directed_recall16": 0.006648935843259096,
+          "popularity_recall16": 0.006648935843259096,
+          "sign_acc": 0.6820809245109558
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "MNIST",
+          "geometry_only_recall16": 0.008064515888690948,
+          "geom_plus_skip_recall16": 0.010080644860863686,
+          "directed_recall16": 0.02016128972172737,
+          "popularity_recall16": 0.018145160749554634,
+          "sign_acc": 0.811188817024231
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "Cars",
+          "geometry_only_recall16": 0.0027173913549631834,
+          "geom_plus_skip_recall16": 0.00679347850382328,
+          "directed_recall16": 0.01766304299235344,
+          "popularity_recall16": 0.008152173832058907,
+          "sign_acc": 0.8597560524940491
+        },
+        {
+          "src": 6,
+          "dst": 7,
+          "task": "DTD",
+          "geometry_only_recall16": 0.0026041667442768812,
+          "geom_plus_skip_recall16": 0.010416666977107525,
+          "directed_recall16": 0.01302083395421505,
+          "popularity_recall16": 0.010416666977107525,
+          "sign_acc": 0.8471337556838989
+        }
+      ],
+      "flow_beat_pop_frac": 0.5555555555555556,
+      "flow_mean_dir_minus_pop": 0.0023617340872685113,
+      "flow_mean_sign_acc": 0.800982395807902
+    }
+  ]
+}

@@ -1,0 +1,715 @@
+{
+  "manifest_sha256": "3ef6c9e451af44dc4a4622b18f314fbeabea3f8d73c78969dcffe4e1fd52b2a6",
+  "blocks": {
+    "5": {
+      "tasks": {
+        "MNIST": {
+          "mean_e_edit_gd": 0.0113120840831895,
+          "max_e_edit_gd": 0.015114421046297873,
+          "mean_e_edit_oracle": 0.0008550016813713698,
+          "mean_interference": 0.23282099664211273,
+          "groups": [
+            {
+              "group_id": "B5_MNIST_006",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.008983093916110765,
+              "e_edit_oracle": 0.0007382727639355474,
+              "other_task_interference": 0.23532919585704803,
+              "target_energy_norm": 98.08899688720703,
+              "clip_logit_kl": 0.0006912217359058559,
+              "param_rel_change": 0.0731167271733284
+            },
+            {
+              "group_id": "B5_MNIST_023",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.010111806155546833,
+              "e_edit_oracle": 0.0008875615116045874,
+              "other_task_interference": 0.23444968461990356,
+              "target_energy_norm": 92.74222564697266,
+              "clip_logit_kl": 0.0007364017656072974,
+              "param_rel_change": 0.07392318546772003
+            },
+            {
+              "group_id": "B5_MNIST_010",
+              "type": "coherent",
+              "size": 11,
+              "e_edit_gd": 0.010220554350970999,
+              "e_edit_oracle": 0.0007007300185862208,
+              "other_task_interference": 0.23444248735904694,
+              "target_energy_norm": 91.36359405517578,
+              "clip_logit_kl": 0.0008703109342604876,
+              "param_rel_change": 0.07418917119503021
+            },
+            {
+              "group_id": "B5_MNIST_020",
+              "type": "coherent",
+              "size": 8,
+              "e_edit_gd": 0.01213054494702103,
+              "e_edit_oracle": 0.0005228896650050488,
+              "other_task_interference": 0.22910979390144348,
+              "target_energy_norm": 82.47848510742188,
+              "clip_logit_kl": 0.0005281756748445332,
+              "param_rel_change": 0.07428169250488281
+            },
+            {
+              "group_id": "B5_MNIST_018",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.015114421046297873,
+              "e_edit_oracle": 0.001425554447725444,
+              "other_task_interference": 0.23077382147312164,
+              "target_energy_norm": 77.62567138671875,
+              "clip_logit_kl": 0.000716332346200943,
+              "param_rel_change": 0.0738307386636734
+            }
+          ]
+        },
+        "Cars": {
+          "mean_e_edit_gd": 0.04998799315459645,
+          "max_e_edit_gd": 0.05885587528031782,
+          "mean_e_edit_oracle": 0.005940228149131251,
+          "mean_interference": 0.08810126632452012,
+          "groups": [
+            {
+              "group_id": "B5_Cars_030",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.04514257540826443,
+              "e_edit_oracle": 0.0055281741760205465,
+              "other_task_interference": 0.09920907765626907,
+              "target_energy_norm": 36.230709075927734,
+              "clip_logit_kl": 0.05697038024663925,
+              "param_rel_change": 0.03969233110547066
+            },
+            {
+              "group_id": "B5_Cars_009",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.0474051401194214,
+              "e_edit_oracle": 0.006668714835088569,
+              "other_task_interference": 0.0901782363653183,
+              "target_energy_norm": 35.59461212158203,
+              "clip_logit_kl": 0.1167726218700409,
+              "param_rel_change": 0.03925519436597824
+            },
+            {
+              "group_id": "B5_Cars_020",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.04601775409822401,
+              "e_edit_oracle": 0.005493889430891457,
+              "other_task_interference": 0.09227874875068665,
+              "target_energy_norm": 35.533260345458984,
+              "clip_logit_kl": 0.06488741934299469,
+              "param_rel_change": 0.03908751532435417
+            },
+            {
+              "group_id": "B5_Cars_022",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.05885587528031782,
+              "e_edit_oracle": 0.0064255188389267075,
+              "other_task_interference": 0.073073610663414,
+              "target_energy_norm": 32.09360885620117,
+              "clip_logit_kl": 0.04557313024997711,
+              "param_rel_change": 0.039988841861486435
+            },
+            {
+              "group_id": "B5_Cars_028",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.05251862086675457,
+              "e_edit_oracle": 0.005584843464728976,
+              "other_task_interference": 0.08576665818691254,
+              "target_energy_norm": 32.983558654785156,
+              "clip_logit_kl": 0.02429511398077011,
+              "param_rel_change": 0.03871406242251396
+            }
+          ]
+        },
+        "DTD": {
+          "mean_e_edit_gd": 0.11662359766669224,
+          "max_e_edit_gd": 0.1296682206155605,
+          "mean_e_edit_oracle": 0.009022067247219958,
+          "mean_interference": 0.07609165012836457,
+          "groups": [
+            {
+              "group_id": "B5_DTD_024",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.09112611004717372,
+              "e_edit_oracle": 0.006647585044426463,
+              "other_task_interference": 0.08252062648534775,
+              "target_energy_norm": 31.516250610351562,
+              "clip_logit_kl": 0.000323380168993026,
+              "param_rel_change": 0.04203150048851967
+            },
+            {
+              "group_id": "B5_DTD_002",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.1158312861652248,
+              "e_edit_oracle": 0.009915159967110421,
+              "other_task_interference": 0.07527728378772736,
+              "target_energy_norm": 28.265287399291992,
+              "clip_logit_kl": 0.00014182334416545928,
+              "param_rel_change": 0.041774388402700424
+            },
+            {
+              "group_id": "B5_DTD_020",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.12088188530822475,
+              "e_edit_oracle": 0.007951077808888924,
+              "other_task_interference": 0.07643695175647736,
+              "target_energy_norm": 28.01342010498047,
+              "clip_logit_kl": 0.00039473024662584066,
+              "param_rel_change": 0.042618732899427414
+            },
+            {
+              "group_id": "B5_DTD_021",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.12561048619727747,
+              "e_edit_oracle": 0.010406714862788392,
+              "other_task_interference": 0.07471685111522675,
+              "target_energy_norm": 27.43536376953125,
+              "clip_logit_kl": 0.00045752886217087507,
+              "param_rel_change": 0.04232882708311081
+            },
+            {
+              "group_id": "B5_DTD_044",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.1296682206155605,
+              "e_edit_oracle": 0.010189798552885584,
+              "other_task_interference": 0.07150653749704361,
+              "target_energy_norm": 27.01917839050293,
+              "clip_logit_kl": 0.000832177815027535,
+              "param_rel_change": 0.042708490043878555
+            }
+          ]
+        }
+      },
+      "multistep_inheritance": {
+        "step1_e_edit": 0.019171008735107912,
+        "step2_incremental_e_edit": 0.05182158860297348,
+        "cumulative_e_edit": 0.03178663255159868
+      },
+      "undo_test": {
+        "forward_e_edit": 0.04601986008768308,
+        "residual_after_undo_vs_c2": 0.09205383062362671
+      }
+    },
+    "6": {
+      "tasks": {
+        "MNIST": {
+          "mean_e_edit_gd": 0.019205697904435305,
+          "max_e_edit_gd": 0.03057979133266348,
+          "mean_e_edit_oracle": 0.0013529942626704925,
+          "mean_interference": 0.16578056216239928,
+          "groups": [
+            {
+              "group_id": "B6_MNIST_016",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.014322899742829968,
+              "e_edit_oracle": 0.0012326684427863722,
+              "other_task_interference": 0.17132394015789032,
+              "target_energy_norm": 74.39501190185547,
+              "clip_logit_kl": 0.0004271235957276076,
+              "param_rel_change": 0.0601094551384449
+            },
+            {
+              "group_id": "B6_MNIST_012",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.016577254954276123,
+              "e_edit_oracle": 0.0011394132254375462,
+              "other_task_interference": 0.17093655467033386,
+              "target_energy_norm": 70.44775390625,
+              "clip_logit_kl": 0.00034414109541103244,
+              "param_rel_change": 0.061511311680078506
+            },
+            {
+              "group_id": "B6_MNIST_009",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.017123354565603897,
+              "e_edit_oracle": 0.0012241471735062518,
+              "other_task_interference": 0.1677396446466446,
+              "target_energy_norm": 68.91180419921875,
+              "clip_logit_kl": 0.0005421044770628214,
+              "param_rel_change": 0.06090104207396507
+            },
+            {
+              "group_id": "B6_MNIST_003",
+              "type": "coherent",
+              "size": 10,
+              "e_edit_gd": 0.017425188926803056,
+              "e_edit_oracle": 0.00047533043929673835,
+              "other_task_interference": 0.16647672653198242,
+              "target_energy_norm": 66.31715393066406,
+              "clip_logit_kl": 0.00031894841231405735,
+              "param_rel_change": 0.06172513961791992
+            },
+            {
+              "group_id": "B6_MNIST_008",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.03057979133266348,
+              "e_edit_oracle": 0.0026934120323255546,
+              "other_task_interference": 0.15242594480514526,
+              "target_energy_norm": 51.44343185424805,
+              "clip_logit_kl": 0.001302636694163084,
+              "param_rel_change": 0.061159536242485046
+            }
+          ]
+        },
+        "Cars": {
+          "mean_e_edit_gd": 0.03794387168040596,
+          "max_e_edit_gd": 0.04569472688042388,
+          "mean_e_edit_oracle": 0.003891701527004552,
+          "mean_interference": 0.07320837825536727,
+          "groups": [
+            {
+              "group_id": "B6_Cars_042",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.032409413169912055,
+              "e_edit_oracle": 0.0036551519885420006,
+              "other_task_interference": 0.07767316699028015,
+              "target_energy_norm": 41.6746940612793,
+              "clip_logit_kl": 0.0124796312302351,
+              "param_rel_change": 0.03585958108305931
+            },
+            {
+              "group_id": "B6_Cars_015",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.03704145183145639,
+              "e_edit_oracle": 0.00392602131668366,
+              "other_task_interference": 0.07471924275159836,
+              "target_energy_norm": 39.63240432739258,
+              "clip_logit_kl": 0.004220160655677319,
+              "param_rel_change": 0.03619160130620003
+            },
+            {
+              "group_id": "B6_Cars_000",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.03741461754340335,
+              "e_edit_oracle": 0.0036201248363228276,
+              "other_task_interference": 0.073752261698246,
+              "target_energy_norm": 38.8828010559082,
+              "clip_logit_kl": 0.011624607257544994,
+              "param_rel_change": 0.03569086641073227
+            },
+            {
+              "group_id": "B6_Cars_040",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.03715914897683413,
+              "e_edit_oracle": 0.004445242313279612,
+              "other_task_interference": 0.07316628098487854,
+              "target_energy_norm": 38.922950744628906,
+              "clip_logit_kl": 0.012376464903354645,
+              "param_rel_change": 0.03584974631667137
+            },
+            {
+              "group_id": "B6_Cars_052",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.04569472688042388,
+              "e_edit_oracle": 0.003811967180194661,
+              "other_task_interference": 0.06673093885183334,
+              "target_energy_norm": 35.30776596069336,
+              "clip_logit_kl": 0.006223111413419247,
+              "param_rel_change": 0.03590542450547218
+            }
+          ]
+        },
+        "DTD": {
+          "mean_e_edit_gd": 0.08448756009657547,
+          "max_e_edit_gd": 0.09589585702038907,
+          "mean_e_edit_oracle": 0.007579363215901418,
+          "mean_interference": 0.05797099843621254,
+          "groups": [
+            {
+              "group_id": "B6_DTD_022",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.07557257292529401,
+              "e_edit_oracle": 0.007965873699456527,
+              "other_task_interference": 0.0575360506772995,
+              "target_energy_norm": 33.34588623046875,
+              "clip_logit_kl": 0.0003318350645713508,
+              "param_rel_change": 0.03736963868141174
+            },
+            {
+              "group_id": "B6_DTD_034",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.08830173023420138,
+              "e_edit_oracle": 0.008083285914830431,
+              "other_task_interference": 0.05961740389466286,
+              "target_energy_norm": 31.80337142944336,
+              "clip_logit_kl": 0.00041703760507516563,
+              "param_rel_change": 0.03801599517464638
+            },
+            {
+              "group_id": "B6_DTD_042",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.07703071570228359,
+              "e_edit_oracle": 0.007710631123987626,
+              "other_task_interference": 0.05903007835149765,
+              "target_energy_norm": 32.40293884277344,
+              "clip_logit_kl": 0.0004165831778664142,
+              "param_rel_change": 0.03735598921775818
+            },
+            {
+              "group_id": "B6_DTD_029",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.08563692460070932,
+              "e_edit_oracle": 0.006239087889936764,
+              "other_task_interference": 0.05804562196135521,
+              "target_energy_norm": 31.1059627532959,
+              "clip_logit_kl": 0.0005278061726130545,
+              "param_rel_change": 0.03783321753144264
+            },
+            {
+              "group_id": "B6_DTD_001",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.09589585702038907,
+              "e_edit_oracle": 0.007897937451295738,
+              "other_task_interference": 0.05562583729624748,
+              "target_energy_norm": 29.322769165039062,
+              "clip_logit_kl": 0.0004744138568639755,
+              "param_rel_change": 0.03765466436743736
+            }
+          ]
+        }
+      },
+      "multistep_inheritance": {
+        "step1_e_edit": 0.021034251391666432,
+        "step2_incremental_e_edit": 0.035214467621790486,
+        "cumulative_e_edit": 0.02791126051950449
+      },
+      "undo_test": {
+        "forward_e_edit": 0.03292645845687744,
+        "residual_after_undo_vs_c2": 0.06575073301792145
+      }
+    },
+    "7": {
+      "tasks": {
+        "MNIST": {
+          "mean_e_edit_gd": 0.02692120087781149,
+          "max_e_edit_gd": 0.07661006474978682,
+          "mean_e_edit_oracle": 0.0009941212313360507,
+          "mean_interference": 0.11544563621282578,
+          "groups": [
+            {
+              "group_id": "B7_MNIST_015",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.012542659009728067,
+              "e_edit_oracle": 0.001185751263249284,
+              "other_task_interference": 0.12741167843341827,
+              "target_energy_norm": 94.10165405273438,
+              "clip_logit_kl": 0.008658611215651035,
+              "param_rel_change": 0.05613520368933678
+            },
+            {
+              "group_id": "B7_MNIST_009",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.013866737422180765,
+              "e_edit_oracle": 0.0012106294453609165,
+              "other_task_interference": 0.12042263895273209,
+              "target_energy_norm": 89.87628936767578,
+              "clip_logit_kl": 0.003433946520090103,
+              "param_rel_change": 0.05649877339601517
+            },
+            {
+              "group_id": "B7_MNIST_016",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.013732233519104091,
+              "e_edit_oracle": 0.0010123822989270596,
+              "other_task_interference": 0.12197607755661011,
+              "target_energy_norm": 89.03005981445312,
+              "clip_logit_kl": 0.0014622382586821914,
+              "param_rel_change": 0.056233517825603485
+            },
+            {
+              "group_id": "B7_MNIST_019",
+              "type": "complementary",
+              "size": 10,
+              "e_edit_gd": 0.017854309688257696,
+              "e_edit_oracle": 0.00045770291329976133,
+              "other_task_interference": 0.11385579407215118,
+              "target_energy_norm": 77.00593566894531,
+              "clip_logit_kl": 0.0017530100885778666,
+              "param_rel_change": 0.056880343705415726
+            },
+            {
+              "group_id": "B7_MNIST_018",
+              "type": "complementary",
+              "size": 10,
+              "e_edit_gd": 0.07661006474978682,
+              "e_edit_oracle": 0.0011041402358432325,
+              "other_task_interference": 0.09356199204921722,
+              "target_energy_norm": 36.806671142578125,
+              "clip_logit_kl": 4.340632585808635e-05,
+              "param_rel_change": 0.056726329028606415
+            }
+          ]
+        },
+        "Cars": {
+          "mean_e_edit_gd": 0.1178245853160473,
+          "max_e_edit_gd": 0.24795011332584294,
+          "mean_e_edit_oracle": 0.0038676371587695714,
+          "mean_interference": 0.04828403070569039,
+          "groups": [
+            {
+              "group_id": "B7_Cars_013",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.032674152813265786,
+              "e_edit_oracle": 0.0029631901669340613,
+              "other_task_interference": 0.059734445065259933,
+              "target_energy_norm": 44.3849983215332,
+              "clip_logit_kl": 0.008946869522333145,
+              "param_rel_change": 0.03617145121097565
+            },
+            {
+              "group_id": "B7_Cars_016",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.03366192729773563,
+              "e_edit_oracle": 0.002934725477090578,
+              "other_task_interference": 0.06024201214313507,
+              "target_energy_norm": 44.08816146850586,
+              "clip_logit_kl": 0.010219492018222809,
+              "param_rel_change": 0.036368049681186676
+            },
+            {
+              "group_id": "B7_Cars_017",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.03899918477577962,
+              "e_edit_oracle": 0.004387548686513728,
+              "other_task_interference": 0.05722251906991005,
+              "target_energy_norm": 41.678810119628906,
+              "clip_logit_kl": 0.010784377343952656,
+              "param_rel_change": 0.03643207997083664
+            },
+            {
+              "group_id": "B7_Cars_052",
+              "type": "complementary",
+              "size": 10,
+              "e_edit_gd": 0.23583754836761245,
+              "e_edit_oracle": 0.004466452588655908,
+              "other_task_interference": 0.03182759881019592,
+              "target_energy_norm": 16.977571487426758,
+              "clip_logit_kl": 0.001366008771583438,
+              "param_rel_change": 0.03687581047415733
+            },
+            {
+              "group_id": "B7_Cars_054",
+              "type": "complementary",
+              "size": 10,
+              "e_edit_gd": 0.24795011332584294,
+              "e_edit_oracle": 0.00458626887465358,
+              "other_task_interference": 0.03239357843995094,
+              "target_energy_norm": 16.804044723510742,
+              "clip_logit_kl": 0.0013474051374942064,
+              "param_rel_change": 0.037144891917705536
+            }
+          ]
+        },
+        "DTD": {
+          "mean_e_edit_gd": 0.048158965172322335,
+          "max_e_edit_gd": 0.04949939140810134,
+          "mean_e_edit_oracle": 0.004886322448384795,
+          "mean_interference": 0.06525095105171204,
+          "groups": [
+            {
+              "group_id": "B7_DTD_025",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.046557286833271636,
+              "e_edit_oracle": 0.004941450054127964,
+              "other_task_interference": 0.06605371087789536,
+              "target_energy_norm": 49.65035629272461,
+              "clip_logit_kl": 0.0001617467205505818,
+              "param_rel_change": 0.03547130897641182
+            },
+            {
+              "group_id": "B7_DTD_031",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.048032681757338484,
+              "e_edit_oracle": 0.004854159709256222,
+              "other_task_interference": 0.06630909442901611,
+              "target_energy_norm": 48.48024368286133,
+              "clip_logit_kl": 0.00014242666657082736,
+              "param_rel_change": 0.03548114001750946
+            },
+            {
+              "group_id": "B7_DTD_014",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.04734521894310774,
+              "e_edit_oracle": 0.004721100838468838,
+              "other_task_interference": 0.06476439535617828,
+              "target_energy_norm": 48.2864990234375,
+              "clip_logit_kl": 0.00019474045257084072,
+              "param_rel_change": 0.03531324863433838
+            },
+            {
+              "group_id": "B7_DTD_023",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.049360246919792454,
+              "e_edit_oracle": 0.004436410819302129,
+              "other_task_interference": 0.06420441716909409,
+              "target_energy_norm": 47.53806686401367,
+              "clip_logit_kl": 0.00019348631030879915,
+              "param_rel_change": 0.03527595475316048
+            },
+            {
+              "group_id": "B7_DTD_002",
+              "type": "coherent",
+              "size": 12,
+              "e_edit_gd": 0.04949939140810134,
+              "e_edit_oracle": 0.005478490820768817,
+              "other_task_interference": 0.06492313742637634,
+              "target_energy_norm": 47.80928421020508,
+              "clip_logit_kl": 0.0001619883259991184,
+              "param_rel_change": 0.035315193235874176
+            }
+          ]
+        }
+      },
+      "multistep_inheritance": {
+        "step1_e_edit": 0.015207034864702295,
+        "step2_incremental_e_edit": 0.037189307583694986,
+        "cumulative_e_edit": 0.024591770322914586
+      },
+      "undo_test": {
+        "forward_e_edit": 0.03308566406416851,
+        "residual_after_undo_vs_c2": 0.06870410591363907
+      }
+    }
+  },
+  "calibration_sweep": {
+    "B5_Cars": [
+      {
+        "n_cal_imgs": 6,
+        "n_tokens": 1182,
+        "hidden_erank": 332.3867492675781,
+        "gram_cond": 3069291540774912.0,
+        "e_edit_gd": 0.6294987249386528,
+        "e_edit_oracle": 0.015890731493661762
+      },
+      {
+        "n_cal_imgs": 16,
+        "n_tokens": 3152,
+        "hidden_erank": 537.2341918945312,
+        "gram_cond": 16531498.0,
+        "e_edit_gd": 0.20041999980070718,
+        "e_edit_oracle": 0.027325672473530373
+      },
+      {
+        "n_cal_imgs": 32,
+        "n_tokens": 6304,
+        "hidden_erank": 637.6928100585938,
+        "gram_cond": 66240.7734375,
+        "e_edit_gd": 0.08407562516124913,
+        "e_edit_oracle": 0.008548231584574344
+      },
+      {
+        "n_cal_imgs": 64,
+        "n_tokens": 12608,
+        "hidden_erank": 717.009765625,
+        "gram_cond": 36568.15625,
+        "e_edit_gd": 0.04256584711949469,
+        "e_edit_oracle": 0.005577017880493459
+      }
+    ],
+    "B6_Cars": [
+      {
+        "n_cal_imgs": 6,
+        "n_tokens": 1182,
+        "hidden_erank": 204.17381286621094,
+        "gram_cond": 1.1145254375784448e+16,
+        "e_edit_gd": 0.47298721966458435,
+        "e_edit_oracle": 0.010842126120407742
+      },
+      {
+        "n_cal_imgs": 16,
+        "n_tokens": 3152,
+        "hidden_erank": 322.5611877441406,
+        "gram_cond": 2.66496815136768e+16,
+        "e_edit_gd": 0.14773057999188993,
+        "e_edit_oracle": 0.01627145511442986
+      },
+      {
+        "n_cal_imgs": 32,
+        "n_tokens": 6304,
+        "hidden_erank": 379.8431091308594,
+        "gram_cond": 331421.75,
+        "e_edit_gd": 0.06628923812262415,
+        "e_edit_oracle": 0.005681700374173401
+      },
+      {
+        "n_cal_imgs": 64,
+        "n_tokens": 12608,
+        "hidden_erank": 422.92767333984375,
+        "gram_cond": 175991.75,
+        "e_edit_gd": 0.03387791225494503,
+        "e_edit_oracle": 0.003684579982571175
+      }
+    ],
+    "B7_Cars": [
+      {
+        "n_cal_imgs": 6,
+        "n_tokens": 1182,
+        "hidden_erank": 58.29603576660156,
+        "gram_cond": 3.854299356463104e+16,
+        "e_edit_gd": 0.46138254937640333,
+        "e_edit_oracle": 0.00948231416788186
+      },
+      {
+        "n_cal_imgs": 16,
+        "n_tokens": 3152,
+        "hidden_erank": 80.42436981201172,
+        "gram_cond": 1.0104499833353011e+17,
+        "e_edit_gd": 0.13747009325961482,
+        "e_edit_oracle": 0.01053354245621527
+      },
+      {
+        "n_cal_imgs": 32,
+        "n_tokens": 6304,
+        "hidden_erank": 86.3511962890625,
+        "gram_cond": 1926365.75,
+        "e_edit_gd": 0.0644854605766478,
+        "e_edit_oracle": 0.004775449259320049
+      },
+      {
+        "n_cal_imgs": 64,
+        "n_tokens": 12608,
+        "hidden_erank": 93.59345245361328,
+        "gram_cond": 949368.4375,
+        "e_edit_gd": 0.03397131972297739,
+        "e_edit_oracle": 0.002987075077726212
+      }
+    ]
+  }
+}
