@@ -4,6 +4,7 @@ __pycache__/
 *.pth
 *.safetensors
 *.tar.gz
+stage2_slim/artifacts/
 /datasets/
 /models/
 .venv/

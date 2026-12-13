@@ -1,0 +1,134 @@
+{
+  "v71_probe_cache": "/root/autodl-tmp/mhron_v70/cache/probe_b4_v71_stratified.pt",
+  "v71_probe_sha256": "905e25bba4b50f8e1e9807bd4cfbb8d019949496ac1fd19eab64f5a03facadf4",
+  "stage1_manifest_sha256": "3ef6c9e451af44dc4a4622b18f314fbeabea3f8d73c78969dcffe4e1fd52b2a6",
+  "stage1_checkpoint_sha256_verified": {
+    "5": {
+      "MNIST": "ee4182102cce5c810979aebc72abebd5b3916b031bd462d652a5897b5c0ca404",
+      "Cars": "a4527847499e5fe2b011f48bb674cf90acfd6c8f05e08a94bba89619f189d9f4",
+      "DTD": "c0d105e135078a00836c1c629a370e4d40eec5c20839835b03e84232651ae457"
+    },
+    "6": {
+      "MNIST": "07ea4c0c7e6dd43ddaa72d099759f816e4252b9314569059f26d7a5c162777de",
+      "Cars": "4cf463efc227052079d5f1d2a7ae4b446c9888da63fda193baacb9408cec5d28",
+      "DTD": "75741a0306e03ea5e8364cb56b1bba47420b6de5b454084139c291419e03cb4e"
+    },
+    "7": {
+      "MNIST": "101d2238f1f720a9045ba13e438fde298a3e01bb7fd89e8b2ef7c039e370b383",
+      "Cars": "33d10d8f1cffdb3de149da1ddafb343d857d29593064ef19bc529103b879940d",
+      "DTD": "5f1b7a4c18ef9cf1f54533a6fda8a9a8c59fc441ca07c421bae82b03977128e3"
+    }
+  },
+  "raw_disjoint_checks": {
+    "MNIST": {
+      "pairs_checked": 21,
+      "max_overlap": 0
+    },
+    "Cars": {
+      "pairs_checked": 21,
+      "max_overlap": 0
+    },
+    "DTD": {
+      "pairs_checked": 21,
+      "max_overlap": 0
+    }
+  },
+  "raw_split_provenance": {
+    "MNIST": {
+      "train_fp_a": {
+        "count": 392,
+        "sorted_indices_sha256": "db84d124ad646cf7b43d48643a693f2a7e9740418b886b28ef63b3fd15b408ee"
+      },
+      "train_fp_b": {
+        "count": 392,
+        "sorted_indices_sha256": "0699af77ed2d453e3d58dc365fedf2613b8181fefa251ab239265e1e4b8e0242"
+      },
+      "val_a_fp": {
+        "count": 196,
+        "sorted_indices_sha256": "d77902c1fec28f5cd5c79243ee8cf83e33589e3868a80bae50c687102e20d3eb"
+      },
+      "val_b_fp": {
+        "count": 196,
+        "sorted_indices_sha256": "16424334e452e16dfbc4cd7fa586516655b0a1082ca4dc24f77157a0e1c1fdb1"
+      },
+      "audit3_sel": {
+        "count": 64,
+        "sorted_indices_sha256": "e7c837930f52221b1aac04e54541a6785b601d8f0ce148c2579172da9adffd75"
+      },
+      "audit3_int": {
+        "count": 64,
+        "sorted_indices_sha256": "e28d8c5d8851b0111e8432698a24c2544f5a53ee346f7465df778400ee576c6c"
+      },
+      "train_rec": {
+        "count": 8000,
+        "sorted_indices_sha256": "d316b2c319c810074275381b2392f27e5b54742bc7ee072ed8613af5d3c76aa2"
+      }
+    },
+    "Cars": {
+      "train_fp_a": {
+        "count": 392,
+        "sorted_indices_sha256": "3ab8e51693b54414faf19951ee64fdca4b69e08f18a83d7da3e53eb551dde51f"
+      },
+      "train_fp_b": {
+        "count": 392,
+        "sorted_indices_sha256": "5d944190d5e6da7947424b73896315037e2c3b7734e40f00393a4b934716ac0c"
+      },
+      "val_a_fp": {
+        "count": 196,
+        "sorted_indices_sha256": "b0c9640cfce8214904944bd9a185d5960a61dce7d7196bc939093e1f9da19341"
+      },
+      "val_b_fp": {
+        "count": 196,
+        "sorted_indices_sha256": "caebde608207e49b19c04ca88fe7c6c5da814c2498db2ead7a022941d6c2c61b"
+      },
+      "audit3_sel": {
+        "count": 64,
+        "sorted_indices_sha256": "1d7569bb85707f10eb122311308ed024d7b5a6775403932bd20ffff25b262fcb"
+      },
+      "audit3_int": {
+        "count": 64,
+        "sorted_indices_sha256": "d7169bd6903f2a3ad3187ef11d38ddd7ecb7c9776aaa2700d526d58fb2483684"
+      },
+      "train_rec": {
+        "count": 6026,
+        "sorted_indices_sha256": "652da9e36d41fa4bbef7d13c54edd1941ea3bfed9d5b7973a45554ba053a0605"
+      }
+    },
+    "DTD": {
+      "train_fp_a": {
+        "count": 392,
+        "sorted_indices_sha256": "888c461a7e364cb78cda54907f6815f5077194e234521ea940eb016dca03c28d"
+      },
+      "train_fp_b": {
+        "count": 392,
+        "sorted_indices_sha256": "6024fab9edd06a09808d0645db60f17d5208ea08509a1bdfe61d32e1e09f516e"
+      },
+      "val_a_fp": {
+        "count": 196,
+        "sorted_indices_sha256": "614fbac30d6ce45c4633ae1c000a6b65c39a4a919a343337282a70b094cb1760"
+      },
+      "val_b_fp": {
+        "count": 196,
+        "sorted_indices_sha256": "968a88c0e74d8fc4edd625da3965f8b60dbf05d3f5d0aefc1a09c8af9490f8e6"
+      },
+      "audit3_sel": {
+        "count": 64,
+        "sorted_indices_sha256": "6686b46ffcb5a599864fcfb7bc94ad8014954e2abcc018ad96616666a5f06834"
+      },
+      "audit3_int": {
+        "count": 64,
+        "sorted_indices_sha256": "e49d4f9721b01be5d1c3636bc0ef0dc2d85043b035f3c577a63aa754eeb4b703"
+      },
+      "train_rec": {
+        "count": 2080,
+        "sorted_indices_sha256": "21e7f1541d58340f533c7b342284bfbbf8390016c427413c586de726c09930ce"
+      }
+    }
+  },
+  "test_dataset_counts": {
+    "MNIST": 10000,
+    "Cars": 8041,
+    "DTD": 1880
+  },
+  "b12_or_b5_12_scope_note": "Frozen Stage I library covers {MNIST, Cars, DTD} x {B5, B6, B7} (9 modules); B8-B12 remain at base CLIP parameters in this mechanism study."
+}

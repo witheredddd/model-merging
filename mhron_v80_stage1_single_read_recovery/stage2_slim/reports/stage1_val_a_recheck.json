@@ -1,0 +1,93 @@
+{
+  "split": "val_a_fp",
+  "blocks": {
+    "5": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.003497,
+        "centered_fvu": 0.009587,
+        "mean_l0": 43.14,
+        "active_on_val_a": 5006,
+        "passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.019856,
+        "centered_fvu": 0.042037,
+        "mean_l0": 325.08,
+        "active_on_val_a": 8071,
+        "passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.022423,
+        "centered_fvu": 0.063384,
+        "mean_l0": 238.94,
+        "active_on_val_a": 8192,
+        "passed": true
+      }
+    },
+    "6": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.004738,
+        "centered_fvu": 0.012576,
+        "mean_l0": 49.17,
+        "active_on_val_a": 6628,
+        "passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.019883,
+        "centered_fvu": 0.042544,
+        "mean_l0": 279.37,
+        "active_on_val_a": 8187,
+        "passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.023394,
+        "centered_fvu": 0.064604,
+        "mean_l0": 218.01,
+        "active_on_val_a": 8192,
+        "passed": true
+      }
+    },
+    "7": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.004593,
+        "centered_fvu": 0.015325,
+        "mean_l0": 43.94,
+        "active_on_val_a": 6707,
+        "passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.018115,
+        "centered_fvu": 0.040449,
+        "mean_l0": 225.34,
+        "active_on_val_a": 8183,
+        "passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.025434,
+        "centered_fvu": 0.070216,
+        "mean_l0": 171.21,
+        "active_on_val_a": 8189,
+        "passed": true
+      }
+    }
+  },
+  "all_passed": true
+}
