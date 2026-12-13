@@ -5,6 +5,8 @@ __pycache__/
 *.safetensors
 *.tar.gz
 stage2_slim/artifacts/
+stage2_final/artifacts/
+mhron_v80_stage1_single_read_recovery/stage2_final/artifacts/
 /datasets/
 /models/
 .venv/

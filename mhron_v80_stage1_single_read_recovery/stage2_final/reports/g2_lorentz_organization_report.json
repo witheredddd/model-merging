@@ -1,0 +1,198 @@
+{
+  "geometry": "lorentz_64d_kappa_-1_only",
+  "n_active_factors": 492,
+  "fingerprint_svd_bases_variance_retained": {
+    "P_in_64": 0.42467,
+    "P_ctx_B4_64": 0.50391,
+    "U_out_64": 0.61083
+  },
+  "implementation_invariants": {
+    "note": "Exact implementation invariants (even symmetry & T_c normalization); NOT claims of learned generalization.",
+    "max_sign_flip_z_drift": 0.0,
+    "max_Tc_direct_func_abs_diff": 2.5331974029541016e-07,
+    "max_Tc_z_drift": 1.918690259117284e-06
+  },
+  "similarity_view_ab_diagnostics": {
+    "intra_layer": {
+      "s_resp": {
+        "view_ab_spearman": 0.9908,
+        "mean_A": 0.0132,
+        "q50_A": 0.0056,
+        "q90_A": 0.0325,
+        "q95_A": 0.0501
+      },
+      "s_act": {
+        "view_ab_spearman": 0.9982,
+        "mean_A": 0.5568,
+        "q50_A": 0.5609,
+        "q90_A": 0.8041,
+        "q95_A": 0.8691
+      },
+      "s_write": {
+        "view_ab_spearman": 0.9974,
+        "mean_A": 0.0844,
+        "q50_A": 0.0703,
+        "q90_A": 0.1474,
+        "q95_A": 0.1969
+      }
+    },
+    "inter_layer": {
+      "s_resp": {
+        "view_ab_spearman": 0.9889,
+        "mean_A": 0.0078,
+        "q50_A": 0.0036,
+        "q90_A": 0.0192,
+        "q95_A": 0.0289
+      },
+      "s_act": {
+        "view_ab_spearman": 0.9983,
+        "mean_A": 0.552,
+        "q50_A": 0.5557,
+        "q90_A": 0.7926,
+        "q95_A": 0.8566
+      },
+      "s_write": {
+        "view_ab_spearman": 0.9965,
+        "mean_A": 0.0575,
+        "q50_A": 0.0541,
+        "q90_A": 0.0964,
+        "q95_A": 0.1112
+      }
+    },
+    "inter_affinity_weights": {
+      "s_resp": 0.3314,
+      "s_act": 0.3346,
+      "s_write": 0.334
+    },
+    "inter_affinity_rationale": "Weights normalized proportionally to positive View A<->B Spearman reproducibility across residual streams.",
+    "note": "Inter-layer similarity measures shared residual-stream functional similarity only, NOT causal inheritance."
+  },
+  "joint_3seed_audit3_int_summary": {
+    "intra_recall_at_16": {
+      "mean": 0.6653,
+      "std": 0.0051,
+      "per_seed": [
+        0.6598,
+        0.67,
+        0.666
+      ]
+    },
+    "intra_spearman_rho_mean": {
+      "mean": 0.9323,
+      "std": 0.0008,
+      "per_seed": [
+        0.9326,
+        0.9314,
+        0.9328
+      ]
+    },
+    "cross_task_intra_spearman_mean": {
+      "mean": 0.926,
+      "std": 0.001,
+      "per_seed": [
+        0.9259,
+        0.9251,
+        0.9271
+      ]
+    },
+    "cross_task_intra_auroc_mean": {
+      "mean": 0.997,
+      "std": 0.0005,
+      "per_seed": [
+        0.9972,
+        0.9965,
+        0.9974
+      ]
+    },
+    "inter_high_conf_auroc": {
+      "mean": 0.9489,
+      "std": 0.0429,
+      "per_seed": [
+        0.9959,
+        0.9389,
+        0.9119
+      ]
+    },
+    "inter_high_conf_recall16": {
+      "mean": 0.7738,
+      "std": 0.013,
+      "per_seed": [
+        0.7589,
+        0.7826,
+        0.78
+      ]
+    },
+    "collapse_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "per_seed": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "seed2026_permutation_null_500": {
+    "n_perm": 500,
+    "intra_recall16_null_mean": 0.0981,
+    "intra_recall16_perm_p": 0.001996,
+    "inter_auroc_null_mean": 0.7054,
+    "inter_auroc_perm_p": 0.001996
+  },
+  "seed2026_descriptive_radii_by_block": {
+    "B5": {
+      "p10": 2.522,
+      "median": 2.666,
+      "p90": 2.768
+    },
+    "B6": {
+      "p10": 2.482,
+      "median": 2.586,
+      "p90": 2.653
+    },
+    "B7": {
+      "p10": 2.467,
+      "median": 2.619,
+      "p90": 2.722
+    }
+  },
+  "intra_only_ablation_seed2026_audit3_int": {
+    "total_slate_kl": 0.10932,
+    "intra_kl": 0.03849,
+    "inter_kl": 0.28332,
+    "intra_recall_at_16": 0.6515,
+    "intra_spearman_rho_mean": 0.9168,
+    "cross_task_intra_spearman_mean": 0.9079,
+    "cross_task_intra_auroc_mean": 0.9963,
+    "inter_high_conf_auroc": 0.8564,
+    "inter_high_conf_recall16": 0.4623,
+    "n_inter_anchors": 520,
+    "collapse_rate": 0.0,
+    "descriptive_radii_by_block": {
+      "B5": {
+        "p10": 2.348,
+        "median": 2.489,
+        "p90": 2.617
+      },
+      "B6": {
+        "p10": 2.33,
+        "median": 2.473,
+        "p90": 2.565
+      },
+      "B7": {
+        "p10": 2.376,
+        "median": 2.54,
+        "p90": 2.635
+      }
+    },
+    "perm_null": {
+      "n_perm": 500,
+      "intra_recall16_null_mean": 0.0982,
+      "intra_recall16_perm_p": 0.001996,
+      "inter_auroc_null_mean": 0.7167,
+      "inter_auroc_perm_p": 0.001996
+    }
+  },
+  "g2_passed": true,
+  "runtime_sec": 191.85
+}

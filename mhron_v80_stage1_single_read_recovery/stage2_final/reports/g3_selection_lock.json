@@ -1,0 +1,585 @@
+{
+  "locked_utc": "2026-12-13T17:38:32.405691Z",
+  "selection_split": "val_b_fp",
+  "test_dataset_accessed_before_lock": false,
+  "tau_signed": 0.15,
+  "locked_solver_config": {
+    "lam": 0.01,
+    "gamma": 0.0001,
+    "lr": 0.0002,
+    "prox_steps": 800,
+    "polish_steps": 250,
+    "batch_size": 2048
+  },
+  "lambda_calibration_sweep_val_b5": [
+    {
+      "lam": 0.001,
+      "any_zero_support": false,
+      "val_e_native_mean": 0.03553,
+      "val_e_native_max": 0.07476,
+      "per_task_val_e_native": [
+        0.074761,
+        0.017268,
+        0.014565
+      ],
+      "val_centered_e_native_mean": 0.06873,
+      "active_frac_mean": 0.8673,
+      "per_task_k_active": [
+        2419,
+        2789,
+        2785
+      ]
+    },
+    {
+      "lam": 0.003,
+      "any_zero_support": false,
+      "val_e_native_mean": 0.03749,
+      "val_e_native_max": 0.079,
+      "per_task_val_e_native": [
+        0.078996,
+        0.01823,
+        0.015238
+      ],
+      "val_centered_e_native_mean": 0.07247,
+      "active_frac_mean": 0.7693,
+      "per_task_k_active": [
+        1926,
+        2577,
+        2587
+      ]
+    },
+    {
+      "lam": 0.006,
+      "any_zero_support": false,
+      "val_e_native_mean": 0.04014,
+      "val_e_native_max": 0.0854,
+      "per_task_val_e_native": [
+        0.085405,
+        0.019233,
+        0.015768
+      ],
+      "val_centered_e_native_mean": 0.07735,
+      "active_frac_mean": 0.6742,
+      "per_task_k_active": [
+        1520,
+        2319,
+        2374
+      ]
+    },
+    {
+      "lam": 0.01,
+      "any_zero_support": false,
+      "val_e_native_mean": 0.04478,
+      "val_e_native_max": 0.09586,
+      "per_task_val_e_native": [
+        0.095861,
+        0.021766,
+        0.016714
+      ],
+      "val_centered_e_native_mean": 0.08602,
+      "active_frac_mean": 0.5656,
+      "per_task_k_active": [
+        1114,
+        2013,
+        2086
+      ]
+    },
+    {
+      "lam": 0.015,
+      "any_zero_support": false,
+      "val_e_native_mean": 0.05323,
+      "val_e_native_max": 0.11321,
+      "per_task_val_e_native": [
+        0.113209,
+        0.026441,
+        0.020038
+      ],
+      "val_centered_e_native_mean": 0.10244,
+      "active_frac_mean": 0.4385,
+      "per_task_k_active": [
+        742,
+        1662,
+        1637
+      ]
+    }
+  ],
+  "val_selected_ta_alphas": {
+    "MNIST+Cars_unseen": 0.7,
+    "MNIST+DTD_unseen": 0.5,
+    "Cars+DTD_unseen": 0.7,
+    "MNIST+Cars+DTD_unseen": 0.7
+  },
+  "val_ta_calibration": {
+    "MNIST+Cars_unseen": [
+      {
+        "alpha": 0.3,
+        "val_b_fp": {
+          "MNIST": 97.656,
+          "Cars": 72.656,
+          "DTD": 46.875
+        },
+        "val_mean": 72.396
+      },
+      {
+        "alpha": 0.5,
+        "val_b_fp": {
+          "MNIST": 100.0,
+          "Cars": 75.0,
+          "DTD": 44.531
+        },
+        "val_mean": 73.177
+      },
+      {
+        "alpha": 0.7,
+        "val_b_fp": {
+          "MNIST": 100.0,
+          "Cars": 78.125,
+          "DTD": 45.312
+        },
+        "val_mean": 74.479
+      },
+      {
+        "alpha": 1.0,
+        "val_b_fp": {
+          "MNIST": 99.219,
+          "Cars": 76.562,
+          "DTD": 40.625
+        },
+        "val_mean": 72.135
+      }
+    ],
+    "MNIST+DTD_unseen": [
+      {
+        "alpha": 0.3,
+        "val_b_fp": {
+          "MNIST": 97.656,
+          "Cars": 64.062,
+          "DTD": 52.344
+        },
+        "val_mean": 71.354
+      },
+      {
+        "alpha": 0.5,
+        "val_b_fp": {
+          "MNIST": 100.0,
+          "Cars": 64.062,
+          "DTD": 57.031
+        },
+        "val_mean": 73.698
+      },
+      {
+        "alpha": 0.7,
+        "val_b_fp": {
+          "MNIST": 100.0,
+          "Cars": 60.156,
+          "DTD": 60.938
+        },
+        "val_mean": 73.698
+      },
+      {
+        "alpha": 1.0,
+        "val_b_fp": {
+          "MNIST": 100.0,
+          "Cars": 53.906,
+          "DTD": 64.062
+        },
+        "val_mean": 72.656
+      }
+    ],
+    "Cars+DTD_unseen": [
+      {
+        "alpha": 0.3,
+        "val_b_fp": {
+          "MNIST": 54.688,
+          "Cars": 71.094,
+          "DTD": 51.562
+        },
+        "val_mean": 59.115
+      },
+      {
+        "alpha": 0.5,
+        "val_b_fp": {
+          "MNIST": 53.906,
+          "Cars": 75.0,
+          "DTD": 53.906
+        },
+        "val_mean": 60.937
+      },
+      {
+        "alpha": 0.7,
+        "val_b_fp": {
+          "MNIST": 55.469,
+          "Cars": 73.438,
+          "DTD": 61.719
+        },
+        "val_mean": 63.542
+      },
+      {
+        "alpha": 1.0,
+        "val_b_fp": {
+          "MNIST": 49.219,
+          "Cars": 75.0,
+          "DTD": 64.062
+        },
+        "val_mean": 62.76
+      }
+    ],
+    "MNIST+Cars+DTD_unseen": [
+      {
+        "alpha": 0.3,
+        "val_b_fp": {
+          "MNIST": 96.875,
+          "Cars": 73.438,
+          "DTD": 51.562
+        },
+        "val_mean": 73.958
+      },
+      {
+        "alpha": 0.5,
+        "val_b_fp": {
+          "MNIST": 100.0,
+          "Cars": 74.219,
+          "DTD": 53.906
+        },
+        "val_mean": 76.042
+      },
+      {
+        "alpha": 0.7,
+        "val_b_fp": {
+          "MNIST": 100.0,
+          "Cars": 74.219,
+          "DTD": 56.25
+        },
+        "val_mean": 76.823
+      },
+      {
+        "alpha": 1.0,
+        "val_b_fp": {
+          "MNIST": 99.219,
+          "Cars": 67.188,
+          "DTD": 58.594
+        },
+        "val_mean": 75.0
+      }
+    ]
+  },
+  "val_composition_policy_comparison": {
+    "S0_additive_union": {
+      "per_merge": {
+        "MNIST+Cars_unseen": {
+          "val_b_fp": {
+            "MNIST": 98.438,
+            "Cars": 68.75,
+            "DTD": 41.406
+          },
+          "val_mean": 69.531,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B6": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            }
+          }
+        },
+        "MNIST+DTD_unseen": {
+          "val_b_fp": {
+            "MNIST": 100.0,
+            "Cars": 53.125,
+            "DTD": 53.125
+          },
+          "val_mean": 68.75,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B6": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            }
+          }
+        },
+        "Cars+DTD_unseen": {
+          "val_b_fp": {
+            "MNIST": 51.562,
+            "Cars": 71.875,
+            "DTD": 57.031
+          },
+          "val_mean": 60.156,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B6": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            }
+          }
+        },
+        "MNIST+Cars+DTD_unseen": {
+          "val_b_fp": {
+            "MNIST": 100.0,
+            "Cars": 62.5,
+            "DTD": 51.562
+          },
+          "val_mean": 71.354,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B6": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 0,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            }
+          }
+        }
+      },
+      "overall_val_mean": 67.448
+    },
+    "S1_geom_dup_attenuate": {
+      "per_merge": {
+        "MNIST+Cars_unseen": {
+          "val_b_fp": {
+            "MNIST": 98.438,
+            "Cars": 68.75,
+            "DTD": 41.406
+          },
+          "val_mean": 69.531,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 70,
+              "dup_attenuated_pairs": 11,
+              "opp_damped_pairs": 0
+            },
+            "B6": {
+              "proposed_pairs": 87,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 140,
+              "dup_attenuated_pairs": 2,
+              "opp_damped_pairs": 0
+            }
+          }
+        },
+        "MNIST+DTD_unseen": {
+          "val_b_fp": {
+            "MNIST": 100.0,
+            "Cars": 53.125,
+            "DTD": 53.125
+          },
+          "val_mean": 68.75,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 65,
+              "dup_attenuated_pairs": 1,
+              "opp_damped_pairs": 0
+            },
+            "B6": {
+              "proposed_pairs": 73,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 107,
+              "dup_attenuated_pairs": 1,
+              "opp_damped_pairs": 0
+            }
+          }
+        },
+        "Cars+DTD_unseen": {
+          "val_b_fp": {
+            "MNIST": 51.562,
+            "Cars": 71.875,
+            "DTD": 56.25
+          },
+          "val_mean": 59.896,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 325,
+              "dup_attenuated_pairs": 6,
+              "opp_damped_pairs": 0
+            },
+            "B6": {
+              "proposed_pairs": 271,
+              "dup_attenuated_pairs": 3,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 207,
+              "dup_attenuated_pairs": 3,
+              "opp_damped_pairs": 0
+            }
+          }
+        },
+        "MNIST+Cars+DTD_unseen": {
+          "val_b_fp": {
+            "MNIST": 100.0,
+            "Cars": 61.719,
+            "DTD": 51.562
+          },
+          "val_mean": 71.094,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 460,
+              "dup_attenuated_pairs": 18,
+              "opp_damped_pairs": 0
+            },
+            "B6": {
+              "proposed_pairs": 431,
+              "dup_attenuated_pairs": 3,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 454,
+              "dup_attenuated_pairs": 6,
+              "opp_damped_pairs": 0
+            }
+          }
+        }
+      },
+      "overall_val_mean": 67.318
+    },
+    "S2_geom_dup_and_opposition_damp": {
+      "per_merge": {
+        "MNIST+Cars_unseen": {
+          "val_b_fp": {
+            "MNIST": 98.438,
+            "Cars": 69.531,
+            "DTD": 41.406
+          },
+          "val_mean": 69.792,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 70,
+              "dup_attenuated_pairs": 11,
+              "opp_damped_pairs": 3
+            },
+            "B6": {
+              "proposed_pairs": 87,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 140,
+              "dup_attenuated_pairs": 2,
+              "opp_damped_pairs": 0
+            }
+          }
+        },
+        "MNIST+DTD_unseen": {
+          "val_b_fp": {
+            "MNIST": 100.0,
+            "Cars": 53.125,
+            "DTD": 53.125
+          },
+          "val_mean": 68.75,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 65,
+              "dup_attenuated_pairs": 1,
+              "opp_damped_pairs": 1
+            },
+            "B6": {
+              "proposed_pairs": 73,
+              "dup_attenuated_pairs": 0,
+              "opp_damped_pairs": 0
+            },
+            "B7": {
+              "proposed_pairs": 107,
+              "dup_attenuated_pairs": 1,
+              "opp_damped_pairs": 1
+            }
+          }
+        },
+        "Cars+DTD_unseen": {
+          "val_b_fp": {
+            "MNIST": 51.562,
+            "Cars": 71.875,
+            "DTD": 57.812
+          },
+          "val_mean": 60.416,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 325,
+              "dup_attenuated_pairs": 6,
+              "opp_damped_pairs": 3
+            },
+            "B6": {
+              "proposed_pairs": 271,
+              "dup_attenuated_pairs": 3,
+              "opp_damped_pairs": 1
+            },
+            "B7": {
+              "proposed_pairs": 207,
+              "dup_attenuated_pairs": 3,
+              "opp_damped_pairs": 2
+            }
+          }
+        },
+        "MNIST+Cars+DTD_unseen": {
+          "val_b_fp": {
+            "MNIST": 100.0,
+            "Cars": 60.938,
+            "DTD": 53.125
+          },
+          "val_mean": 71.354,
+          "proposal_stats": {
+            "B5": {
+              "proposed_pairs": 460,
+              "dup_attenuated_pairs": 18,
+              "opp_damped_pairs": 7
+            },
+            "B6": {
+              "proposed_pairs": 431,
+              "dup_attenuated_pairs": 3,
+              "opp_damped_pairs": 1
+            },
+            "B7": {
+              "proposed_pairs": 454,
+              "dup_attenuated_pairs": 6,
+              "opp_damped_pairs": 3
+            }
+          }
+        }
+      },
+      "overall_val_mean": 67.578
+    }
+  },
+  "locked_composition_policy": "S2_geom_dup_and_opposition_damp",
+  "selection_lock_sha256": "08a8246fd71096ff6919855cfaf48c6308c376a28db71ce60b06ce7fa035eb51"
+}

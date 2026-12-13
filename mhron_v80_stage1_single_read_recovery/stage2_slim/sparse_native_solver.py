@@ -1,12 +1,13 @@
 """Direct sparse nonlinear native MLP parameter solver (Prox-AdamW Neuron Group Lasso) & FP32 CLIP evaluator."""
+import json
 import math
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import torch
 from torch.nn import functional as F
 
 import sys
-from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
@@ -14,8 +15,65 @@ if str(_REPO_ROOT) not in sys.path:
 
 import stage1_single_read_support as sup
 from mhron60_common import MERGING_FR_ROOT, get_dataset
+from stage2_slim import REPORTS_DIR
 from stage2_slim.models import CapabilitySpaceModel
 from stage2_v80.data_splits import BLOCKS, DEVICE, TASKS
+
+
+def assert_dfunc_gate1b_passed(
+    report_path: Optional[Path] = None,
+    fvu_max_allowed: float = 0.12,
+) -> float:
+    """Hard blocker: refuse D_func decoding unless Gate 1B block-sum FVU <= fvu_max_allowed."""
+    rpath = Path(report_path) if report_path is not None else (REPORTS_DIR / "gate1b_space_report.json")
+    if not rpath.exists():
+        raise RuntimeError(
+            f"Hard Gate-1B D_func blocker triggered: missing Gate 1B report at {rpath}"
+        )
+    data = json.loads(rpath.read_text(encoding="utf-8"))
+    fvu = float(data.get("lorentz_64d", {}).get("val_metrics", {}).get("val_block_sum_fvu_mean", 1.0))
+    if (not math.isfinite(fvu)) or fvu > float(fvu_max_allowed):
+        raise RuntimeError(
+            f"Hard Gate-1B D_func blocker triggered: val_block_sum_fvu_mean={fvu:.6f} > {fvu_max_allowed:.6f} "
+            f"(from {rpath}). D_func is blocked; use real frozen Stage-I RW sets in Route A."
+        )
+    return fvu
+
+
+def extract_real_rw_set(
+    groups: List[dict],
+    raw_thetas: Dict[Tuple[int, int], torch.Tensor],
+    raw_biases: Dict[Tuple[int, int], torch.Tensor],
+    gids: List[int],
+    device: torch.device = DEVICE,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Extract executable frozen Stage-I RW parameters (r, b, tau, w, bias_sum) for group IDs."""
+    r_l, b_l, t_l, w_l = [], [], [], []
+    bias_sum = torch.zeros(768, device=device, dtype=torch.float32)
+    for gid in gids:
+        g = groups[int(gid)]
+        key = (int(g["block"]), int(g["task_idx"]))
+        if key not in raw_thetas:
+            key = (int(g["block"]), g["task"])
+        if g.get("is_bias", False):
+            cb = g.get("const_bias")
+            if cb is None:
+                cb = raw_biases[key]
+            bias_sum = bias_sum + cb.float().to(device)
+        else:
+            lids = torch.as_tensor(g["local_ids"], device=raw_thetas[key].device, dtype=torch.long)
+            if len(lids) == 0:
+                continue
+            th = raw_thetas[key][lids].float().to(device)
+            r_l.append(th[:, :768])
+            b_l.append(th[:, 768])
+            t_l.append(th[:, 769])
+            w_l.append(th[:, 770:])
+    if not r_l:
+        empty_m = torch.empty((0, 768), device=device, dtype=torch.float32)
+        empty_v = torch.empty((0,), device=device, dtype=torch.float32)
+        return empty_m, empty_v, empty_v, empty_m, bias_sum
+    return torch.cat(r_l, 0), torch.cat(b_l, 0), torch.cat(t_l, 0), torch.cat(w_l, 0), bias_sum
 
 
 @torch.no_grad()
@@ -24,8 +82,10 @@ def decode_group_set_slots(
     z_all: torch.Tensor,
     sp_all: torch.Tensor,
     gids: List[int],
+    gate1b_report_path: Optional[Path] = None,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Decode a set of group IDs into stacked executable JumpReLU slots (r, b, tau, w)."""
+    assert_dfunc_gate1b_passed(report_path=gate1b_report_path)
     if not gids:
         empty_m = torch.empty((0, 768), device=z_all.device, dtype=torch.float32)
         empty_v = torch.empty((0,), device=z_all.device, dtype=torch.float32)
@@ -44,20 +104,30 @@ def decode_group_set_slots(
 @torch.no_grad()
 def eval_rw_slots(
     h_flat: torch.Tensor,
-    slots: Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
+    slots: Tuple[torch.Tensor, ...],
     chunk: int = 8192,
 ) -> torch.Tensor:
-    """Evaluate stacked hard JumpReLU RW slots on h_flat [N, 768]."""
-    r, b, tau, w = slots
+    """Evaluate stacked hard JumpReLU RW slots (4-tuple or 5-tuple with bias_sum) on h_flat [N, 768]."""
+    if len(slots) == 5:
+        r, b, tau, w, bias_sum = slots
+        bias_dev = bias_sum.float().to(h_flat.device)
+    else:
+        r, b, tau, w = slots
+        bias_dev = None
     if len(r) == 0:
-        return torch.zeros_like(h_flat)
+        if bias_dev is None:
+            return torch.zeros_like(h_flat)
+        return bias_dev.unsqueeze(0).expand(len(h_flat), -1).clone()
     out = torch.empty_like(h_flat)
     for p0 in range(0, len(h_flat), chunk):
         p1 = min(len(h_flat), p0 + chunk)
         hc = h_flat[p0:p1]
         pre = F.linear(hc, r, b)
         act = pre * (pre > tau)
-        out[p0:p1] = act @ w
+        res = act @ w
+        if bias_dev is not None:
+            res = res + bias_dev
+        out[p0:p1] = res
     return out
 
 
@@ -72,13 +142,15 @@ def solve_sparse_native_mlp(
     h_opt: torch.Tensor,
     target_fn_or_slots,
     eps0_rms: float,
-    lam: float = 3e-4,
+    lam: float = 6e-3,
     gamma: float = 1e-4,
-    lr: float = 3e-3,
+    lr: float = 2e-4,
     prox_steps: int = 800,
-    polish_steps: int = 200,
+    polish_steps: int = 250,
     batch_size: int = 2048,
     seed: int = 2026,
+    eps_target_rms: float = 1e-4,
+    fail_on_empty_support: bool = True,
 ) -> dict:
     """
     Solve non-linear Group-Lasso inverse problem from frozen CLIP base MLP W_0:
@@ -108,6 +180,15 @@ def solve_sparse_native_mlp(
             y0_chunks.append(ls2 * F.linear(mlp.gelu(u0), w2_0, b2_0))
         y0_gpu = torch.cat(y0_chunks, dim=0)
         tgt_ms = float(tgt_gpu.square().sum(dim=1).mean())
+        tgt_rms = math.sqrt(max(tgt_ms, 0.0))
+        tgt_centered = tgt_gpu - tgt_gpu.mean(dim=0, keepdim=True)
+        centered_tgt_ms = float(tgt_centered.square().sum(dim=1).mean())
+        centered_tgt_rms = math.sqrt(max(centered_tgt_ms, 0.0))
+        if (not math.isfinite(tgt_rms)) or tgt_rms <= float(eps_target_rms):
+            raise ValueError(
+                f"Refusing near-zero/non-finite target in solve_sparse_native_mlp: "
+                f"target_rms={tgt_rms:.6e} <= eps_target_rms={eps_target_rms:.6e}"
+            )
         denom = tgt_ms + float(eps0_rms ** 2)
 
     dW1 = torch.zeros_like(w1_0, requires_grad=True)
@@ -197,9 +278,6 @@ def solve_sparse_native_mlp(
             if st == prox_steps:
                 neuron_norms_end = torch.sqrt(dW1.square().sum(dim=1) + db1.square() + dV2.square().sum(dim=0))
                 active_mask = neuron_norms_end > 0.0
-                if not active_mask.any():
-                    # Keep top-1 if extreme lam annihilated everything cleanly
-                    active_mask = torch.zeros_like(active_mask)
 
     with torch.no_grad():
         neuron_norms = torch.sqrt(dW1.square().sum(dim=1) + db1.square() + dV2.square().sum(dim=0))
@@ -207,6 +285,13 @@ def solve_sparse_native_mlp(
         k_active = int(final_active.sum())
         dW2 = dV2 / ls2_safe[:, None]
         db2 = db2_phys / ls2_safe
+
+        solver_failed_all_zero_neurons = (k_active == 0) and (centered_tgt_rms > float(eps_target_rms))
+        if solver_failed_all_zero_neurons and fail_on_empty_support:
+            raise RuntimeError(
+                f"solve_sparse_native_mlp failed with k_active=0 "
+                f"(lam={lam}, target_rms={tgt_rms:.6e}, centered_target_rms={centered_tgt_rms:.6e})"
+            )
 
         # Final training probe E_opt
         sq_err = 0.0
@@ -218,6 +303,15 @@ def solve_sparse_native_mlp(
             sq_err += float((df - tgt_gpu[p0:p1]).square().sum(dtype=torch.float64))
         e_opt = sq_err / max((tgt_ms + float(eps0_rms ** 2)) * n_tok, 1e-12)
 
+        read_delta_frob = float((dW1.square().sum() + db1.square().sum()).sqrt())
+        write_delta_phys_frob = float(dV2.square().sum().sqrt())
+        write_delta_raw_frob = float(dW2.square().sum().sqrt())
+        bias_out_phys_l2 = float(db2_phys.square().sum().sqrt())
+        bias_out_raw_l2 = float(db2.square().sum().sqrt())
+        total_param_phys_frob = float(
+            (dW1.square().sum() + db1.square().sum() + dV2.square().sum() + db2_phys.square().sum()).sqrt()
+        )
+
     return {
         "dW1": dW1.detach().cpu(),
         "db1": db1.detach().cpu(),
@@ -226,7 +320,16 @@ def solve_sparse_native_mlp(
         "k_active": k_active,
         "sparsity_active_frac": round(k_active / 3072.0, 5),
         "e_opt": e_opt,
-        "param_l2": float((dW1.square().sum() + db1.square().sum() + dV2.square().sum() + db2_phys.square().sum()).sqrt()),
+        "param_l2": total_param_phys_frob,
+        "read_delta_frob": read_delta_frob,
+        "write_delta_phys_frob": write_delta_phys_frob,
+        "write_delta_raw_frob": write_delta_raw_frob,
+        "bias_out_phys_l2": bias_out_phys_l2,
+        "bias_out_raw_l2": bias_out_raw_l2,
+        "total_param_phys_frob": total_param_phys_frob,
+        "target_rms": tgt_rms,
+        "centered_target_rms": centered_tgt_rms,
+        "solver_failed_all_zero_neurons": bool(solver_failed_all_zero_neurons),
     }
 
 
@@ -256,6 +359,8 @@ def eval_compiled_delta_on_states(
     sq_tgt = 0.0
     sq_nat = 0.0
     dot = 0.0
+    sum_diff = torch.zeros(768, device=dev, dtype=torch.float64)
+    sum_tgt = torch.zeros(768, device=dev, dtype=torch.float64)
     n_tok = len(h_eval)
     for p0 in range(0, n_tok, 8192):
         p1 = min(n_tok, p0 + 8192)
@@ -267,21 +372,31 @@ def eval_compiled_delta_on_states(
             tc = eval_rw_slots(hc, slots_or_fn)
         else:
             tc = slots_or_fn(hc).float().to(dev)
-        sq_err += float((df - tc).square().sum(dtype=torch.float64))
+        diff = df - tc
+        sq_err += float(diff.square().sum(dtype=torch.float64))
         sq_tgt += float(tc.square().sum(dtype=torch.float64))
         sq_nat += float(df.square().sum(dtype=torch.float64))
         dot += float((df * tc).sum(dtype=torch.float64))
+        sum_diff += diff.sum(dim=0, dtype=torch.float64)
+        sum_tgt += tc.sum(dim=0, dtype=torch.float64)
 
     eps_tot = float(eps0_rms ** 2) * n_tok
     e_nat = sq_err / max(sq_tgt + eps_tot, 1e-12)
+    mean_diff = sum_diff / max(n_tok, 1)
+    mean_tgt = sum_tgt / max(n_tok, 1)
+    sq_err_centered = max(sq_err - n_tok * float(mean_diff.square().sum()), 0.0)
+    sq_tgt_centered = max(sq_tgt - n_tok * float(mean_tgt.square().sum()), 0.0)
+    centered_e_nat = sq_err_centered / max(sq_tgt_centered + eps_tot, 1e-12)
     cossim = dot / (math.sqrt(max(sq_nat, 0.0)) * math.sqrt(max(sq_tgt, 0.0)) + eps_tot)
     ramp = math.sqrt(max(sq_nat, 0.0)) / (math.sqrt(max(sq_tgt, 0.0)) + math.sqrt(eps_tot))
     return {
         "e_native": e_nat,
+        "centered_e_native": centered_e_nat,
         "cossim": cossim,
         "r_amp": ramp,
         "native_rms": math.sqrt(sq_nat / max(n_tok, 1)),
         "target_rms": math.sqrt(sq_tgt / max(n_tok, 1)),
+        "centered_target_rms": math.sqrt(sq_tgt_centered / max(n_tok, 1)),
     }
 
 
@@ -354,8 +469,8 @@ def evaluate_clip_test_datasets(
             head = heads[task]
             correct = 0
             total = int(lbl.numel())
-            for p0 in range(0, total, 48):
-                p1 = min(total, p0 + 48)
+            for p0 in range(0, total, 128):
+                p1 = min(total, p0 + 128)
                 x = hb4[:, p0:p1].float().to(DEVICE)
                 for l in range(len(blocks)):
                     blk = v.transformer.resblocks[blocks[l]]
