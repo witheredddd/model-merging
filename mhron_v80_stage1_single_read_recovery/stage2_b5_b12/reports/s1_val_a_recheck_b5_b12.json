@@ -1,0 +1,240 @@
+{
+  "split": "val_a_fp",
+  "blocks": {
+    "5": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.003497,
+        "centered_fvu": 0.009587,
+        "mean_l0": 43.14,
+        "active_on_val_a": 5006,
+        "strict_passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.019856,
+        "centered_fvu": 0.042037,
+        "mean_l0": 325.08,
+        "active_on_val_a": 8071,
+        "strict_passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.022423,
+        "centered_fvu": 0.063384,
+        "mean_l0": 238.94,
+        "active_on_val_a": 8192,
+        "strict_passed": true
+      }
+    },
+    "6": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.004738,
+        "centered_fvu": 0.012576,
+        "mean_l0": 49.17,
+        "active_on_val_a": 6628,
+        "strict_passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.019883,
+        "centered_fvu": 0.042544,
+        "mean_l0": 279.37,
+        "active_on_val_a": 8187,
+        "strict_passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.023394,
+        "centered_fvu": 0.064604,
+        "mean_l0": 218.01,
+        "active_on_val_a": 8192,
+        "strict_passed": true
+      }
+    },
+    "7": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.004593,
+        "centered_fvu": 0.015325,
+        "mean_l0": 43.94,
+        "active_on_val_a": 6707,
+        "strict_passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.018115,
+        "centered_fvu": 0.040449,
+        "mean_l0": 225.34,
+        "active_on_val_a": 8183,
+        "strict_passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.025434,
+        "centered_fvu": 0.070216,
+        "mean_l0": 171.21,
+        "active_on_val_a": 8189,
+        "strict_passed": true
+      }
+    },
+    "8": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.00531,
+        "centered_fvu": 0.016534,
+        "mean_l0": 32.08,
+        "active_on_val_a": 6430,
+        "strict_passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.024628,
+        "centered_fvu": 0.046438,
+        "mean_l0": 128.93,
+        "active_on_val_a": 8113,
+        "strict_passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.024942,
+        "centered_fvu": 0.066053,
+        "mean_l0": 144.52,
+        "active_on_val_a": 8192,
+        "strict_passed": true
+      }
+    },
+    "9": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.007964,
+        "centered_fvu": 0.017531,
+        "mean_l0": 41.56,
+        "active_on_val_a": 6933,
+        "strict_passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.025106,
+        "centered_fvu": 0.039608,
+        "mean_l0": 201.16,
+        "active_on_val_a": 8159,
+        "strict_passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.045474,
+        "centered_fvu": 0.08879,
+        "mean_l0": 138.12,
+        "active_on_val_a": 8166,
+        "strict_passed": true
+      }
+    },
+    "10": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.011746,
+        "centered_fvu": 0.015177,
+        "mean_l0": 63.18,
+        "active_on_val_a": 7622,
+        "strict_passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.048481,
+        "centered_fvu": 0.053464,
+        "mean_l0": 199.74,
+        "active_on_val_a": 8100,
+        "strict_passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.053443,
+        "centered_fvu": 0.06098,
+        "mean_l0": 273.36,
+        "active_on_val_a": 8192,
+        "strict_passed": false
+      }
+    },
+    "11": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.014206,
+        "centered_fvu": 0.015737,
+        "mean_l0": 49.08,
+        "active_on_val_a": 7655,
+        "strict_passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.048324,
+        "centered_fvu": 0.052033,
+        "mean_l0": 284.49,
+        "active_on_val_a": 8190,
+        "strict_passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.059321,
+        "centered_fvu": 0.065147,
+        "mean_l0": 255.5,
+        "active_on_val_a": 8190,
+        "strict_passed": false
+      }
+    },
+    "12": {
+      "MNIST": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.001767,
+        "centered_fvu": 0.010868,
+        "mean_l0": 14.48,
+        "active_on_val_a": 2561,
+        "strict_passed": true
+      },
+      "Cars": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.013871,
+        "centered_fvu": 0.124864,
+        "mean_l0": 62.22,
+        "active_on_val_a": 6819,
+        "strict_passed": true
+      },
+      "DTD": {
+        "n_images": 196,
+        "n_tokens": 38612,
+        "fvu": 0.009078,
+        "centered_fvu": 0.082172,
+        "mean_l0": 191.62,
+        "active_on_val_a": 8192,
+        "strict_passed": false
+      }
+    }
+  },
+  "strict_pass_count": 21,
+  "total_modules": 24,
+  "all_strict_passed": false
+}

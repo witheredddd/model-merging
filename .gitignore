@@ -7,6 +7,10 @@ __pycache__/
 stage2_slim/artifacts/
 stage2_final/artifacts/
 mhron_v80_stage1_single_read_recovery/stage2_final/artifacts/
+stage2_b5_b12/artifacts/
+mhron_v80_stage1_single_read_recovery/stage2_b5_b12/artifacts/
+growth/
+mhron_v80_stage1_single_read_recovery/growth/
 /datasets/
 /models/
 .venv/
