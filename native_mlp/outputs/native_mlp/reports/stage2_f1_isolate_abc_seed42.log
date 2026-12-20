@@ -1,0 +1,72 @@
+[selfcheck DeltaGatedFunctionEncoder] {'bn_count': 0, 'ln_buffers': [], 'batch_invariance_max_abs': 1.2665987014770508e-07, 'silent_v_max': 0.0, 'silent_k_max': 0.0, 'silent_v_diff': 0.0, 'silent_k_diff': 0.0, 'status': 'PASS'}
+[capture] Stage-1 checkpoint: /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_cars_mnist.pt
+[capture] cars / train: 256 physical pictures
+[capture] cars / val_ctx: 128 physical pictures
+[capture] cars / val_qry: 128 physical pictures
+[capture] cars / test_ctx: 32 physical pictures
+[capture] cars / test_qry: 32 physical pictures
+[capture] mnist / train: 256 physical pictures
+[capture] mnist / val_ctx: 128 physical pictures
+[capture] mnist / val_qry: 128 physical pictures
+[capture] mnist / test_ctx: 32 physical pictures
+[capture] mnist / test_qry: 32 physical pictures
+[screen] exact native activation: train
+[screen] exact native activation: val_ctx
+[screen] exact native activation: val_qry
+[data] built in 23.3s | physical_oracle=4 checks passed
+[gpu_cache] cached train/val_ctx/val_qry on cuda (1182.0 MiB)
+[plans] train32=32/32 (skip=0) | val_img32=32/32 (skip=0) | unseen16=16/16 (skip=0)
+
+=== EXPERIMENT A: Direct Per-Atom Native RW (no Encoder, no 64D) ===
+  [A1_f1_lr80@1    ] TR rel=10434.0635 cos=-0.0018 opt=1.0000 er=10432.6963 | VAL_IMG rel=7339.0869 cos=-0.0010 opt=1.0000 er=7337.7168 sw=12693.9238
+  [A1_f1_lr80@20   ] TR rel=31.4787 cos=0.0012 opt=1.0000 er=30.4787 | VAL_IMG rel=46.6189 cos=0.0007 opt=1.0000 er=45.6154 sw=52.9772
+  [A1_f1_lr80@80   ] TR rel=1.1278 cos=0.0834 opt=0.9869 er=0.1887 | VAL_IMG rel=1.3907 cos=0.0638 opt=0.9892 er=0.4334 sw=1.8157
+  [A2_direct_rw@1  ] TR rel=636.4370 cos=0.0004 opt=0.9999 er=635.4999 | VAL_IMG rel=484.6562 cos=0.0012 opt=0.9999 er=483.7199 sw=495.9213
+  [A2_direct_rw@20 ] TR rel=1.8462 cos=0.0008 opt=1.0000 er=0.8469 | VAL_IMG rel=2.8235 cos=0.0006 opt=1.0000 er=1.8242 sw=2.5610
+  [A2_direct_rw@80 ] TR rel=1.1385 cos=0.0371 opt=0.9965 er=0.1522 | VAL_IMG rel=1.1702 cos=0.0310 opt=0.9973 er=0.1792 sw=1.2907
+  [A2_direct_rw@200] TR rel=1.0283 cos=0.1354 opt=0.9645 er=0.1103 | VAL_IMG rel=1.2835 cos=0.1031 opt=0.9745 er=0.3401 sw=2.0821
+  [A2_direct_rw@400] TR rel=0.9489 cos=0.2543 opt=0.8946 er=0.1921 | VAL_IMG rel=1.6360 cos=0.1944 opt=0.9227 er=0.8175 sw=4.7209
+  [A2_direct_rw@800] TR rel=0.8712 cos=0.3373 opt=0.8309 er=0.2641 | VAL_IMG rel=1.6476 cos=0.2533 opt=0.8785 er=0.9399 sw=5.3945
+
+=== EXPERIMENT B: Free z in S^63 + F1 NativeObserver (no Encoder) ===
+  [B1_f1_default@1 ] TR rel=3.6235 cos=0.0045 opt=0.9998 er=2.6347 | VAL_IMG rel=3.4145 cos=0.0049 opt=0.9998 er=2.4240 sw=3.8133 z_med=-0.002
+  [B1_f1_default@20] TR rel=0.9700 cos=0.2456 opt=0.9133 er=0.1979 | VAL_IMG rel=0.9861 cos=0.2144 opt=0.9247 er=0.1925 sw=1.7831 z_med=-0.001
+  [B1_f1_default@80] TR rel=0.6277 cos=0.6181 opt=0.5614 er=0.5252 | VAL_IMG rel=0.6837 cos=0.5427 opt=0.6246 er=0.4295 sw=3.8092 z_med=-0.001
+  [B1_f1_default@200] TR rel=0.5395 cos=0.7006 opt=0.4498 er=0.7479 | VAL_IMG rel=0.6201 cos=0.6272 opt=0.5257 er=0.6619 sw=5.8327 z_med=-0.001
+  [B1_f1_default@400] TR rel=0.4010 cos=0.7729 opt=0.3539 er=0.7542 | VAL_IMG rel=0.4814 cos=0.7331 opt=0.4065 er=0.7313 sw=6.1891 z_med=-0.001
+  [B1_f1_default@800] TR rel=0.2988 cos=0.8496 opt=0.2300 er=0.7239 | VAL_IMG rel=0.3323 cos=0.8164 opt=0.2800 er=0.6847 sw=8.4697 z_med=-0.001
+  [B2_calibrated@1 ] TR rel=1.4996 cos=0.0196 opt=0.9986 er=0.5063 | VAL_IMG rel=1.0480 cos=0.0190 opt=0.9984 er=0.0543 sw=1.1370 z_med=-0.014
+  [B2_calibrated@20] TR rel=1.1674 cos=0.1824 opt=0.9369 er=0.2686 | VAL_IMG rel=1.2315 cos=0.1673 opt=0.9433 er=0.3309 sw=1.3404 z_med=-0.015
+  [B2_calibrated@80] TR rel=0.6724 cos=0.5973 opt=0.5743 er=0.5080 | VAL_IMG rel=0.6966 cos=0.5058 opt=0.6541 er=0.3548 sw=2.5210 z_med=-0.007
+  [B2_calibrated@200] TR rel=0.4941 cos=0.6928 opt=0.4504 er=0.6184 | VAL_IMG rel=0.5842 cos=0.6079 opt=0.5404 er=0.5461 sw=2.8613 z_med=-0.000
+  [B2_calibrated@400] TR rel=0.3715 cos=0.7807 opt=0.3330 er=0.7157 | VAL_IMG rel=0.4845 cos=0.7153 opt=0.4066 er=0.6851 sw=3.6644 z_med=0.002
+  [B2_calibrated@800] TR rel=0.2212 cos=0.8562 opt=0.2103 er=0.8191 | VAL_IMG rel=0.3201 cos=0.7931 opt=0.2878 er=0.7901 sw=4.4307 z_med=0.001
+[verified_B] selected B2_calibrated (val_img rel=0.3201)
+
+=== EXPERIMENT C: Encoder + Decoder (C1 F1 vs C2 DeltaGated) ===
+  [C1_frozen@1     ] TR rel=1.5615 cos=0.0274 opt=0.9908 er=0.5998 | VAL_IMG rel=1.4821 cos=0.0311 opt=0.9890 er=0.5149 sw=1.4986 z_med=0.982 ctx=0.985 cosB=-0.017 | UNSEEN16 rel=5.2960 cos=0.0012 opt=1.0000 er=4.2937
+  [C1_frozen@20    ] TR rel=1.1187 cos=0.1791 opt=0.9441 er=0.3125 | VAL_IMG rel=1.0659 cos=0.1598 opt=0.9488 er=0.2308 sw=1.9321 z_med=0.253 ctx=0.971 cosB=0.187 | UNSEEN16 rel=2.8692 cos=-0.0002 opt=0.9999 er=1.8643
+  [C1_frozen@80    ] TR rel=0.2643 cos=0.8351 opt=0.2476 er=0.7812 | VAL_IMG rel=0.3683 cos=0.7679 opt=0.3293 er=0.7591 sw=4.1303 z_med=0.009 ctx=0.996 cosB=0.791 | UNSEEN16 rel=8.9323 cos=0.0013 opt=0.9997 er=7.9596
+  [C1_frozen@200   ] TR rel=0.2413 cos=0.8463 opt=0.2278 er=0.8059 | VAL_IMG rel=0.3345 cos=0.7816 opt=0.3075 er=0.7718 sw=4.4530 z_med=0.003 ctx=0.998 cosB=0.878 | UNSEEN16 rel=7.3736 cos=0.0031 opt=0.9990 er=6.4253
+  [C1_frozen@400   ] TR rel=0.2377 cos=0.8488 opt=0.2235 er=0.8007 | VAL_IMG rel=0.3275 cos=0.7862 opt=0.2989 er=0.7621 sw=4.3453 z_med=-0.004 ctx=0.999 cosB=0.912 | UNSEEN16 rel=7.1362 cos=0.0011 opt=0.9987 er=6.1918
+  [C1_frozen@600   ] TR rel=0.2328 cos=0.8502 opt=0.2209 er=0.8136 | VAL_IMG rel=0.3263 cos=0.7871 opt=0.2984 er=0.7763 sw=4.4044 z_med=-0.006 ctx=1.000 cosB=0.920 | UNSEEN16 rel=7.8490 cos=-0.0003 opt=0.9986 er=6.9171
+  [C1_joint@1      ] TR rel=3.4605 cos=0.0027 opt=0.9998 er=2.4676 | VAL_IMG rel=3.0895 cos=0.0016 opt=0.9999 er=2.0947 sw=3.1496 z_med=0.994 ctx=0.996 | UNSEEN16 rel=9.7596 cos=-0.0007 opt=1.0000 er=8.7522
+  [C1_joint@20     ] TR rel=1.3880 cos=0.0644 opt=0.9940 er=0.4513 | VAL_IMG rel=1.1625 cos=0.0573 opt=0.9949 er=0.2086 sw=1.1636 z_med=1.000 ctx=1.000 | UNSEEN16 rel=1.8385 cos=-0.0010 opt=1.0000 er=0.8377
+  [C1_joint@80     ] TR rel=0.9775 cos=0.2299 opt=0.9222 er=0.1567 | VAL_IMG rel=0.9695 cos=0.2005 opt=0.9324 er=0.1193 sw=1.2256 z_med=0.575 ctx=0.995 | UNSEEN16 rel=1.2807 cos=0.0044 opt=0.9998 er=0.2783
+  [C1_joint@200    ] TR rel=0.6411 cos=0.6082 opt=0.5686 er=0.5191 | VAL_IMG rel=0.6949 cos=0.5162 opt=0.6522 er=0.4028 sw=2.4068 z_med=0.103 ctx=0.999 | UNSEEN16 rel=2.4343 cos=0.0051 opt=0.9995 er=1.4476
+  [C1_joint@400    ] TR rel=0.5103 cos=0.7194 opt=0.4131 er=0.7526 | VAL_IMG rel=0.6198 cos=0.6278 opt=0.5113 er=0.6926 sw=5.6643 z_med=0.107 ctx=0.999 | UNSEEN16 rel=3.9998 cos=-0.0002 opt=0.9996 er=3.0089
+  [C1_joint@600    ] TR rel=0.3355 cos=0.8010 opt=0.3099 er=0.6843 | VAL_IMG rel=0.4522 cos=0.7248 opt=0.4012 er=0.6341 sw=3.5068 z_med=0.121 ctx=1.000 | UNSEEN16 rel=3.9815 cos=-0.0031 opt=0.9995 er=2.9964
+  [C2_frozen@1     ] TR rel=1.1391 cos=0.0769 opt=0.9790 er=0.2081 | VAL_IMG rel=1.0920 cos=0.0662 opt=0.9846 er=0.1459 sw=1.1730 z_med=0.676 ctx=0.953 cosB=0.094 | UNSEEN16 rel=1.6960 cos=-0.0020 opt=1.0000 er=0.6865
+  [C2_frozen@20    ] TR rel=0.2750 cos=0.8312 opt=0.2538 er=0.8089 | VAL_IMG rel=0.3767 cos=0.7632 opt=0.3364 er=0.7790 sw=4.1124 z_med=0.003 ctx=0.994 cosB=0.850 | UNSEEN16 rel=8.4537 cos=0.0355 opt=0.9975 er=7.5558
+  [C2_frozen@80    ] TR rel=0.2403 cos=0.8472 opt=0.2262 er=0.8019 | VAL_IMG rel=0.3360 cos=0.7851 opt=0.3013 er=0.7678 sw=4.4544 z_med=-0.004 ctx=0.998 cosB=0.918 | UNSEEN16 rel=8.1272 cos=0.0396 opt=0.9970 er=7.2469
+  [C2_frozen@200   ] TR rel=0.2303 cos=0.8516 opt=0.2189 er=0.8158 | VAL_IMG rel=0.3240 cos=0.7899 opt=0.2938 er=0.7800 sw=4.5049 z_med=-0.000 ctx=0.999 cosB=0.941 | UNSEEN16 rel=8.1871 cos=0.0428 opt=0.9966 er=7.3232
+  [C2_frozen@400   ] TR rel=0.2243 cos=0.8548 opt=0.2129 er=0.8210 | VAL_IMG rel=0.3227 cos=0.7917 opt=0.2905 er=0.7891 sw=4.5244 z_med=-0.001 ctx=0.999 cosB=0.952 | UNSEEN16 rel=8.0741 cos=0.0439 opt=0.9965 er=7.2136
+  [C2_frozen@600   ] TR rel=0.2212 cos=0.8562 opt=0.2104 er=0.8203 | VAL_IMG rel=0.3173 cos=0.7935 opt=0.2876 er=0.7816 sw=4.5090 z_med=-0.003 ctx=0.999 cosB=0.955 | UNSEEN16 rel=8.1350 cos=0.0442 opt=0.9964 er=7.2752
+  [C2_joint@1      ] TR rel=2.0425 cos=0.0043 opt=0.9994 er=1.0265 | VAL_IMG rel=1.8814 cos=0.0050 opt=0.9994 er=0.8717 sw=4.2466 z_med=0.296 ctx=0.917 | UNSEEN16 rel=2.6065 cos=0.0008 opt=0.9999 er=1.6073
+  [C2_joint@20     ] TR rel=1.2221 cos=0.1407 opt=0.9652 er=0.3591 | VAL_IMG rel=1.3738 cos=0.1109 opt=0.9727 er=0.4732 sw=2.6987 z_med=0.497 ctx=0.971 | UNSEEN16 rel=2.7229 cos=0.0047 opt=0.9999 er=1.7345
+  [C2_joint@80     ] TR rel=0.7392 cos=0.5384 opt=0.6448 er=0.5027 | VAL_IMG rel=0.7836 cos=0.4663 opt=0.6997 er=0.4456 sw=2.2275 z_med=0.112 ctx=0.995 | UNSEEN16 rel=4.1070 cos=0.0308 opt=0.9982 er=3.1677
+  [C2_joint@200    ] TR rel=0.5110 cos=0.6887 opt=0.4573 er=0.5985 | VAL_IMG rel=0.6045 cos=0.5918 opt=0.5516 er=0.5182 sw=2.6711 z_med=0.093 ctx=0.998 | UNSEEN16 rel=5.8702 cos=0.0370 opt=0.9974 er=4.9532
+  [C2_joint@400    ] TR rel=0.3528 cos=0.7916 opt=0.3193 er=0.7586 | VAL_IMG rel=0.4380 cos=0.7281 opt=0.3885 er=0.7072 sw=3.5843 z_med=0.066 ctx=0.999 | UNSEEN16 rel=7.4743 cos=0.0360 opt=0.9975 er=6.5728
+  [C2_joint@600    ] TR rel=0.2674 cos=0.8351 opt=0.2502 er=0.8157 | VAL_IMG rel=0.3631 cos=0.7782 opt=0.3160 er=0.7910 sw=4.3125 z_med=0.053 ctx=0.999 | UNSEEN16 rel=8.3014 cos=0.0362 opt=0.9976 er=7.4119
+
+Saved isolate_abc report to /root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/isolate_abc_seed42/report.json in 771.03s
