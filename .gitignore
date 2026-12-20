@@ -3,7 +3,12 @@ __pycache__/
 *.pt
 *.pth
 *.safetensors
+*.bin
+*.npy
+*.npz
 *.tar.gz
+checkpoints/
+hf_cache/
 stage2_slim/artifacts/
 stage2_final/artifacts/
 mhron_v80_stage1_single_read_recovery/stage2_final/artifacts/

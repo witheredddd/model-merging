@@ -1,0 +1,46 @@
+[V1-SNP] B10 cache built in 23.28s | bf16=True
+[V1-SNP] Coverage: {"b10_total_dictionary_atoms": 5504, "cars_expert_atoms": 3072, "mnist_expert_atoms": 3072, "stage1_shared_atoms": 640, "active_criterion": "||ReLU(QuickGELU(H r_k + b1_k))||_2 > 0.05", "native_vs_public_visibility": {"cars_on_512_cars_imgs": {"expert_atoms": 3072, "native_active_ge1_frac": 1.0, "public_active_ge1_frac": 1.0, "native_active_ge8_frac": 0.9987, "public_active_ge8_frac": 0.9984, "native_active_but_public_silent_ge1": 0, "native_ge8_but_public_lt8": 2, "native_median_active_in_512": 363, "public_median_active_in_512": 321}, "mnist_on_512_mnist_imgs": {"expert_atoms": 3072, "native_active_ge1_frac": 0.9717, "public_active_ge1_frac": 0.9941, "native_active_ge8_frac": 0.8958, "public_active_ge8_frac": 0.9521, "native_active_but_public_silent_ge1": 13, "native_ge8_but_public_lt8": 73, "native_median_active_in_512": 156, "public_median_active_in_512": 191}}, "atoms_with_ge16_active_in_1024": 5500, "atoms_with_ge32_active_in_1024": 5463, "atoms_eligible_tr16_va12_te16": 5429, "min_active_in_1024": 10, "median_active_in_1024": 530, "max_active_in_1024": 1024, "selected_total": 1024, "selected_shared": 128, "selected_cars_private": 448, "selected_mnist_private": 448, "train_atoms": 768, "val_atoms": 128, "test_unseen_atoms": 128, "train_probe_images": 704, "val_probe_images": 320, "test_official_images": 512, "cache_bytes_mb": {"H_1024_bf16": 295.5, "B_1024_bf16": 295.5, "H_test_bf16": 147.75, "B_test_bf16": 147.75}}
+[V1-SNP] Step    1/3200 (  0.7s) | dir=1.0000 amp=3.8207 kl=6.1162 (b=0.0002) | cos=0.0000 k_c=119.9 dot=0.9338 pw=-0.0630
+[V1-SNP] Step  200/3200 ( 17.7s) | dir=0.9822 amp=0.2267 kl=2.3432 (b=0.0012) | cos=0.0178 k_c=61.0 dot=0.9406 pw=-0.0382
+[V1-SNP] Step  400/3200 ( 34.8s) | dir=0.9725 amp=0.2093 kl=0.6383 (b=0.0021) | cos=0.0275 k_c=54.6 dot=0.9791 pw=-0.0329
+  [Val-128 @  400] cos8=0.0131 (1=0.0112, rand=0.0048) tok=0.5453 | log_s MAE=0.4755 r=0.3314 | score=-0.0107
+[V1-SNP] Step  600/3200 ( 53.0s) | dir=0.9668 amp=0.2058 kl=0.3970 (b=0.0031) | cos=0.0332 k_c=63.0 dot=0.9891 pw=-0.0469
+[V1-SNP] Step  800/3200 ( 70.7s) | dir=0.9650 amp=0.2052 kl=0.3455 (b=0.0040) | cos=0.0350 k_c=62.9 dot=0.9907 pw=-0.0492
+  [Val-128 @  800] cos8=0.0139 (1=0.0124, rand=0.0030) tok=0.5452 | log_s MAE=0.4800 r=0.3405 | score=-0.0101
+[V1-SNP] Step 1000/3200 ( 89.1s) | dir=0.9621 amp=0.2059 kl=0.2235 (b=0.0050) | cos=0.0379 k_c=73.7 dot=0.9953 pw=-0.0465
+[V1-SNP] Step 1200/3200 (107.0s) | dir=0.9600 amp=0.2005 kl=0.1975 (b=0.0050) | cos=0.0400 k_c=86.3 dot=0.9966 pw=-0.0467
+  [Val-128 @ 1200] cos8=0.0166 (1=0.0152, rand=0.0032) tok=0.5453 | log_s MAE=0.4842 r=0.3748 | score=-0.0076
+[V1-SNP] Step 1400/3200 (125.3s) | dir=0.9564 amp=0.1980 kl=0.1713 (b=0.0050) | cos=0.0436 k_c=100.7 dot=0.9976 pw=-0.0503
+[V1-SNP] Step 1600/3200 (143.3s) | dir=0.9553 amp=0.1945 kl=0.1497 (b=0.0050) | cos=0.0447 k_c=104.0 dot=0.9980 pw=-0.0489
+  [Val-128 @ 1600] cos8=0.0173 (1=0.0162, rand=0.0052) tok=0.5442 | log_s MAE=0.4839 r=0.2886 | score=-0.0069
+[V1-SNP] Step 1800/3200 (161.6s) | dir=0.9529 amp=0.1970 kl=0.1324 (b=0.0050) | cos=0.0471 k_c=112.8 dot=0.9984 pw=-0.0507
+[V1-SNP] Step 2000/3200 (179.6s) | dir=0.9483 amp=0.1848 kl=0.1133 (b=0.0050) | cos=0.0517 k_c=124.2 dot=0.9988 pw=-0.0511
+  [Val-128 @ 2000] cos8=0.0162 (1=0.0155, rand=0.0051) tok=0.5440 | log_s MAE=0.4892 r=0.3031 | score=-0.0082
+[V1-SNP] Step 2200/3200 (197.8s) | dir=0.9472 amp=0.1889 kl=0.1078 (b=0.0050) | cos=0.0528 k_c=130.1 dot=0.9990 pw=-0.0553
+[V1-SNP] Step 2400/3200 (215.6s) | dir=0.9461 amp=0.1832 kl=0.1015 (b=0.0050) | cos=0.0539 k_c=132.7 dot=0.9991 pw=-0.0557
+  [Val-128 @ 2400] cos8=0.0177 (1=0.0171, rand=0.0010) tok=0.5399 | log_s MAE=0.4941 r=0.2888 | score=-0.0070
+[V1-SNP] Step 2600/3200 (233.9s) | dir=0.9410 amp=0.1818 kl=0.0976 (b=0.0050) | cos=0.0590 k_c=136.1 dot=0.9992 pw=-0.0562
+[V1-SNP] Step 2800/3200 (251.7s) | dir=0.9433 amp=0.1810 kl=0.0993 (b=0.0050) | cos=0.0567 k_c=138.6 dot=0.9992 pw=-0.0567
+  [Val-128 @ 2800] cos8=0.0183 (1=0.0178, rand=0.0038) tok=0.5396 | log_s MAE=0.4947 r=0.2819 | score=-0.0064
+[V1-SNP] Step 3000/3200 (269.8s) | dir=0.9406 amp=0.1831 kl=0.1013 (b=0.0050) | cos=0.0594 k_c=139.8 dot=0.9992 pw=-0.0577
+[V1-SNP] Step 3200/3200 (287.6s) | dir=0.9398 amp=0.1825 kl=0.1003 (b=0.0050) | cos=0.0602 k_c=141.6 dot=0.9992 pw=-0.0548
+  [Val-128 @ 3200] cos8=0.0180 (1=0.0179, rand=0.0013) tok=0.5403 | log_s MAE=0.4935 r=0.2941 | score=-0.0066
+[V1-SNP] Restored best checkpoint from step 2800 (val score=-0.0064)
+[Val 1 Seen-768/Test-512] cos8=0.0576 mc2=0.0567 rand=0.0040 | ls_MAE=0.4847 r=0.5121
+[Val 1 Unseen-128/Test-512] cos8=0.0198 mc2=0.0197 rand=-0.0003 | ls_MAE=0.5182 r=0.3579
+[Val 2 Swap Seen-768] match=0.0793 swap=0.0072 acc_all=0.9635 acc_dist=0.9635 amp_r=0.6818
+[Val 2 Swap Unseen-128] match=0.0201 swap=0.0007 acc_all=0.7656 acc_dist=0.7656 amp_r=0.3255
+[Val 3 Stab Seen-768] cos12=0.9651 k_r=0.9599 ssw_w/r=0.3401 top1=0.0846 (cos_t1=0.1224)
+[Val 3 Stab Unseen-128] cos12=0.9610 k_r=0.9392 ssw_w/r=0.3455 top1=0.3828 (cos_t1=0.3906)
+[Audits] SSW cand recall={'n': 256, 'recall_top1_in_cand32': 1.0, 'recall_top5_in_cand32': 1.0, 'recall_top10_in_cand32': 1.0} | B11 attn pearson=0.6195 spearman=0.4901
+[Val 5 unconstrained_neighbors] ssw(n=12): err=1.0002 cos=0.0005 mis=0.0000 | raw_rw(n=12): err=1.0031 cos=-0.0027 mis=0.0008 | random(n=12): err=1.0004 cos=0.0007 mis=0.0000
+[Val 5 overlapping_domain] ssw(n=12): err=1.0001 cos=-0.0005 mis=0.0000 | raw_rw(n=12): err=1.0000 cos=-0.0016 mis=0.0000 | random(n=12): err=1.0000 cos=0.0013 mis=0.0000
+[Val 5 low_overlap_or_cross_domain] ssw(n=12): err=1.0023 cos=0.0007 mis=0.0000 | raw_rw(n=12): err=1.0075 cos=0.0106 mis=0.0016 | random(n=12): err=1.0107 cos=0.0028 mis=0.0005
+{
+  "report": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage2_vmf_b10_v1_snp.json",
+  "diagnostics_png": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage2_vmf_b10_v1_snp_diagnostics.png",
+  "best_step": 2800,
+  "peak_vram_mb": 4975.8,
+  "total_elapsed_sec": 383.1,
+  "ec_status": "not_run"
+}

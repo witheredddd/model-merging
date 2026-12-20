@@ -1,0 +1,156 @@
+{
+  "num_layers": 12,
+  "d_model": 768,
+  "mlp_width": 3072,
+  "d_proj": 512,
+  "num_tokens": 197,
+  "registry": {
+    "work_dir": "/root/autodl-tmp/native_mlp/outputs/native_mlp",
+    "cache_dir": "/root/autodl-tmp/native_mlp/hf_cache",
+    "hub_source": "hf",
+    "base_model_id": "openai/clip-vit-base-patch16",
+    "modelscope_base_model_id": "openai-mirror/clip-vit-base-patch16",
+    "base_vision_ckpt": null,
+    "frozen_projection_ckpt": null,
+    "heads_dir": null,
+    "trained_expert_ckpts": {},
+    "allow_public_fallback": false,
+    "public_expert_ids": {
+      "cars": "tanganke/clip-vit-base-patch16_stanford-cars",
+      "mnist": "tanganke/clip-vit-base-patch16_mnist"
+    },
+    "hf_dataset_ids": {
+      "cars": "tanganke/stanford_cars",
+      "mnist": "ylecun/mnist"
+    },
+    "reference_accuracies": {
+      "cars": {
+        "base": 0.6468,
+        "public": 0.859
+      },
+      "mnist": {
+        "base": 0.5173,
+        "public": 0.997
+      }
+    }
+  },
+  "mlp_train": {
+    "tasks": [
+      "cars",
+      "mnist"
+    ],
+    "optimizer": "adamw",
+    "lr": 1e-05,
+    "weight_decay": 0.01,
+    "effective_batch_size": 128,
+    "micro_batch_size": 32,
+    "max_steps": 4000,
+    "warmup_steps": 200,
+    "eval_every_steps": 200,
+    "val_split_ratio": 0.1,
+    "precision": "bf16",
+    "num_workers": 4,
+    "seed": 42
+  },
+  "stage0": {
+    "tasks": [
+      "cars",
+      "mnist"
+    ],
+    "trajectories": [
+      "expert",
+      "base"
+    ],
+    "observables": [
+      "native_act",
+      "native_contrib",
+      "ft_mod"
+    ],
+    "ridge_controls": [
+      "true",
+      "within_class_shuffle",
+      "global_shuffle"
+    ],
+    "diag_images_per_task": 1000,
+    "identity_num_images_per_task": 8,
+    "identity_sampled_slots": 64,
+    "eval_batch_size": 64,
+    "disable_tf32": true,
+    "seed": 42
+  },
+  "stage1": {
+    "task_order": [
+      "cars",
+      "mnist"
+    ],
+    "fidelity_mse_eps": 0.005,
+    "fidelity_mse_eps_by_task": {},
+    "max_val_acc_drop": null,
+    "share_batch_size": 64,
+    "max_share_trials": null,
+    "joint_rw_steps": 50,
+    "lr_rw": 0.0001,
+    "micro_batch_size": 32,
+    "probe_images_per_task": 32,
+    "max_probe_tokens": 8192,
+    "train_images_per_task": 1024,
+    "val_images_per_task": 512,
+    "precision": "bf16",
+    "num_workers": 4,
+    "seed": 42
+  },
+  "stage2": {
+    "dictionary_ckpt": null,
+    "active_layers": [
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12"
+    ],
+    "reference_backbone_mode": "fixed_base_and_mean_bias",
+    "hidden_dim": 512,
+    "lorentz_dim": 64,
+    "curvature": 1.0,
+    "max_tangent_norm": 5.5,
+    "encoder_heads": 8,
+    "ref_images_total": 32,
+    "num_queries": 64,
+    "kernel_rho": 2.0,
+    "fixed_tau": 0.5,
+    "min_tau_floor": 0.05,
+    "max_total_value_norm": 16.0,
+    "gamma_min": 0.25,
+    "gamma_max": 1.5,
+    "rollout_group_steps": 3,
+    "train_trajectories": 96,
+    "val_unseen_trajectories": 24,
+    "heldout_primitive_fraction": 0.1,
+    "candidates_per_context": 8,
+    "downstream_probes_per_context": 2,
+    "removal_min_k": 4,
+    "removal_max_k": 36,
+    "epochs": 20,
+    "batch_contexts": 4,
+    "lr": 0.0003,
+    "weight_decay": 0.0001,
+    "refresh_z_table_every_steps": 16,
+    "replace_eval_pairs": 48,
+    "context_sensitivity_pairs": 32,
+    "audit_trajectories": 24,
+    "multiscale_radii": [
+      0.6,
+      1.2,
+      1.8,
+      2.4
+    ],
+    "seed": 42
+  }
+}

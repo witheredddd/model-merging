@@ -1,0 +1,805 @@
+{
+  "dictionary_checkpoint": "/root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_cars_mnist.pt",
+  "registered_tasks": [
+    "cars",
+    "mnist"
+  ],
+  "S1_1_native_primitive_extraction": {
+    "cars": {
+      "overall_max_abs_err": 0.000118255615234375,
+      "overall_max_rel_l2_err": 1.158962496250884e-06,
+      "per_layer": {
+        "B1": {
+          "max_abs_err": 4.351139068603516e-06,
+          "rel_l2_err": 1.1262781089186042e-06
+        },
+        "B2": {
+          "max_abs_err": 3.129243850708008e-06,
+          "rel_l2_err": 1.0843622285683535e-06
+        },
+        "B3": {
+          "max_abs_err": 3.039836883544922e-06,
+          "rel_l2_err": 1.12988529985517e-06
+        },
+        "B4": {
+          "max_abs_err": 2.1457672119140625e-06,
+          "rel_l2_err": 1.075505865933411e-06
+        },
+        "B5": {
+          "max_abs_err": 5.0067901611328125e-06,
+          "rel_l2_err": 1.0604445491549483e-06
+        },
+        "B6": {
+          "max_abs_err": 2.09808349609375e-05,
+          "rel_l2_err": 9.76821062201156e-07
+        },
+        "B7": {
+          "max_abs_err": 2.47955322265625e-05,
+          "rel_l2_err": 7.454292551206112e-07
+        },
+        "B8": {
+          "max_abs_err": 0.000118255615234375,
+          "rel_l2_err": 8.500456286311446e-07
+        },
+        "B9": {
+          "max_abs_err": 8.64267349243164e-06,
+          "rel_l2_err": 1.158962496250884e-06
+        },
+        "B10": {
+          "max_abs_err": 3.993511199951172e-06,
+          "rel_l2_err": 8.914800102138829e-07
+        },
+        "B11": {
+          "max_abs_err": 7.62939453125e-06,
+          "rel_l2_err": 9.42807224407655e-07
+        },
+        "B12": {
+          "max_abs_err": 8.851289749145508e-06,
+          "rel_l2_err": 8.27788596258423e-07
+        }
+      }
+    },
+    "mnist": {
+      "overall_max_abs_err": 0.000102996826171875,
+      "overall_max_rel_l2_err": 1.4001222697722327e-06,
+      "per_layer": {
+        "B1": {
+          "max_abs_err": 3.159046173095703e-06,
+          "rel_l2_err": 1.0613320305014956e-06
+        },
+        "B2": {
+          "max_abs_err": 3.933906555175781e-06,
+          "rel_l2_err": 1.0587912143234156e-06
+        },
+        "B3": {
+          "max_abs_err": 2.682209014892578e-06,
+          "rel_l2_err": 1.1227632097391151e-06
+        },
+        "B4": {
+          "max_abs_err": 2.562999725341797e-06,
+          "rel_l2_err": 1.0413376580727124e-06
+        },
+        "B5": {
+          "max_abs_err": 7.867813110351562e-06,
+          "rel_l2_err": 1.0737791263923678e-06
+        },
+        "B6": {
+          "max_abs_err": 2.193450927734375e-05,
+          "rel_l2_err": 9.490368008052177e-07
+        },
+        "B7": {
+          "max_abs_err": 2.47955322265625e-05,
+          "rel_l2_err": 7.285125184455138e-07
+        },
+        "B8": {
+          "max_abs_err": 0.000102996826171875,
+          "rel_l2_err": 7.864348921588232e-07
+        },
+        "B9": {
+          "max_abs_err": 1.5243887901306152e-05,
+          "rel_l2_err": 1.4001222697722327e-06
+        },
+        "B10": {
+          "max_abs_err": 3.5762786865234375e-06,
+          "rel_l2_err": 8.863686067261292e-07
+        },
+        "B11": {
+          "max_abs_err": 6.9141387939453125e-06,
+          "rel_l2_err": 9.563122201752712e-07
+        },
+        "B12": {
+          "max_abs_err": 7.271766662597656e-06,
+          "rel_l2_err": 8.213683067047059e-07
+        }
+      }
+    }
+  },
+  "S1_2_shared_dictionary_learning": {
+    "cars": {
+      "num_test_samples": 8041,
+      "original_expert_test_accuracy": 0.80836,
+      "shared_dictionary_test_accuracy": 0.80686,
+      "test_accuracy_drop": 0.0015,
+      "visual_feature_sq_l2_mean": 0.0052152,
+      "visual_embed_cosine_mean": 0.997392,
+      "prediction_top1_agreement": 0.97438,
+      "kl_teacher_to_student": 0.0074
+    },
+    "mnist": {
+      "num_test_samples": 10000,
+      "original_expert_test_accuracy": 0.9972,
+      "shared_dictionary_test_accuracy": 0.9951,
+      "test_accuracy_drop": 0.0021,
+      "visual_feature_sq_l2_mean": 0.0059901,
+      "visual_embed_cosine_mean": 0.997005,
+      "prediction_top1_agreement": 0.9978,
+      "kl_teacher_to_student": 0.004665
+    }
+  },
+  "S1_3_native_parameter_writeback": {
+    "cars": {
+      "num_verified_images": 64,
+      "embed_max_abs_diff": 1.5515834093093872e-06,
+      "embed_rel_l2_diff": 4.39010971443696e-06,
+      "logits_max_abs_diff": 0.00011539459228515625,
+      "logits_rel_l2_diff": 2.1484740908386567e-06,
+      "top1_prediction_exact_match_rate": 1.0
+    },
+    "mnist": {
+      "num_verified_images": 64,
+      "embed_max_abs_diff": 6.025657057762146e-07,
+      "embed_rel_l2_diff": 1.8378398593800909e-06,
+      "logits_max_abs_diff": 2.47955322265625e-05,
+      "logits_rel_l2_diff": 6.093465169692037e-07,
+      "top1_prediction_exact_match_rate": 1.0
+    }
+  },
+  "S1_4_primitive_activation_diagnosis": {
+    "diagnostic_images_per_task": 200,
+    "exported_stage2_response_pack": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage1_shared_dict_responses_cars_mnist.pt",
+    "top_response_vs_random_group_ablation": {
+      "cars": {
+        "ablated_primitives_per_layer": 64,
+        "baseline_diag_acc": 0.785,
+        "top_response_ablation_feature_sq_l2_shift": 1.835258,
+        "top_response_ablation_acc_drop": 0.78,
+        "random_ablation_feature_sq_l2_shift_mean": 0.342817,
+        "random_ablation_acc_drop_mean": 0.105,
+        "top_vs_random_feature_shift_ratio": 5.353
+      },
+      "mnist": {
+        "ablated_primitives_per_layer": 64,
+        "baseline_diag_acc": 1.0,
+        "top_response_ablation_feature_sq_l2_shift": 1.874526,
+        "top_response_ablation_acc_drop": 0.65,
+        "random_ablation_feature_sq_l2_shift_mean": 0.048231,
+        "random_ablation_acc_drop_mean": 0.005,
+        "top_vs_random_feature_shift_ratio": 38.866
+      }
+    },
+    "per_layer": {
+      "B1": {
+        "local_sparsity": {
+          "active_token_k90_mean": 1248.48,
+          "active_image_k90_mean": 1457.86,
+          "shared_dict_image_k90_mean": 1748.73,
+          "n_local_effective": 1793.45
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 4057,
+          "active_coverage_any_image_frac": 0.90732,
+          "active_coverage_at_least_1pct_images_frac": 0.90584,
+          "n_global_effective": 2055.43,
+          "global_to_local_ratio": 1.146
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.99366,
+          "same_task_diff_class_cos": 0.96078,
+          "cross_task_cos": 0.91727
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.99293,
+          "same_task_diff_class_cos": 0.96187,
+          "cross_task_cos": 0.90627
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 2066,
+          "func_cos_mean": 0.99936,
+          "func_cos_median": 1.0
+        }
+      },
+      "B2": {
+        "local_sparsity": {
+          "active_token_k90_mean": 1763.56,
+          "active_image_k90_mean": 2253.31,
+          "shared_dict_image_k90_mean": 2443.08,
+          "n_local_effective": 2165.12
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 3338,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 2486.11,
+          "global_to_local_ratio": 1.148
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.9943,
+          "same_task_diff_class_cos": 0.97222,
+          "cross_task_cos": 0.8776
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.99371,
+          "same_task_diff_class_cos": 0.97337,
+          "cross_task_cos": 0.8742
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 2806,
+          "func_cos_mean": 0.9995,
+          "func_cos_median": 1.0
+        }
+      },
+      "B3": {
+        "local_sparsity": {
+          "active_token_k90_mean": 1652.17,
+          "active_image_k90_mean": 2209.71,
+          "shared_dict_image_k90_mean": 2632.41,
+          "n_local_effective": 2194.64
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 3658,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 2525.74,
+          "global_to_local_ratio": 1.151
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.99366,
+          "same_task_diff_class_cos": 0.97022,
+          "cross_task_cos": 0.81195
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.99326,
+          "same_task_diff_class_cos": 0.97115,
+          "cross_task_cos": 0.8214
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 2486,
+          "func_cos_mean": 0.99906,
+          "func_cos_median": 1.0
+        }
+      },
+      "B4": {
+        "local_sparsity": {
+          "active_token_k90_mean": 1571.32,
+          "active_image_k90_mean": 2249.98,
+          "shared_dict_image_k90_mean": 2600.94,
+          "n_local_effective": 2313.9
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 3533,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 2608.75,
+          "global_to_local_ratio": 1.127
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.99036,
+          "same_task_diff_class_cos": 0.96915,
+          "cross_task_cos": 0.84896
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.99038,
+          "same_task_diff_class_cos": 0.97142,
+          "cross_task_cos": 0.86451
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 2611,
+          "func_cos_mean": 0.9989,
+          "func_cos_median": 1.0
+        }
+      },
+      "B5": {
+        "local_sparsity": {
+          "active_token_k90_mean": 1472.75,
+          "active_image_k90_mean": 2093.42,
+          "shared_dict_image_k90_mean": 2573.5,
+          "n_local_effective": 2199.32
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 3717,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 2615.99,
+          "global_to_local_ratio": 1.189
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.98717,
+          "same_task_diff_class_cos": 0.95375,
+          "cross_task_cos": 0.84132
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.9874,
+          "same_task_diff_class_cos": 0.95864,
+          "cross_task_cos": 0.85718
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 2427,
+          "func_cos_mean": 0.99894,
+          "func_cos_median": 1.0
+        }
+      },
+      "B6": {
+        "local_sparsity": {
+          "active_token_k90_mean": 1417.04,
+          "active_image_k90_mean": 1999.71,
+          "shared_dict_image_k90_mean": 2496.34,
+          "n_local_effective": 1610.31
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 3751,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 1940.12,
+          "global_to_local_ratio": 1.205
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.98312,
+          "same_task_diff_class_cos": 0.94867,
+          "cross_task_cos": 0.83162
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.98217,
+          "same_task_diff_class_cos": 0.95273,
+          "cross_task_cos": 0.85105
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 2393,
+          "func_cos_mean": 0.99893,
+          "func_cos_median": 1.0
+        }
+      },
+      "B7": {
+        "local_sparsity": {
+          "active_token_k90_mean": 1309.31,
+          "active_image_k90_mean": 1646.25,
+          "shared_dict_image_k90_mean": 2241.11,
+          "n_local_effective": 391.54
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 3893,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 486.71,
+          "global_to_local_ratio": 1.243
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.98441,
+          "same_task_diff_class_cos": 0.93861,
+          "cross_task_cos": 0.8445
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.97884,
+          "same_task_diff_class_cos": 0.93519,
+          "cross_task_cos": 0.84749
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 2251,
+          "func_cos_mean": 0.99917,
+          "func_cos_median": 1.0
+        }
+      },
+      "B8": {
+        "local_sparsity": {
+          "active_token_k90_mean": 1164.84,
+          "active_image_k90_mean": 328.23,
+          "shared_dict_image_k90_mean": 640.64,
+          "n_local_effective": 34.83
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 3981,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 29.91,
+          "global_to_local_ratio": 0.859
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.99653,
+          "same_task_diff_class_cos": 0.97704,
+          "cross_task_cos": 0.90635
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.9943,
+          "same_task_diff_class_cos": 0.97099,
+          "cross_task_cos": 0.89192
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 2163,
+          "func_cos_mean": 0.99932,
+          "func_cos_median": 1.0
+        }
+      },
+      "B9": {
+        "local_sparsity": {
+          "active_token_k90_mean": 935.62,
+          "active_image_k90_mean": 1603.21,
+          "shared_dict_image_k90_mean": 2583.64,
+          "n_local_effective": 979.95
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 4660,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 1547.19,
+          "global_to_local_ratio": 1.579
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.98285,
+          "same_task_diff_class_cos": 0.87106,
+          "cross_task_cos": 0.70157
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.96975,
+          "same_task_diff_class_cos": 0.85313,
+          "cross_task_cos": 0.69511
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 1484,
+          "func_cos_mean": 0.99866,
+          "func_cos_median": 1.0
+        }
+      },
+      "B10": {
+        "local_sparsity": {
+          "active_token_k90_mean": 395.86,
+          "active_image_k90_mean": 788.45,
+          "shared_dict_image_k90_mean": 1615.99,
+          "n_local_effective": 775.58
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 5504,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 1990.42,
+          "global_to_local_ratio": 2.566
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.96411,
+          "same_task_diff_class_cos": 0.67655,
+          "cross_task_cos": 0.37162
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.9428,
+          "same_task_diff_class_cos": 0.70914,
+          "cross_task_cos": 0.49314
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 640,
+          "func_cos_mean": 0.99746,
+          "func_cos_median": 1.0
+        }
+      },
+      "B11": {
+        "local_sparsity": {
+          "active_token_k90_mean": 376.04,
+          "active_image_k90_mean": 887.41,
+          "shared_dict_image_k90_mean": 1847.76,
+          "n_local_effective": 990.64
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 5702,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 2417.11,
+          "global_to_local_ratio": 2.44
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.97026,
+          "same_task_diff_class_cos": 0.67372,
+          "cross_task_cos": 0.47292
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.94137,
+          "same_task_diff_class_cos": 0.68459,
+          "cross_task_cos": 0.55033
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 441,
+          "func_cos_mean": 0.99756,
+          "func_cos_median": 1.0
+        }
+      },
+      "B12": {
+        "local_sparsity": {
+          "active_token_k90_mean": 1578.13,
+          "active_image_k90_mean": 2055.04,
+          "shared_dict_image_k90_mean": 3217.65,
+          "n_local_effective": 1695.48
+        },
+        "global_richness": {
+          "dictionary_capacity_M_l": 4940,
+          "active_coverage_any_image_frac": 1.0,
+          "active_coverage_at_least_1pct_images_frac": 1.0,
+          "n_global_effective": 1952.62,
+          "global_to_local_ratio": 1.152
+        },
+        "response_regularity_on_shared_primitives": {
+          "same_task_same_class_cos": 0.99437,
+          "same_task_diff_class_cos": 0.96825,
+          "cross_task_cos": 0.93546
+        },
+        "response_regularity_on_full_dictionary": {
+          "same_task_same_class_cos": 0.98998,
+          "same_task_diff_class_cos": 0.95229,
+          "cross_task_cos": 0.90983
+        },
+        "origin_before_vs_after_sharing_consistency": {
+          "num_shared_primitives": 1204,
+          "func_cos_mean": 0.99822,
+          "func_cos_median": 1.0
+        }
+      }
+    }
+  },
+  "S1_5_dictionary_compression": {
+    "num_experts_T": 2,
+    "total_raw_candidate_primitives": 73728,
+    "total_learned_dictionary_primitives": 50734,
+    "overall_compression_rate": 0.31188,
+    "summary_plot_path": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage1_s1_5_capacity_and_reuse_cars_mnist.png",
+    "per_layer": {
+      "B1": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 4057,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3051
+        },
+        "shared_primitives_count": 2066,
+        "compression_rate_C_l": 0.33968,
+        "shared_fraction_of_dictionary": 0.50924,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 1991,
+          "used_by_2_experts": 2066
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 2061,
+          "finetuned_modified_shared_count": 5,
+          "base_func_rel_dist_median": 0.00051,
+          "base_param_rel_delta_median": 0.00868
+        }
+      },
+      "B2": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 3338,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 2806,
+        "compression_rate_C_l": 0.45671,
+        "shared_fraction_of_dictionary": 0.84062,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 532,
+          "used_by_2_experts": 2806
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 2803,
+          "finetuned_modified_shared_count": 3,
+          "base_func_rel_dist_median": 0.00054,
+          "base_param_rel_delta_median": 0.01028
+        }
+      },
+      "B3": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 3658,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 2486,
+        "compression_rate_C_l": 0.40462,
+        "shared_fraction_of_dictionary": 0.67961,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 1172,
+          "used_by_2_experts": 2486
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 2482,
+          "finetuned_modified_shared_count": 4,
+          "base_func_rel_dist_median": 0.00062,
+          "base_param_rel_delta_median": 0.01014
+        }
+      },
+      "B4": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 3533,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 2611,
+        "compression_rate_C_l": 0.42497,
+        "shared_fraction_of_dictionary": 0.73903,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 922,
+          "used_by_2_experts": 2611
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 2606,
+          "finetuned_modified_shared_count": 5,
+          "base_func_rel_dist_median": 0.00064,
+          "base_param_rel_delta_median": 0.01078
+        }
+      },
+      "B5": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 3717,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 2427,
+        "compression_rate_C_l": 0.39502,
+        "shared_fraction_of_dictionary": 0.65295,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 1290,
+          "used_by_2_experts": 2427
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 2420,
+          "finetuned_modified_shared_count": 7,
+          "base_func_rel_dist_median": 0.00069,
+          "base_param_rel_delta_median": 0.00982
+        }
+      },
+      "B6": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 3751,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 2393,
+        "compression_rate_C_l": 0.38949,
+        "shared_fraction_of_dictionary": 0.63796,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 1358,
+          "used_by_2_experts": 2393
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 2388,
+          "finetuned_modified_shared_count": 5,
+          "base_func_rel_dist_median": 0.00067,
+          "base_param_rel_delta_median": 0.00848
+        }
+      },
+      "B7": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 3893,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 2251,
+        "compression_rate_C_l": 0.36637,
+        "shared_fraction_of_dictionary": 0.57822,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 1642,
+          "used_by_2_experts": 2251
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 2246,
+          "finetuned_modified_shared_count": 5,
+          "base_func_rel_dist_median": 0.00068,
+          "base_param_rel_delta_median": 0.00728
+        }
+      },
+      "B8": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 3981,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 2163,
+        "compression_rate_C_l": 0.35205,
+        "shared_fraction_of_dictionary": 0.54333,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 1818,
+          "used_by_2_experts": 2163
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 2158,
+          "finetuned_modified_shared_count": 5,
+          "base_func_rel_dist_median": 0.00074,
+          "base_param_rel_delta_median": 0.00668
+        }
+      },
+      "B9": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 4660,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 1484,
+        "compression_rate_C_l": 0.24154,
+        "shared_fraction_of_dictionary": 0.31845,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 3176,
+          "used_by_2_experts": 1484
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 1474,
+          "finetuned_modified_shared_count": 10,
+          "base_func_rel_dist_median": 0.00156,
+          "base_param_rel_delta_median": 0.00764
+        }
+      },
+      "B10": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 5504,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 640,
+        "compression_rate_C_l": 0.10417,
+        "shared_fraction_of_dictionary": 0.11628,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 4864,
+          "used_by_2_experts": 640
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 626,
+          "finetuned_modified_shared_count": 14,
+          "base_func_rel_dist_median": 0.00343,
+          "base_param_rel_delta_median": 0.00947
+        }
+      },
+      "B11": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 5702,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3071
+        },
+        "shared_primitives_count": 441,
+        "compression_rate_C_l": 0.07194,
+        "shared_fraction_of_dictionary": 0.07734,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 5261,
+          "used_by_2_experts": 441
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 434,
+          "finetuned_modified_shared_count": 7,
+          "base_func_rel_dist_median": 0.00456,
+          "base_param_rel_delta_median": 0.01098
+        }
+      },
+      "B12": {
+        "raw_candidate_capacity": 6144,
+        "learned_dictionary_capacity_M_l": 4940,
+        "selected_primitives_by_expert": {
+          "cars": 3072,
+          "mnist": 3072
+        },
+        "shared_primitives_count": 1204,
+        "compression_rate_C_l": 0.19596,
+        "shared_fraction_of_dictionary": 0.24372,
+        "expert_usage_histogram": {
+          "used_by_1_experts": 3736,
+          "used_by_2_experts": 1204
+        },
+        "shared_origin_vs_pretrained_base": {
+          "nearly_pretrained_unchanged_shared_count": 1197,
+          "finetuned_modified_shared_count": 7,
+          "base_func_rel_dist_median": 0.00106,
+          "base_param_rel_delta_median": 0.01417
+        }
+      }
+    }
+  },
+  "stage2_ready_response_dataset": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage1_shared_dict_responses_cars_mnist.pt"
+}

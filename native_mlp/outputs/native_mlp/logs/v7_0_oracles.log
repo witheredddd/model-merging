@@ -1,0 +1,12 @@
+[v7.0 baselines ready] {"random": {"source_top1_acc": 0.125, "R_stable": 0.0, "recall_at_8": 0.03125, "recall_at_16": 0.0625}, "fair_visible_50pct": 0.3465, "fair_visible_uv_only": 0.3686, "rw_768d": 0.5432, "full_res_attn": 0.7221, "rw_768d_sign_diag": {"n_edges": 4377, "acc": 0.42951793465844185, "auroc": 0.45032697206330646}}
+[v7.0 Regime A Oracle 1 undirected_64d] {"M4_T1": 0.6857, "M4_R": 0.7556, "M4_R16": 0.7901, "r": 2.73}
+[v7.0 Regime A Oracle 2A directed_32d] {"M4_T1": 0.6787, "M4_R": 0.7476, "M4_R16": 0.7823, "r": 3.01}
+[v7.0 Regime A Oracle 2B directed_antipodal_signed_32d] {"M4_T1": 0.6561, "M4_R": 0.6393, "M4_R16": 0.7159, "sign_acc": 0.9045007996344528}
+[v7.0 Regime B Blind 196.6M all-pairs directed_32d] {"M4_T1": 0.3416, "M4_R": 0.2171, "M4_R16": 0.3741, "r": 4.2}
+[v7.0 Oracle 3 rw_only_lorentz64] {"pca32_T1": 0.1661, "asym_mlp_M4_T1": 0.273, "M4_R": 0.1337, "M4_R16": 0.2706, "hoT1": 0.27562235916893413}
+[v7.0 Oracle 4 rw_plus_visible_graph_attn (4ep)] {"mask50_T1": 0.3078, "uv_T1": 0.3147, "uv_R16": 0.3318, "unm_T1": 0.3238, "unm_R16": 0.3455, "hoT1": 0.324221420207741}
+{
+  "report": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage2_graphjepa_v7_0_oracles.json",
+  "max_vram_mb": 16689.6,
+  "ec_status": "not_run"
+}

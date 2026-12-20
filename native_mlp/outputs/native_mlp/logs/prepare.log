@@ -1,0 +1,25 @@
+[prepare] Loading local OpenAI CLIP ViT-B/16 from /root/autodl-tmp/merging-fr/models/pretrained/ViT-B-16.pt
+/root/miniconda3/lib/python3.12/site-packages/transformers/configuration_utils.py:1281: FutureWarning: The `from_text_vision_configs` method is deprecated and will be removed in v4.60 of Transformers. Please instantiate the config class directly with `MyConfig(text_config=text_config, vision_config=vision_config, **kwargs)` instead.
+  warnings.warn(
+'(MaxRetryError('HTTPSConnectionPool(host=\'hf-mirror.com\', port=443): Max retries exceeded with url: /openai/clip-vit-base-patch16/resolve/main/tokenizer_config.json (Caused by NameResolutionError("<urllib3.connection.HTTPSConnection object at 0x7f8c865e7a70>: Failed to resolve \'hf-mirror.com\' ([Errno -3] Temporary failure in name resolution)"))'), '(Request ID: 588f8696-71d6-461e-a5e6-57fe2383b567)')' thrown while requesting HEAD https://hf-mirror.com/openai/clip-vit-base-patch16/resolve/main/tokenizer_config.json
+Retrying in 1s [Retry 1/5].
+[prepare] Evaluating base zero-shot accuracy on 'cars' (196 classes)...
+[prepare] base_eval[cars]: acc=0.64656, ce=1.0151
+[prepare] Optional public expert 'cars' unavailable (SKIP_PUBLIC_EXPERTS=1); skipping public comparison.
+[prepare] Evaluating base zero-shot accuracy on 'mnist' (10 classes)...
+[prepare] base_eval[mnist]: acc=0.51790, ce=1.8187
+[prepare] Optional public expert 'mnist' unavailable (SKIP_PUBLIC_EXPERTS=1); skipping public comparison.
+{
+  "cars": {
+    "base_acc": 0.64656,
+    "public_acc": null,
+    "fp64_identity_rel_l2": null,
+    "fp32_closed_form_rel_l2": null
+  },
+  "mnist": {
+    "base_acc": 0.5179,
+    "public_acc": null,
+    "fp64_identity_rel_l2": null,
+    "fp32_closed_form_rel_l2": null
+  }
+}

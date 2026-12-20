@@ -1,0 +1,53 @@
+"""Standalone Stage 2 entrypoint; no edits to legacy native_mlp.main required."""
+import argparse
+import json
+from ..main import _add_shared_checkpoint_args, _build_config_from_args, _parse_csv_tuple
+
+
+def main():
+    parser = argparse.ArgumentParser(prog='python -m native_mlp.stage2_graphjepa')
+    sub = parser.add_subparsers(dest='command',required=True)
+    sub.add_parser('selftest',help='CPU synthetic, native-teacher and graph training checks')
+    p = sub.add_parser('train',help='Fit directed RW connectivity from actual interventions')
+    _add_shared_checkpoint_args(p)
+    p.add_argument('--dictionary-ckpt'); p.add_argument('--task-order',default='cars,mnist')
+    p.add_argument('--layers',default='all'); p.add_argument('--train-trajectories',type=int,default=96)
+    p.add_argument('--val-trajectories',type=int,default=24); p.add_argument('--rollout-steps',type=int,default=3)
+    p.add_argument('--candidates',type=int,default=8,help='Real source candidate atoms per context')
+    p.add_argument('--target-nodes',type=int,default=128,help='Real enabled receiver atoms sampled BEFORE intervention; 0=all')
+    p.add_argument('--eval-target-nodes',type=int,default=256,help='Independent validation receiver budget; 0=all')
+    p.add_argument('--ref-images',type=int,default=32); p.add_argument('--gamma-min',type=float,default=.25)
+    p.add_argument('--gamma-max',type=float,default=1.5); p.add_argument('--epochs',type=int,default=20)
+    p.add_argument('--lr',type=float,default=1e-4); p.add_argument('--batch-contexts',type=int,default=4)
+    p.add_argument('--encode-chunk',type=int,default=32,help='Encoder memory chunk, not number of graph queries')
+    p.add_argument('--temperature',type=float,default=1.); p.add_argument('--seed',type=int,default=42)
+    p.add_argument('--run-tag',default='v1'); p.add_argument('--heldout-fraction',type=float,default=.10)
+    r = sub.add_parser('region',help='Read a local region from the saved real-atom coordinate table')
+    r.add_argument('--coords',required=True); r.add_argument('--layer',required=True,help='B1..B12')
+    r.add_argument('--dict-id',type=int,required=True); r.add_argument('--radius',type=float)
+    r.add_argument('--top-k',type=int); r.add_argument('--same-layer',action='store_true')
+    args = parser.parse_args()
+    if args.command=='selftest':
+        from .selftest import run_selftest
+        result = run_selftest()
+    elif args.command=='region':
+        from .regions import region
+        layer = int(args.layer.upper().removeprefix('B'))-1
+        result = region(args.coords,layer,args.dict_id,radius=args.radius,top_k=args.top_k,same_layer=args.same_layer)
+    else:
+        if not 0<=args.heldout_fraction<1: parser.error('--heldout-fraction must be in [0,1)')
+        from .train import run
+        cfg = _build_config_from_args(args); c=cfg.stage2
+        cfg.stage1.task_order = _parse_csv_tuple(args.task_order)
+        c.dictionary_ckpt=args.dictionary_ckpt; c.active_layers=_parse_csv_tuple(args.layers)
+        c.train_trajectories=args.train_trajectories; c.val_unseen_trajectories=args.val_trajectories
+        c.rollout_group_steps=args.rollout_steps; c.candidates_per_context=args.candidates; c.ref_images_total=args.ref_images
+        c.gamma_min=args.gamma_min; c.gamma_max=args.gamma_max; c.epochs=args.epochs; c.lr=args.lr
+        c.seed=args.seed; c.heldout_primitive_fraction=args.heldout_fraction
+        result = run(cfg,target_nodes=args.target_nodes,eval_target_nodes=args.eval_target_nodes,
+                     temperature=args.temperature,batch_contexts=args.batch_contexts,
+                     encode_chunk=args.encode_chunk,run_tag=args.run_tag)
+    print(json.dumps(result,indent=2,ensure_ascii=False))
+
+
+if __name__=='__main__': main()

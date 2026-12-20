@@ -1,0 +1,95 @@
+{
+  "base_model_id": "openai/clip-vit-base-patch16",
+  "logit_scale": 100.00000762939453,
+  "device": "cuda",
+  "micro_perturbation_cancellation_check": {
+    "true_energy_fp64": 8.102874885937663e-09,
+    "old_naive_formula_fp32": 0.0,
+    "new_incremental_formula_fp32": 8.102875703741574e-09,
+    "new_formula_relative_error": 1.0092762420953662e-07
+  },
+  "tasks": {
+    "cars": {
+      "public_expert_id": "tanganke/clip-vit-base-patch16_stanford-cars",
+      "public_expert_status": "unavailable_skipped",
+      "num_classes": 196,
+      "reference_accuracies": {
+        "base": 0.6468,
+        "public": 0.859
+      },
+      "measured_base_eval": {
+        "num_samples": 8041,
+        "num_correct": 5199,
+        "accuracy": 0.64656,
+        "cross_entropy": 1.015115
+      },
+      "measured_public_expert_eval": {
+        "accuracy": null,
+        "cross_entropy": null,
+        "num_samples": 0
+      },
+      "accuracy_diff_vs_reference": {
+        "base_minus_ref": -0.00024,
+        "public_minus_ref": null
+      },
+      "module_parameter_audit": null,
+      "identity_12layer_measurements": {
+        "expert_trajectory": {
+          "max_vector_identity_fp64_rel_l2": null,
+          "max_closed_form_fp32_rel_l2": null
+        }
+      },
+      "writeback_boundary_measurements": null,
+      "mlp_only_freeze_scope_measurements": {
+        "trainable_tensor_count": 48,
+        "frozen_tensor_count": 151,
+        "trainable_param_count": 56669184,
+        "frozen_param_count": 29130240,
+        "total_vision_param_count": 85799424,
+        "trainable_fraction": 0.660484,
+        "non_mlp_leaked_tensors": []
+      }
+    },
+    "mnist": {
+      "public_expert_id": "tanganke/clip-vit-base-patch16_mnist",
+      "public_expert_status": "unavailable_skipped",
+      "num_classes": 10,
+      "reference_accuracies": {
+        "base": 0.5173,
+        "public": 0.997
+      },
+      "measured_base_eval": {
+        "num_samples": 10000,
+        "num_correct": 5179,
+        "accuracy": 0.5179,
+        "cross_entropy": 1.818683
+      },
+      "measured_public_expert_eval": {
+        "accuracy": null,
+        "cross_entropy": null,
+        "num_samples": 0
+      },
+      "accuracy_diff_vs_reference": {
+        "base_minus_ref": 0.0006,
+        "public_minus_ref": null
+      },
+      "module_parameter_audit": null,
+      "identity_12layer_measurements": {
+        "expert_trajectory": {
+          "max_vector_identity_fp64_rel_l2": null,
+          "max_closed_form_fp32_rel_l2": null
+        }
+      },
+      "writeback_boundary_measurements": null,
+      "mlp_only_freeze_scope_measurements": {
+        "trainable_tensor_count": 48,
+        "frozen_tensor_count": 151,
+        "trainable_param_count": 56669184,
+        "frozen_param_count": 29130240,
+        "total_vision_param_count": 85799424,
+        "trainable_fraction": 0.660484,
+        "non_mlp_leaked_tensors": []
+      }
+    }
+  }
+}

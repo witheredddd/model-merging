@@ -1,0 +1,118 @@
+[graphjepa cache] hit /root/autodl-tmp/native_mlp/outputs/native_mlp/stage2_graphjepa_caches/graphjepa_2b107a92de827a8f1599.pt
+[graph] captured exact ref block states in 4.52s (max post_ln2 diff=0.00e+00)
+[graph] B1->B2 (4057x3338) nnz=2247329 (16.6%) attn_ratio=0.415 in 19.87s
+[graph] B2->B3 (3338x3658) nnz=1994061 (16.3%) attn_ratio=0.422 in 16.87s
+[graph] B3->B4 (3658x3533) nnz=2116378 (16.4%) attn_ratio=0.424 in 18.51s
+[graph] B4->B5 (3533x3717) nnz=2147337 (16.4%) attn_ratio=0.417 in 18.59s
+[graph] B5->B6 (3717x3751) nnz=2335458 (16.8%) attn_ratio=0.446 in 19.41s
+[graph] B6->B7 (3751x3893) nnz=2489000 (17.0%) attn_ratio=0.431 in 20.18s
+[graph] B7->B8 (3893x3981) nnz=2732700 (17.6%) attn_ratio=0.375 in 21.03s
+[graph] B8->B9 (3981x4660) nnz=3409685 (18.4%) attn_ratio=0.338 in 23.59s
+[graph] B9->B10 (4660x5504) nnz=4681356 (18.3%) attn_ratio=0.334 in 29.21s
+[graph] B10->B11 (5504x5702) nnz=5439831 (17.3%) attn_ratio=0.301 in 35.24s
+[graph] B11->B12 (5702x4940) nnz=4846401 (17.2%) attn_ratio=0.388 in 33.62s
+[graph] extracted 64D directed structural role features in 23.57s
+{
+  "report": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage2_native_graph_cars_mnist_B1_B2_B3_B4_B5_B6_B7_B8_B9_B10_B11_B12_twera_attn_v1.json",
+  "graph_artifact": "/root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/stage2_native_graph_cars_mnist_B1_B2_B3_B4_B5_B6_B7_B8_B9_B10_B11_B12_twera_attn_v1.pt",
+  "graph_size_mb": 354.06,
+  "diagnostics_png": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage2_native_graph_twera_attn_v1_diagnostics.png",
+  "elapsed_sec": 297.29,
+  "reference_post_ln2_max_diff": 0.0,
+  "total_atoms": 50734,
+  "total_edges_saved": 34439536,
+  "saved_density_pct": 17.254,
+  "counterfactual_m8_summary": {
+    "VW_raw": {
+      "beta": 0.4,
+      "R_stable": 0.4036862637149692,
+      "top1": 0.5622539259464494,
+      "dcos": 0.6529400085870962,
+      "ho_R": 0.4001110032543733
+    },
+    "VW_LN2": {
+      "beta": 0.4,
+      "R_stable": 0.4186802416461852,
+      "top1": 0.569047885622076,
+      "dcos": 0.66411403780848,
+      "ho_R": 0.4102614162768402
+    },
+    "TWERA_ReLU_naive": {
+      "beta": 0.05,
+      "R_stable": -0.5994151158396341,
+      "top1": 0.38559893551227703,
+      "dcos": 0.3310001343363301,
+      "ho_R": -0.5999133848088998
+    },
+    "Res_only_ERA": {
+      "beta": 0.5,
+      "R_stable": 0.47180743462923425,
+      "top1": 0.574713255425383,
+      "dcos": 0.6869742175013437,
+      "ho_R": 0.47103159638390724
+    },
+    "Res_only_TWERA": {
+      "beta": 0.4,
+      "R_stable": 0.4734794790450032,
+      "top1": 0.5745697221035789,
+      "dcos": 0.6778940251888486,
+      "ho_R": 0.46877169715434686
+    },
+    "Attn_only_ERA": {
+      "beta": 0.4,
+      "R_stable": 0.2032803418773832,
+      "top1": 0.3360582493450917,
+      "dcos": 0.39632898802573113,
+      "ho_R": 0.21029258025266884
+    },
+    "Res+Attn_ERA": {
+      "beta": 0.9,
+      "R_stable": 0.8576881949737206,
+      "top1": 0.7605578796349542,
+      "dcos": 0.9118006807695396,
+      "ho_R": 0.8532245579621207
+    },
+    "Res+Attn_TWERA": {
+      "beta": 0.9,
+      "R_stable": 0.8552294144575819,
+      "top1": 0.7580686541478179,
+      "dcos": 0.9100852225915614,
+      "ho_R": 0.84437282090723
+    },
+    "Lift_Res+Attn_TWERA": {
+      "beta": 0.9,
+      "R_stable": 0.8523190261305099,
+      "top1": 0.7548671359713105,
+      "dcos": 0.9082857993795059,
+      "ho_R": 0.8309467933019219
+    }
+  },
+  "role_feature_audit_summary": {
+    "role_dim": 64,
+    "role_eff_rank": 6.496822559096919,
+    "role_z_fitted_non_heldout_atoms": 45661,
+    "val_same_group_neighbors": {
+      "n": 576,
+      "co_child_p_out_mu_nn_over_rand": 0.8018918158234023,
+      "co_child_p_out_Tstar_nn_over_rand": 0.8577126195984929,
+      "role_z_64d_mu_nn_over_rand": 0.9446880943355018,
+      "role_z_64d_Tstar_nn_over_rand": 0.9701817614783461
+    },
+    "cross_task_functional_analogy": {
+      "layers_audited": 12,
+      "role_z_top1_cosine_mean": 0.9958024869362513,
+      "role_z_random_cosine_mean": 0.5796985899408659,
+      "native_768d_abs_w_cos_on_role_peers": 0.9434984674056371,
+      "native_768d_abs_w_cos_random": 0.03182745398953557,
+      "native_768d_abs_r_cos_on_role_peers": 0.9449984182914098,
+      "native_768d_abs_r_cos_random": 0.03795478989680608
+    }
+  },
+  "polarity_summary": {
+    "mean_excitatory_frac": 0.5113492770628496,
+    "mean_functional_vs_static_sign_flip_frac": 0.49535913359035144,
+    "mean_signed_consistency_abs": 0.2551078318872235,
+    "mean_attn_routing_ratio": 0.39019879698753357
+  },
+  "ec_status": "not_run"
+}

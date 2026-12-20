@@ -1,0 +1,517 @@
+[train-mlp] Starting 'cars': train=7330 val=814 test=8041 steps=4000 lr=1e-05 grad_accum=4 amp=True
+[train-mlp][cars] step 100/4000 lr=5.000e-06 train_loss=0.7974 elapsed=46.4s
+[train-mlp][cars] EVAL step 200/4000 lr=1.000e-05 train_loss=0.5749 val_acc=0.80713 val_ce=0.5812 best_val=0.80713 (step 200) elapsed=96.2s
+[train-mlp][cars] step 300/4000 lr=9.983e-06 train_loss=0.1165 elapsed=137.0s
+[train-mlp][cars] EVAL step 400/4000 lr=9.932e-06 train_loss=0.0798 val_acc=0.82678 val_ce=0.5691 best_val=0.82678 (step 400) elapsed=182.6s
+[train-mlp][cars] step 500/4000 lr=9.848e-06 train_loss=0.0251 elapsed=227.3s
+[train-mlp][cars] EVAL step 600/4000 lr=9.730e-06 train_loss=0.0204 val_acc=0.82924 val_ce=0.5984 best_val=0.82924 (step 600) elapsed=276.1s
+[train-mlp][cars] step 700/4000 lr=9.581e-06 train_loss=0.0137 elapsed=316.5s
+[train-mlp][cars] EVAL step 800/4000 lr=9.399e-06 train_loss=0.0121 val_acc=0.83292 val_ce=0.6080 best_val=0.83292 (step 800) elapsed=362.4s
+[train-mlp][cars] step 900/4000 lr=9.188e-06 train_loss=0.0081 elapsed=407.7s
+[train-mlp][cars] EVAL step 1000/4000 lr=8.948e-06 train_loss=0.0077 val_acc=0.82310 val_ce=0.6208 best_val=0.83292 (step 800) elapsed=453.1s
+[train-mlp][cars] step 1100/4000 lr=8.681e-06 train_loss=0.0070 elapsed=491.9s
+[train-mlp][cars] EVAL step 1200/4000 lr=8.389e-06 train_loss=0.0065 val_acc=0.81695 val_ce=0.6296 best_val=0.83292 (step 800) elapsed=533.9s
+[train-mlp][cars] step 1300/4000 lr=8.074e-06 train_loss=0.0056 elapsed=575.4s
+[train-mlp][cars] EVAL step 1400/4000 lr=7.738e-06 train_loss=0.0056 val_acc=0.83415 val_ce=0.6312 best_val=0.83415 (step 1400) elapsed=624.9s
+[train-mlp][cars] step 1500/4000 lr=7.383e-06 train_loss=0.0050 elapsed=665.5s
+[train-mlp][cars] EVAL step 1600/4000 lr=7.012e-06 train_loss=0.0047 val_acc=0.82678 val_ce=0.6585 best_val=0.83415 (step 1400) elapsed=709.0s
+[train-mlp][cars] step 1700/4000 lr=6.627e-06 train_loss=0.0040 elapsed=750.0s
+[train-mlp][cars] EVAL step 1800/4000 lr=6.231e-06 train_loss=0.0043 val_acc=0.81818 val_ce=0.6594 best_val=0.83415 (step 1400) elapsed=799.3s
+[train-mlp][cars] step 1900/4000 lr=5.827e-06 train_loss=0.0043 elapsed=838.9s
+[train-mlp][cars] EVAL step 2000/4000 lr=5.417e-06 train_loss=0.0043 val_acc=0.82064 val_ce=0.6502 best_val=0.83415 (step 1400) elapsed=882.3s
+[train-mlp][cars] step 2100/4000 lr=5.004e-06 train_loss=0.0037 elapsed=923.8s
+[train-mlp][cars] EVAL step 2200/4000 lr=4.591e-06 train_loss=0.0037 val_acc=0.81941 val_ce=0.6666 best_val=0.83415 (step 1400) elapsed=971.7s
+[train-mlp][cars] step 2300/4000 lr=4.181e-06 train_loss=0.0034 elapsed=1011.5s
+[train-mlp][cars] EVAL step 2400/4000 lr=3.777e-06 train_loss=0.0034 val_acc=0.81941 val_ce=0.6610 best_val=0.83415 (step 1400) elapsed=1054.5s
+[train-mlp][cars] step 2500/4000 lr=3.380e-06 train_loss=0.0037 elapsed=1096.3s
+[train-mlp][cars] EVAL step 2600/4000 lr=2.995e-06 train_loss=0.0035 val_acc=0.82064 val_ce=0.6651 best_val=0.83415 (step 1400) elapsed=1144.1s
+[train-mlp][cars] step 2700/4000 lr=2.624e-06 train_loss=0.0032 elapsed=1183.8s
+[train-mlp][cars] EVAL step 2800/4000 lr=2.269e-06 train_loss=0.0032 val_acc=0.82555 val_ce=0.6583 best_val=0.83415 (step 1400) elapsed=1226.9s
+[train-mlp][cars] step 2900/4000 lr=1.932e-06 train_loss=0.0030 elapsed=1266.2s
+[train-mlp][cars] EVAL step 3000/4000 lr=1.617e-06 train_loss=0.0031 val_acc=0.82678 val_ce=0.6638 best_val=0.83415 (step 1400) elapsed=1314.1s
+[train-mlp][cars] step 3100/4000 lr=1.324e-06 train_loss=0.0030 elapsed=1355.1s
+[train-mlp][cars] EVAL step 3200/4000 lr=1.057e-06 train_loss=0.0030 val_acc=0.82187 val_ce=0.6683 best_val=0.83415 (step 1400) elapsed=1398.6s
+[train-mlp][cars] step 3300/4000 lr=8.164e-07 train_loss=0.0030 elapsed=1441.1s
+[train-mlp][cars] EVAL step 3400/4000 lr=6.046e-07 train_loss=0.0029 val_acc=0.82064 val_ce=0.6740 best_val=0.83415 (step 1400) elapsed=1488.6s
+[train-mlp][cars] step 3500/4000 lr=4.228e-07 train_loss=0.0029 elapsed=1528.4s
+[train-mlp][cars] EVAL step 3600/4000 lr=2.723e-07 train_loss=0.0028 val_acc=0.81572 val_ce=0.6772 best_val=0.83415 (step 1400) elapsed=1571.5s
+[train-mlp][cars] step 3700/4000 lr=1.540e-07 train_loss=0.0029 elapsed=1611.7s
+[train-mlp][cars] EVAL step 3800/4000 lr=6.888e-08 train_loss=0.0029 val_acc=0.81941 val_ce=0.6777 best_val=0.83415 (step 1400) elapsed=1658.3s
+[train-mlp][cars] step 3900/4000 lr=1.742e-08 train_loss=0.0027 elapsed=1701.5s
+[train-mlp][cars] EVAL step 4000/4000 lr=1.709e-12 train_loss=0.0027 val_acc=0.81941 val_ce=0.6767 best_val=0.83415 (step 1400) elapsed=1745.9s
+[train-mlp][cars] DONE best_val=0.83415 (step 1400) test_acc=0.80836 non_mlp_identical=True wall=1775.7s
+[train-mlp] Starting 'mnist': train=54000 val=6000 test=10000 steps=4000 lr=1e-05 grad_accum=4 amp=True
+[train-mlp][mnist] step 100/4000 lr=5.000e-06 train_loss=0.4822 elapsed=28.4s
+[train-mlp][mnist] EVAL step 200/4000 lr=1.000e-05 train_loss=0.2921 val_acc=0.98783 val_ce=0.0751 best_val=0.98783 (step 200) elapsed=70.4s
+[train-mlp][mnist] step 300/4000 lr=9.983e-06 train_loss=0.0657 elapsed=97.8s
+[train-mlp][mnist] EVAL step 400/4000 lr=9.932e-06 train_loss=0.0605 val_acc=0.99017 val_ce=0.0561 best_val=0.99017 (step 400) elapsed=137.9s
+[train-mlp][mnist] step 500/4000 lr=9.848e-06 train_loss=0.0411 elapsed=165.5s
+[train-mlp][mnist] EVAL step 600/4000 lr=9.730e-06 train_loss=0.0398 val_acc=0.99367 val_ce=0.0376 best_val=0.99367 (step 600) elapsed=207.1s
+[train-mlp][mnist] step 700/4000 lr=9.581e-06 train_loss=0.0367 elapsed=234.8s
+[train-mlp][mnist] EVAL step 800/4000 lr=9.399e-06 train_loss=0.0357 val_acc=0.99517 val_ce=0.0292 best_val=0.99517 (step 800) elapsed=276.8s
+[train-mlp][mnist] step 900/4000 lr=9.188e-06 train_loss=0.0289 elapsed=304.3s
+[train-mlp][mnist] EVAL step 1000/4000 lr=8.948e-06 train_loss=0.0280 val_acc=0.99500 val_ce=0.0324 best_val=0.99517 (step 800) elapsed=344.3s
+[train-mlp][mnist] step 1100/4000 lr=8.681e-06 train_loss=0.0277 elapsed=371.5s
+[train-mlp][mnist] EVAL step 1200/4000 lr=8.389e-06 train_loss=0.0269 val_acc=0.99617 val_ce=0.0337 best_val=0.99617 (step 1200) elapsed=413.8s
+[train-mlp][mnist] step 1300/4000 lr=8.074e-06 train_loss=0.0233 elapsed=441.8s
+[train-mlp][mnist] EVAL step 1400/4000 lr=7.738e-06 train_loss=0.0211 val_acc=0.99583 val_ce=0.0294 best_val=0.99617 (step 1200) elapsed=481.6s
+[train-mlp][mnist] step 1500/4000 lr=7.383e-06 train_loss=0.0195 elapsed=508.7s
+[train-mlp][mnist] EVAL step 1600/4000 lr=7.012e-06 train_loss=0.0199 val_acc=0.99667 val_ce=0.0240 best_val=0.99667 (step 1600) elapsed=549.6s
+[train-mlp][mnist] step 1700/4000 lr=6.627e-06 train_loss=0.0175 elapsed=577.7s
+[train-mlp][mnist] EVAL step 1800/4000 lr=6.231e-06 train_loss=0.0169 val_acc=0.99467 val_ce=0.0387 best_val=0.99667 (step 1600) elapsed=618.3s
+[train-mlp][mnist] step 1900/4000 lr=5.827e-06 train_loss=0.0180 elapsed=645.3s
+[train-mlp][mnist] EVAL step 2000/4000 lr=5.417e-06 train_loss=0.0166 val_acc=0.99500 val_ce=0.0302 best_val=0.99667 (step 1600) elapsed=685.3s
+[train-mlp][mnist] step 2100/4000 lr=5.004e-06 train_loss=0.0144 elapsed=712.3s
+[train-mlp][mnist] EVAL step 2200/4000 lr=4.591e-06 train_loss=0.0140 val_acc=0.99583 val_ce=0.0247 best_val=0.99667 (step 1600) elapsed=753.1s
+[train-mlp][mnist] step 2300/4000 lr=4.181e-06 train_loss=0.0124 elapsed=780.7s
+[train-mlp][mnist] EVAL step 2400/4000 lr=3.777e-06 train_loss=0.0121 val_acc=0.99600 val_ce=0.0287 best_val=0.99667 (step 1600) elapsed=820.7s
+[train-mlp][mnist] step 2500/4000 lr=3.380e-06 train_loss=0.0144 elapsed=847.8s
+[train-mlp][mnist] EVAL step 2600/4000 lr=2.995e-06 train_loss=0.0137 val_acc=0.99617 val_ce=0.0272 best_val=0.99667 (step 1600) elapsed=888.0s
+[train-mlp][mnist] step 2700/4000 lr=2.624e-06 train_loss=0.0125 elapsed=915.3s
+[train-mlp][mnist] EVAL step 2800/4000 lr=2.269e-06 train_loss=0.0120 val_acc=0.99667 val_ce=0.0259 best_val=0.99667 (step 2800) elapsed=958.2s
+[train-mlp][mnist] step 2900/4000 lr=1.932e-06 train_loss=0.0122 elapsed=985.6s
+[train-mlp][mnist] EVAL step 3000/4000 lr=1.617e-06 train_loss=0.0122 val_acc=0.99650 val_ce=0.0277 best_val=0.99667 (step 2800) elapsed=1025.8s
+[train-mlp][mnist] step 3100/4000 lr=1.324e-06 train_loss=0.0114 elapsed=1052.7s
+[train-mlp][mnist] EVAL step 3200/4000 lr=1.057e-06 train_loss=0.0115 val_acc=0.99667 val_ce=0.0284 best_val=0.99667 (step 3200) elapsed=1094.3s
+[train-mlp][mnist] step 3300/4000 lr=8.164e-07 train_loss=0.0122 elapsed=1122.3s
+[train-mlp][mnist] EVAL step 3400/4000 lr=6.046e-07 train_loss=0.0117 val_acc=0.99667 val_ce=0.0282 best_val=0.99667 (step 3400) elapsed=1164.4s
+[train-mlp][mnist] step 3500/4000 lr=4.228e-07 train_loss=0.0114 elapsed=1191.5s
+[train-mlp][mnist] EVAL step 3600/4000 lr=2.723e-07 train_loss=0.0116 val_acc=0.99683 val_ce=0.0283 best_val=0.99683 (step 3600) elapsed=1232.6s
+[train-mlp][mnist] step 3700/4000 lr=1.540e-07 train_loss=0.0117 elapsed=1259.8s
+[train-mlp][mnist] EVAL step 3800/4000 lr=6.888e-08 train_loss=0.0114 val_acc=0.99667 val_ce=0.0283 best_val=0.99683 (step 3600) elapsed=1300.9s
+[train-mlp][mnist] step 3900/4000 lr=1.742e-08 train_loss=0.0111 elapsed=1328.5s
+[train-mlp][mnist] EVAL step 4000/4000 lr=1.709e-12 train_loss=0.0114 val_acc=0.99667 val_ce=0.0283 best_val=0.99683 (step 3600) elapsed=1368.2s
+[train-mlp][mnist] DONE best_val=0.99683 (step 3600) test_acc=0.99720 non_mlp_identical=True wall=1391.4s
+{
+  "device": "cuda",
+  "grad_accum_steps": 4,
+  "tasks": {
+    "cars": {
+      "saved_checkpoint": "/root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/mlp_only_cars_vision",
+      "best_val_step": 1400,
+      "best_val_accuracy": 0.83415,
+      "final_heldout_test_eval": {
+        "num_samples": 8041,
+        "num_correct": 6500,
+        "accuracy": 0.80836,
+        "cross_entropy": 0.70102
+      },
+      "reference_accuracies": {
+        "base": 0.6468,
+        "public": 0.859
+      },
+      "non_mlp_bit_identical_check": {
+        "all_non_mlp_bit_identical": true,
+        "non_mlp_tensors_checked": 151,
+        "non_mlp_modified_tensors": {},
+        "mlp_modified_tensor_count": 48
+      },
+      "freeze_scope": {
+        "trainable_tensor_count": 48,
+        "frozen_tensor_count": 151,
+        "trainable_param_count": 56669184,
+        "frozen_param_count": 29130240,
+        "total_vision_param_count": 85799424,
+        "trainable_fraction": 0.660484,
+        "non_mlp_leaked_tensors": []
+      },
+      "training_curve": [
+        {
+          "step": 200,
+          "lr": 1e-05,
+          "train_loss": 0.574878,
+          "val_accuracy": 0.80713,
+          "val_cross_entropy": 0.581184,
+          "best_val_accuracy": 0.80713,
+          "elapsed_sec": 96.2
+        },
+        {
+          "step": 400,
+          "lr": 9.932485211982437e-06,
+          "train_loss": 0.079848,
+          "val_accuracy": 0.82678,
+          "val_cross_entropy": 0.569144,
+          "best_val_accuracy": 0.82678,
+          "elapsed_sec": 182.6
+        },
+        {
+          "step": 600,
+          "lr": 9.730426794137727e-06,
+          "train_loss": 0.020439,
+          "val_accuracy": 0.82924,
+          "val_cross_entropy": 0.598355,
+          "best_val_accuracy": 0.82924,
+          "elapsed_sec": 276.11
+        },
+        {
+          "step": 800,
+          "lr": 9.399334664651263e-06,
+          "train_loss": 0.012066,
+          "val_accuracy": 0.83292,
+          "val_cross_entropy": 0.60796,
+          "best_val_accuracy": 0.83292,
+          "elapsed_sec": 362.41
+        },
+        {
+          "step": 1000,
+          "lr": 8.94824015372267e-06,
+          "train_loss": 0.007743,
+          "val_accuracy": 0.8231,
+          "val_cross_entropy": 0.62081,
+          "best_val_accuracy": 0.83292,
+          "elapsed_sec": 453.12
+        },
+        {
+          "step": 1200,
+          "lr": 8.389447943694451e-06,
+          "train_loss": 0.006506,
+          "val_accuracy": 0.81695,
+          "val_cross_entropy": 0.629641,
+          "best_val_accuracy": 0.83292,
+          "elapsed_sec": 533.88
+        },
+        {
+          "step": 1400,
+          "lr": 7.738200429393601e-06,
+          "train_loss": 0.005551,
+          "val_accuracy": 0.83415,
+          "val_cross_entropy": 0.63116,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 624.9
+        },
+        {
+          "step": 1600,
+          "lr": 7.012261945334683e-06,
+          "train_loss": 0.004719,
+          "val_accuracy": 0.82678,
+          "val_cross_entropy": 0.658506,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 708.99
+        },
+        {
+          "step": 1800,
+          "lr": 6.231434200982429e-06,
+          "train_loss": 0.004298,
+          "val_accuracy": 0.81818,
+          "val_cross_entropy": 0.659428,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 799.26
+        },
+        {
+          "step": 2000,
+          "lr": 5.417016141736756e-06,
+          "train_loss": 0.004293,
+          "val_accuracy": 0.82064,
+          "val_cross_entropy": 0.650241,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 882.27
+        },
+        {
+          "step": 2200,
+          "lr": 4.591222969224453e-06,
+          "train_loss": 0.003654,
+          "val_accuracy": 0.81941,
+          "val_cross_entropy": 0.666626,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 971.65
+        },
+        {
+          "step": 2400,
+          "lr": 3.776580168509516e-06,
+          "train_loss": 0.003423,
+          "val_accuracy": 0.81941,
+          "val_cross_entropy": 0.660975,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 1054.53
+        },
+        {
+          "step": 2600,
+          "lr": 2.9953090715801637e-06,
+          "train_loss": 0.003544,
+          "val_accuracy": 0.82064,
+          "val_cross_entropy": 0.665101,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 1144.12
+        },
+        {
+          "step": 2800,
+          "lr": 2.2687207173388742e-06,
+          "train_loss": 0.003199,
+          "val_accuracy": 0.82555,
+          "val_cross_entropy": 0.658262,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 1226.94
+        },
+        {
+          "step": 3000,
+          "lr": 1.6166345420148788e-06,
+          "train_loss": 0.003082,
+          "val_accuracy": 0.82678,
+          "val_cross_entropy": 0.663847,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 1314.1
+        },
+        {
+          "step": 3200,
+          "lr": 1.0568377566092163e-06,
+          "train_loss": 0.00304,
+          "val_accuracy": 0.82187,
+          "val_cross_entropy": 0.668345,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 1398.64
+        },
+        {
+          "step": 3400,
+          "lr": 6.046001581464506e-07,
+          "train_loss": 0.002863,
+          "val_accuracy": 0.82064,
+          "val_cross_entropy": 0.67401,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 1488.63
+        },
+        {
+          "step": 3600,
+          "lr": 2.7225760941721136e-07,
+          "train_loss": 0.002793,
+          "val_accuracy": 0.81572,
+          "val_cross_entropy": 0.677152,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 1571.52
+        },
+        {
+          "step": 3800,
+          "lr": 6.887554879846326e-08,
+          "train_loss": 0.002878,
+          "val_accuracy": 0.81941,
+          "val_cross_entropy": 0.677684,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 1658.33
+        },
+        {
+          "step": 4000,
+          "lr": 1.7087264264636915e-12,
+          "train_loss": 0.0027,
+          "val_accuracy": 0.81941,
+          "val_cross_entropy": 0.676747,
+          "best_val_accuracy": 0.83415,
+          "elapsed_sec": 1745.93
+        }
+      ],
+      "wall_time_sec": 1775.71
+    },
+    "mnist": {
+      "saved_checkpoint": "/root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/mlp_only_mnist_vision",
+      "best_val_step": 3600,
+      "best_val_accuracy": 0.99683,
+      "final_heldout_test_eval": {
+        "num_samples": 10000,
+        "num_correct": 9972,
+        "accuracy": 0.9972,
+        "cross_entropy": 0.025248
+      },
+      "reference_accuracies": {
+        "base": 0.5173,
+        "public": 0.997
+      },
+      "non_mlp_bit_identical_check": {
+        "all_non_mlp_bit_identical": true,
+        "non_mlp_tensors_checked": 151,
+        "non_mlp_modified_tensors": {},
+        "mlp_modified_tensor_count": 48
+      },
+      "freeze_scope": {
+        "trainable_tensor_count": 48,
+        "frozen_tensor_count": 151,
+        "trainable_param_count": 56669184,
+        "frozen_param_count": 29130240,
+        "total_vision_param_count": 85799424,
+        "trainable_fraction": 0.660484,
+        "non_mlp_leaked_tensors": []
+      },
+      "training_curve": [
+        {
+          "step": 200,
+          "lr": 1e-05,
+          "train_loss": 0.292129,
+          "val_accuracy": 0.98783,
+          "val_cross_entropy": 0.075054,
+          "best_val_accuracy": 0.98783,
+          "elapsed_sec": 70.44
+        },
+        {
+          "step": 400,
+          "lr": 9.932485211982437e-06,
+          "train_loss": 0.060492,
+          "val_accuracy": 0.99017,
+          "val_cross_entropy": 0.056074,
+          "best_val_accuracy": 0.99017,
+          "elapsed_sec": 137.94
+        },
+        {
+          "step": 600,
+          "lr": 9.730426794137727e-06,
+          "train_loss": 0.039831,
+          "val_accuracy": 0.99367,
+          "val_cross_entropy": 0.037606,
+          "best_val_accuracy": 0.99367,
+          "elapsed_sec": 207.14
+        },
+        {
+          "step": 800,
+          "lr": 9.399334664651263e-06,
+          "train_loss": 0.035708,
+          "val_accuracy": 0.99517,
+          "val_cross_entropy": 0.0292,
+          "best_val_accuracy": 0.99517,
+          "elapsed_sec": 276.83
+        },
+        {
+          "step": 1000,
+          "lr": 8.94824015372267e-06,
+          "train_loss": 0.028021,
+          "val_accuracy": 0.995,
+          "val_cross_entropy": 0.032386,
+          "best_val_accuracy": 0.99517,
+          "elapsed_sec": 344.25
+        },
+        {
+          "step": 1200,
+          "lr": 8.389447943694451e-06,
+          "train_loss": 0.026909,
+          "val_accuracy": 0.99617,
+          "val_cross_entropy": 0.033671,
+          "best_val_accuracy": 0.99617,
+          "elapsed_sec": 413.84
+        },
+        {
+          "step": 1400,
+          "lr": 7.738200429393601e-06,
+          "train_loss": 0.021142,
+          "val_accuracy": 0.99583,
+          "val_cross_entropy": 0.029438,
+          "best_val_accuracy": 0.99617,
+          "elapsed_sec": 481.58
+        },
+        {
+          "step": 1600,
+          "lr": 7.012261945334683e-06,
+          "train_loss": 0.01987,
+          "val_accuracy": 0.99667,
+          "val_cross_entropy": 0.02399,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 549.64
+        },
+        {
+          "step": 1800,
+          "lr": 6.231434200982429e-06,
+          "train_loss": 0.016864,
+          "val_accuracy": 0.99467,
+          "val_cross_entropy": 0.038747,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 618.25
+        },
+        {
+          "step": 2000,
+          "lr": 5.417016141736756e-06,
+          "train_loss": 0.016602,
+          "val_accuracy": 0.995,
+          "val_cross_entropy": 0.030155,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 685.26
+        },
+        {
+          "step": 2200,
+          "lr": 4.591222969224453e-06,
+          "train_loss": 0.014019,
+          "val_accuracy": 0.99583,
+          "val_cross_entropy": 0.024706,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 753.07
+        },
+        {
+          "step": 2400,
+          "lr": 3.776580168509516e-06,
+          "train_loss": 0.012064,
+          "val_accuracy": 0.996,
+          "val_cross_entropy": 0.028659,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 820.68
+        },
+        {
+          "step": 2600,
+          "lr": 2.9953090715801637e-06,
+          "train_loss": 0.013719,
+          "val_accuracy": 0.99617,
+          "val_cross_entropy": 0.027235,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 888.03
+        },
+        {
+          "step": 2800,
+          "lr": 2.2687207173388742e-06,
+          "train_loss": 0.012039,
+          "val_accuracy": 0.99667,
+          "val_cross_entropy": 0.025865,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 958.24
+        },
+        {
+          "step": 3000,
+          "lr": 1.6166345420148788e-06,
+          "train_loss": 0.012155,
+          "val_accuracy": 0.9965,
+          "val_cross_entropy": 0.027697,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 1025.79
+        },
+        {
+          "step": 3200,
+          "lr": 1.0568377566092163e-06,
+          "train_loss": 0.011465,
+          "val_accuracy": 0.99667,
+          "val_cross_entropy": 0.028426,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 1094.34
+        },
+        {
+          "step": 3400,
+          "lr": 6.046001581464506e-07,
+          "train_loss": 0.011747,
+          "val_accuracy": 0.99667,
+          "val_cross_entropy": 0.028236,
+          "best_val_accuracy": 0.99667,
+          "elapsed_sec": 1164.43
+        },
+        {
+          "step": 3600,
+          "lr": 2.7225760941721136e-07,
+          "train_loss": 0.01159,
+          "val_accuracy": 0.99683,
+          "val_cross_entropy": 0.028294,
+          "best_val_accuracy": 0.99683,
+          "elapsed_sec": 1232.63
+        },
+        {
+          "step": 3800,
+          "lr": 6.887554879846326e-08,
+          "train_loss": 0.011373,
+          "val_accuracy": 0.99667,
+          "val_cross_entropy": 0.028344,
+          "best_val_accuracy": 0.99683,
+          "elapsed_sec": 1300.86
+        },
+        {
+          "step": 4000,
+          "lr": 1.7087264264636915e-12,
+          "train_loss": 0.011386,
+          "val_accuracy": 0.99667,
+          "val_cross_entropy": 0.028342,
+          "best_val_accuracy": 0.99683,
+          "elapsed_sec": 1368.18
+        }
+      ],
+      "wall_time_sec": 1391.36
+    }
+  },
+  "training_curves_figure": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/mlp_only_training_curves.png"
+}

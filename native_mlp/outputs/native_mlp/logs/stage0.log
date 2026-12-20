@@ -1,0 +1,38 @@
+{
+  "extract": {
+    "tasks": [
+      "cars",
+      "mnist"
+    ],
+    "num_layers": 12,
+    "saved_files": {
+      "cars": {
+        "expert": "/root/autodl-tmp/native_mlp/outputs/native_mlp/stage0_caches/cars_expert_12layer_responses.pt",
+        "base": "/root/autodl-tmp/native_mlp/outputs/native_mlp/stage0_caches/cars_base_12layer_responses.pt",
+        "cross_task_probes": "/root/autodl-tmp/native_mlp/outputs/native_mlp/stage0_caches/cars_cross_task_probe_responses.pt"
+      },
+      "mnist": {
+        "expert": "/root/autodl-tmp/native_mlp/outputs/native_mlp/stage0_caches/mnist_expert_12layer_responses.pt",
+        "base": "/root/autodl-tmp/native_mlp/outputs/native_mlp/stage0_caches/mnist_base_12layer_responses.pt",
+        "cross_task_probes": "/root/autodl-tmp/native_mlp/outputs/native_mlp/stage0_caches/mnist_cross_task_probe_responses.pt"
+      }
+    }
+  },
+  "analyze": {
+    "analysis_json": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage0_12layer_sparsity_and_structure.json",
+    "tasks_analyzed": [
+      "cars",
+      "mnist"
+    ]
+  },
+  "report": {
+    "source_analysis": "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage0_12layer_sparsity_and_structure.json",
+    "generated_figures": [
+      "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage0_figures/fig1_12layer_local_sparsity_k90.png",
+      "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage0_figures/fig2_local_vs_global_richness.png",
+      "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage0_figures/fig3_within_layer_coactivation_repro.png",
+      "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage0_figures/fig4_image_pair_profile_similarity.png",
+      "/root/autodl-tmp/native_mlp/outputs/native_mlp/reports/stage0_figures/fig5_adjacent_layer_ridge_controls.png"
+    ]
+  }
+}

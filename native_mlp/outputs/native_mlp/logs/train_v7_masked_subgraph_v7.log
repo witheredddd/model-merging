@@ -1,0 +1,28 @@
+[v7_1_rw_directed_shell] Ep 0 | 50%: T1=0.1303 R=-0.0952 R16=0.0592 | UV: T1=0.1303 R=-0.0952 R16=0.0592 | UNM: T1=0.1303
+[v7_1_rw_directed_shell] Ep  1/4 (19.7s, vram=9114MB) | 50%: T1=0.1414 R=+0.0025 R16=0.0768 | UV: T1=0.1414 R=+0.0025 R16=0.0768 hoT1=0.1451 | UNM: T1=0.1414 R16=0.0768 | sign=0.497 r=1.16 rank=4.8
+[v7_1_rw_directed_shell] Ep  2/4 (20.3s, vram=9114MB) | 50%: T1=0.1568 R=+0.0130 R16=0.0927 | UV: T1=0.1568 R=+0.0130 R16=0.0927 hoT1=0.1569 | UNM: T1=0.1568 R16=0.0927 | sign=0.497 r=1.16 rank=7.5
+[v7_1_rw_directed_shell] Ep  3/4 (20.3s, vram=9114MB) | 50%: T1=0.1596 R=+0.0094 R16=0.1011 | UV: T1=0.1596 R=+0.0094 R16=0.1011 hoT1=0.1574 | UNM: T1=0.1596 R16=0.1011 | sign=0.497 r=1.20 rank=9.4
+[v7_1_rw_directed_shell] Ep  4/4 (19.5s, vram=9114MB) | 50%: T1=0.1570 R=+0.0011 R16=0.1022 | UV: T1=0.1570 R=+0.0011 R16=0.1022 hoT1=0.1563 | UNM: T1=0.1570 R16=0.1022 | sign=0.497 r=1.22 rank=10.9
+[v7_2_plus_signed_graph_attn] Ep 0 | 50%: T1=0.2968 R=+0.1356 R16=0.3112 | UV: T1=0.3064 R=+0.1471 R16=0.3210 | UNM: T1=0.3135
+[v7_2_plus_signed_graph_attn] Ep  1/4 (49.3s, vram=16346MB) | 50%: T1=0.3098 R=+0.1671 R16=0.2841 | UV: T1=0.3170 R=+0.1726 R16=0.3012 hoT1=0.3292 | UNM: T1=0.3251 R16=0.3069 | sign=0.497 r=1.14 rank=24.9
+[v7_2_plus_signed_graph_attn] Ep  2/4 (49.8s, vram=16346MB) | 50%: T1=0.3098 R=+0.1686 R16=0.2802 | UV: T1=0.3192 R=+0.1738 R16=0.2958 hoT1=0.3292 | UNM: T1=0.3277 R16=0.3077 | sign=0.497 r=1.14 rank=24.9
+[v7_2_plus_signed_graph_attn] Ep  3/4 (49.9s, vram=16351MB) | 50%: T1=0.3114 R=+0.1711 R16=0.2891 | UV: T1=0.3192 R=+0.1756 R16=0.3056 hoT1=0.3298 | UNM: T1=0.3271 R16=0.3118 | sign=0.497 r=1.15 rank=25.0
+[v7_2_plus_signed_graph_attn] Ep  4/4 (48.9s, vram=16351MB) | 50%: T1=0.3086 R=+0.1751 R16=0.2884 | UV: T1=0.3200 R=+0.1741 R16=0.3053 hoT1=0.3320 | UNM: T1=0.3272 R16=0.3134 | sign=0.497 r=1.15 rank=24.4
+[v7_3a_knife3_rel_dist_pure] Ep 0 | 50%: T1=0.3092 R=+0.0905 R16=0.3296 | UV: T1=0.3210 R=+0.1269 R16=0.3336 | UNM: T1=0.3258
+[v7_3a_knife3_rel_dist_pure] Ep  1/4 (50.1s, vram=16485MB) | 50%: T1=0.3091 R=+0.1316 R16=0.3325 | UV: T1=0.3187 R=+0.1626 R16=0.3353 hoT1=0.3268 | UNM: T1=0.3255 R16=0.3466 | sign=0.497 r=1.06 rank=23.3
+[v7_3a_knife3_rel_dist_pure] Ep  2/4 (48.0s, vram=16497MB) | 50%: T1=0.3087 R=+0.1370 R16=0.3286 | UV: T1=0.3166 R=+0.1660 R16=0.3305 hoT1=0.3238 | UNM: T1=0.3250 R16=0.3414 | sign=0.497 r=1.05 rank=22.3
+[v7_3a_knife3_rel_dist_pure] Ep  3/4 (49.9s, vram=16497MB) | 50%: T1=0.3094 R=+0.1412 R16=0.3281 | UV: T1=0.3165 R=+0.1698 R16=0.3338 hoT1=0.3244 | UNM: T1=0.3251 R16=0.3427 | sign=0.497 r=1.05 rank=23.1
+[v7_3a_knife3_rel_dist_pure] Ep  4/4 (50.3s, vram=16497MB) | 50%: T1=0.3091 R=+0.1454 R16=0.3266 | UV: T1=0.3145 R=+0.1711 R16=0.3322 hoT1=0.3218 | UNM: T1=0.3256 R16=0.3429 | sign=0.497 r=1.05 rank=22.5
+[v7_3b_knife3_plus_infonce] Ep 0 | 50%: T1=0.3092 R=+0.0905 R16=0.3296 | UV: T1=0.3210 R=+0.1269 R16=0.3336 | UNM: T1=0.3258
+[v7_3b_knife3_plus_infonce] Ep  1/4 (59.8s, vram=16780MB) | 50%: T1=0.3066 R=+0.1366 R16=0.3277 | UV: T1=0.3180 R=+0.1630 R16=0.3305 hoT1=0.3260 | UNM: T1=0.3244 R16=0.3453 | sign=0.497 r=1.13 rank=22.3
+[v7_3b_knife3_plus_infonce] Ep  2/4 (59.6s, vram=16780MB) | 50%: T1=0.3063 R=+0.1387 R16=0.3255 | UV: T1=0.3160 R=+0.1644 R16=0.3296 hoT1=0.3230 | UNM: T1=0.3215 R16=0.3422 | sign=0.497 r=1.18 rank=21.0
+[v7_3b_knife3_plus_infonce] Ep  3/4 (59.8s, vram=16780MB) | 50%: T1=0.3043 R=+0.1406 R16=0.3216 | UV: T1=0.3144 R=+0.1659 R16=0.3307 hoT1=0.3211 | UNM: T1=0.3208 R16=0.3418 | sign=0.497 r=1.21 rank=20.5
+[v7_3b_knife3_plus_infonce] Ep  4/4 (59.3s, vram=16780MB) | 50%: T1=0.3068 R=+0.1411 R16=0.3220 | UV: T1=0.3143 R=+0.1663 R16=0.3307 hoT1=0.3217 | UNM: T1=0.3217 R16=0.3407 | sign=0.497 r=1.23 rank=20.2
+[v7_4_unlocked_hyperbolic_radius] Ep 0 | 50%: T1=0.3076 R=+0.1753 R16=0.3294 | UV: T1=0.3183 R=+0.1526 R16=0.3359 | UNM: T1=0.3248
+[v7_4_unlocked_hyperbolic_radius] Ep  1/4 (52.2s, vram=16935MB) | 50%: T1=0.3118 R=+0.1580 R16=0.3309 | UV: T1=0.3210 R=+0.1913 R16=0.3401 hoT1=0.3262 | UNM: T1=0.3293 R16=0.3494 | sign=0.497 r=1.40 rank=24.7
+[v7_4_unlocked_hyperbolic_radius] Ep  2/4 (52.1s, vram=16939MB) | 50%: T1=0.3125 R=+0.1552 R16=0.3327 | UV: T1=0.3220 R=+0.1909 R16=0.3416 hoT1=0.3301 | UNM: T1=0.3294 R16=0.3509 | sign=0.497 r=1.29 rank=24.7
+[v7_4_unlocked_hyperbolic_radius] Ep  3/4 (53.2s, vram=16939MB) | 50%: T1=0.3158 R=+0.1628 R16=0.3333 | UV: T1=0.3210 R=+0.1940 R16=0.3414 hoT1=0.3258 | UNM: T1=0.3281 R16=0.3533 | sign=0.497 r=1.29 rank=25.0
+[v7_4_unlocked_hyperbolic_radius] Ep  4/4 (52.1s, vram=16939MB) | 50%: T1=0.3155 R=+0.1722 R16=0.3340 | UV: T1=0.3206 R=+0.1964 R16=0.3394 hoT1=0.3281 | UNM: T1=0.3284 R16=0.3503 | sign=0.497 r=1.29 rank=24.5
+[v7 ablations winner] v7_4_unlocked_hyperbolic_radius score=0.2867 cfg={'use_graph_attn': True, 'shell_locked': False, 'loss_mode': 'knife3_rel_dist', 'jepa_weight': 0.0, 'align_specificity': True}
+[v7_final_masked_subgraph_v7] Ep 0 | 50%: T1=0.3076 R=+0.1753 R16=0.3294 | UV: T1=0.3183 R=+0.1526 R16=0.3359 | UNM: T1=0.3248
+[v7_final_masked_subgraph_v7] Ep  1/18 (53.6s, vram=17071MB) | 50%: T1=0.3118 R=+0.1580 R16=0.3309 | UV: T1=0.3210 R=+0.1913 R16=0.3401 hoT1=0.3262 | UNM: T1=0.3293 R16=0.3494 | sign=0.497 r=1.40 rank=24.7
