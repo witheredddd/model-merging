@@ -1,20 +1,24 @@
-"""Decoupled direct conditional functional learning (clean single mainline).
+"""Encoder-only Spherical Functional Space Learning (clean single mainline).
 
-Separates functional representation learning from native RW parameter generation:
-  - Encoder: DirectFunctionEncoder([B,C,197,768] active pairs) -> z_k in S^63.
-      Pure Attention over all 197 tokens with fixed constant delta_gain=32.0.
-      NO handcrafted RMS/log-RMS stats, NO orthogonal skip_proj + zero-init hacks,
-      NO BatchNorm, NO RW/ID/Task inputs, NO Gaussian/vMF, NO inter-atom repulsion.
-  - Predictor: ConditionalEffectPredictor(H_q, z_k) -> E_hat_k(x_q) in R^{197x768}.
-      Full-rank 768D token space with 768x768 output projection.
-      NEVER reads target ablated background B^-_{k,q} inside any trainable layer.
-  - Observation interface: external exact frozen LayerNorm intervention:
-      Delta_hat = ln_effect(B^-_{k,q}, E_hat, ln_weight, ln_bias, ln_eps).
-  - Loss: F1 three-term prediction_loss averaged over two disjoint active context
-      views (zA, zB) + explicit same-atom consistency (0.05 * (1 - zA^T zB)).
+No Decoder, no RW parameter generation, no Gaussian/vMF, no handcrafted RMS stats,
+no orthogonal skip_proj, no BatchNorm, no inter-atom repulsion or uniformity loss.
 
-Also saves full checkpoints (best.pt, untrained_step0_encoder.pt), coordinates,
-per-atom evaluation JSON, and complete [N,N] neighbor/distillation matrices (.npz).
+Components:
+  1. DirectFunctionEncoder: change-driven Attention with delayed feature compression.
+     - Context (H, B^-_k) and change (Delta_k) jointly form token Keys.
+     - Token Attention aggregates uncompressed full 768D Delta_k values directly.
+     - Bias-free RMSNorm + Set Attention map to a single z_k in S^63 with permanent
+       invariance: Delta_k == 0 => z_k == 0 (even after arbitrary training).
+  2. Exact vectorized rank-1 LayerNorm bidirectional controlled-replacement distance:
+       Delta_{B|A}(x) = LN(B^-_A(x) + f_B(H(x))) - LN(B^-_A(x))
+     Strictly active-only (||Delta_A|| >= thresh AND ||Delta_{B|A}|| >= thresh),
+     bidirectionally evidenced (co_count[A,B] >= 2 AND co_count[B,A] >= 2).
+     Non-evidenced pairs are masked out (never treated as negative/distant).
+  3. Direct relative functional relation ranking loss + cross-context consistency:
+       L = 0.5 * (L_rel(z1) + L_rel(z2)) + consistency * (1 - z1^T z2)
+       L_rel = mean softplus(z_i^T z_k - z_i^T z_j) for D_func(i,k) - D_func(i,j) >= margin.
+  4. Fixed micro-distillation (48 -> 24) with teacher membership masks, unmasked
+     students, bit-exact fixed denominators, and 3 mandatory positive controls.
 """
 from __future__ import annotations
 
@@ -24,7 +28,6 @@ import json
 import math
 import time
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import torch
@@ -32,31 +35,24 @@ from torch import nn
 from torch.nn import functional as F
 
 from .core import (
-    AttentionBlock,
-    AttentivePool,
-    NativeObserver,
     Observation,
     ln_effect,
-    metrics,
     native_effect,
-    prediction_loss,
     quick_gelu,
-    train_objective,
 )
 from .data import (
     NativeData,
+    Partition,
     active_image_count,
-    atom_splits,
     build_native_data,
     choose_rows,
-    eval_plan,
     screen_active,
 )
 
 
 def _save_json(path: Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=2, allow_nan=False))
+    path.write_text(json.dumps(obj, indent=2, allow_nan=False) + "\n")
 
 
 def _save_pt(path: Path, obj) -> None:
@@ -91,10 +87,10 @@ def _spearman(x: np.ndarray, y: np.ndarray) -> float:
 
 
 def _coord_stats(z: torch.Tensor) -> dict:
-    zf = F.normalize(z.detach().float(), p=2, dim=-1)
+    zf = F.normalize(z.detach().float(), p=2, dim=-1, eps=1e-8)
     n = zf.shape[0]
     if n < 2:
-        return {"mean": 0.0, "q10": 0.0, "median": 0.0, "q90": 0.0, "std": 0.0}
+        return {"mean": 0.0, "std": 0.0, "q10": 0.0, "median": 0.0, "q90": 0.0}
     sim = zf @ zf.T
     tri = sim[torch.triu(torch.ones((n, n), dtype=torch.bool, device=zf.device), diagonal=1)]
     qs = torch.quantile(tri, torch.tensor([0.1, 0.5, 0.9], device=zf.device))
@@ -107,56 +103,120 @@ def _coord_stats(z: torch.Tensor) -> dict:
     }
 
 
-def _zero_linear_biases(module: nn.Module) -> None:
-    for m in module.modules():
-        if isinstance(m, nn.Linear) and m.bias is not None:
-            nn.init.zeros_(m.bias)
+# ---------------------------------------------------------------------------
+# 1. Change-Driven Attention Encoder (Delayed Compression, Permanent 0->0)
+# ---------------------------------------------------------------------------
+class RMSNormNoBias(nn.Module):
+    def __init__(self, dim: int, eps: float = 1e-6) -> None:
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(dim))
+        self.eps = float(eps)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x * torch.rsqrt(x.square().mean(dim=-1, keepdim=True) + self.eps) * self.weight
 
 
-# ---------------------------------------------------------------------------
-# Step 1: Clean Attention DirectFunctionEncoder (no RMS stats, no skip_proj)
-# ---------------------------------------------------------------------------
+class BiasFreeMHA(nn.Module):
+    def __init__(self, dim: int, heads: int) -> None:
+        super().__init__()
+        assert dim % heads == 0
+        self.heads = int(heads)
+        self.head_dim = dim // heads
+        self.q_proj = nn.Linear(dim, dim, bias=False)
+        self.k_proj = nn.Linear(dim, dim, bias=False)
+        self.v_proj = nn.Linear(dim, dim, bias=False)
+        self.out_proj = nn.Linear(dim, dim, bias=False)
+
+    def forward(self, q_in: torch.Tensor, k_in: torch.Tensor, v_in: torch.Tensor) -> torch.Tensor:
+        b, lq, d = q_in.shape
+        lk = k_in.shape[1]
+        q = self.q_proj(q_in).reshape(b, lq, self.heads, self.head_dim).transpose(1, 2)
+        k = self.k_proj(k_in).reshape(b, lk, self.heads, self.head_dim).transpose(1, 2)
+        v = self.v_proj(v_in).reshape(b, lk, self.heads, self.head_dim).transpose(1, 2)
+        att = F.softmax(torch.matmul(q, k.transpose(-1, -2)) * (self.head_dim ** -0.5), dim=-1)
+        out = torch.matmul(att, v).transpose(1, 2).reshape(b, lq, d)
+        return self.out_proj(out)
+
+
+class BiasFreeSetBlock(nn.Module):
+    def __init__(self, dim: int, heads: int = 8, res_scale: float = 0.2) -> None:
+        super().__init__()
+        self.res_scale = float(res_scale)
+        self.norm1 = RMSNormNoBias(dim)
+        self.mha = BiasFreeMHA(dim, heads)
+        self.norm2 = RMSNormNoBias(dim)
+        self.ff = nn.Sequential(
+            nn.Linear(dim, dim * 2, bias=False),
+            nn.GELU(),
+            nn.Linear(dim * 2, dim, bias=False),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        y = self.norm1(x)
+        x = x + self.res_scale * self.mha(y, y, y)
+        return x + self.res_scale * self.ff(self.norm2(x))
+
+
+class BiasFreeSetPool(nn.Module):
+    """Single-query attentive pooling: normalizes Keys only, keeps raw Value amplitudes."""
+
+    def __init__(self, dim: int, heads: int = 8) -> None:
+        super().__init__()
+        self.seed = nn.Parameter(torch.randn(1, 1, dim) * (dim ** -0.5))
+        self.norm_k = RMSNormNoBias(dim)
+        self.mha = BiasFreeMHA(dim, heads)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        q = self.seed.expand(x.shape[0], -1, -1)
+        return self.mha(q, self.norm_k(x), x)[:, 0, :]
+
+
 class DirectFunctionEncoder(nn.Module):
-    """Pure Attention encoder: paired active (H, B^-_k, Delta_k) -> z_k in S^63.
+    """Change-driven Attention Encoder with delayed compression from full 768D Delta.
 
-    Uses fixed constant invertible rescaling (delta_gain=32.0). No per-sample RMS
-    normalization, no handcrafted log-RMS scalars, no orthogonal skip_proj, no
-    BatchNorm, no RW/Task/Atom ID inputs.
+    - Context (H, B^-_k) and change (Delta_k) jointly compute token attention Keys.
+    - Token attention aggregates UNCOMPRESSED 768D Delta_k values directly.
+    - Downstream set layers are strictly bias-free RMSNorm + Attention so Delta == 0
+      guarantees z == 0 permanently (both before and after training).
     """
 
     def __init__(
         self,
         d_model: int = 768,
         tokens: int = 197,
-        width: int = 128,
+        key_dim: int = 128,
+        n_queries: int = 8,
+        set_width: int = 256,
         sphere_dim: int = 64,
-        heads: int = 4,
+        set_heads: int = 8,
         delta_gain: float = 32.0,
     ) -> None:
         super().__init__()
         self.d_model = int(d_model)
         self.tokens = int(tokens)
-        self.width = int(width)
+        self.key_dim = int(key_dim)
+        self.n_queries = int(n_queries)
+        self.set_width = int(set_width)
         self.sphere_dim = int(sphere_dim)
         self.delta_gain = float(delta_gain)
 
+        # Context helps SELECT real changes without bypassing them into Values
         self.norm_h = nn.LayerNorm(self.d_model)
         self.norm_b = nn.LayerNorm(self.d_model)
-        self.ctx_proj = nn.Linear(self.d_model * 2, self.width)
-        self.position = nn.Parameter(torch.randn(1, self.tokens, self.width) * 0.01)
+        self.ctx_proj = nn.Linear(self.d_model * 2, self.key_dim)
+        self.position = nn.Parameter(torch.randn(1, self.tokens, self.key_dim) * 0.01)
 
-        # Bias-free delta interaction: standard delta-driven token entry
-        self.delta_proj = nn.Linear(self.d_model, self.width, bias=False)
-        self.delta_gate = nn.Linear(self.d_model, self.width, bias=False)
+        self.key_delta = nn.Linear(self.d_model, self.key_dim, bias=False)
+        self.key_gate = nn.Linear(self.d_model, self.key_dim, bias=False)
+        self.key_norm = RMSNormNoBias(self.key_dim)
+        self.tok_queries = nn.Parameter(torch.randn(1, self.n_queries, self.key_dim) * (self.key_dim ** -0.5))
 
-        self.token_block = AttentionBlock(self.width, heads)
-        self.image_pool = AttentivePool(self.width, heads)
-        self.set_block = AttentionBlock(self.width, heads)
-        self.set_pool = AttentivePool(self.width, heads)
-        self.out_norm = nn.LayerNorm(self.width)
-        self.project = nn.Linear(self.width, self.sphere_dim, bias=False)
-
-        _zero_linear_biases(self)
+        # Compress ONLY AFTER aggregating full 768D delta values across tokens
+        self.img_proj = nn.Linear(self.n_queries * self.d_model, self.set_width, bias=False)
+        self.set_block = BiasFreeSetBlock(self.set_width, heads=set_heads, res_scale=0.2)
+        self.set_pool = BiasFreeSetPool(self.set_width, heads=set_heads)
+        self.out_norm = RMSNormNoBias(self.set_width)
+        self.project = nn.Linear(self.set_width, self.sphere_dim, bias=False)
 
     def forward(self, obs: Observation) -> torch.Tensor:
         if obs.delta.ndim != 4 or obs.delta.shape != obs.h.shape or obs.h.shape != obs.background.shape:
@@ -170,167 +230,378 @@ class DirectFunctionEncoder(nn.Module):
             bg = obs.background.reshape(b * c, t, d).float()
 
             ctx = self.ctx_proj(torch.cat((self.norm_h(h), self.norm_b(bg)), dim=-1)) + self.position[:, :t, :]
-            tok = self.delta_proj(d_in) + ctx * torch.tanh(self.delta_gate(d_in))
-            e_img = self.image_pool(self.token_block(tok)).reshape(b, c, self.width)
-            z = self.project(self.out_norm(self.set_pool(self.set_block(e_img))))
-            return F.normalize(z.float(), p=2, dim=-1, eps=1e-8)
+            keys = self.key_norm(self.key_delta(d_in) + ctx * torch.tanh(self.key_gate(d_in)))
+            q = self.tok_queries.expand(b * c, -1, -1)
+            attn = F.softmax(torch.matmul(q, keys.transpose(-1, -2)) * (self.key_dim ** -0.5), dim=-1)
+            # Aggregate FULL uncompressed 768D delta values directly!
+            img_delta_768 = torch.matmul(attn, d_in)  # [B*C, n_queries, 768]
+
+            e_img = self.img_proj(img_delta_768.reshape(b * c, self.n_queries * self.d_model)).reshape(b, c, self.set_width)
+            pooled = self.set_pool(self.set_block(e_img))
+            raw_z = self.project(self.out_norm(pooled))
+            return F.normalize(raw_z.float(), p=2, dim=-1, eps=1e-8)
 
 
 # ---------------------------------------------------------------------------
-# Step 2: Direct Conditional Functional Predictor G_psi(H_q, z_k) -> E_hat
+# 2. Exact Rank-1 LayerNorm Bidirectional Controlled-Replacement Distance
 # ---------------------------------------------------------------------------
-class _CondAttnBlock(nn.Module):
-    """Full-rank 768D conditional attention block with FiLM(c) and memory KV tokens."""
+@torch.no_grad()
+def _rank1_ln_pairwise_on_anchor_states(
+    h_s: torch.Tensor,         # [S, T, D]
+    full_s: torch.Tensor,      # [S, T, D]
+    r_a: torch.Tensor,         # [D]
+    b_a: torch.Tensor,         # scalar
+    w_a: torch.Tensor,         # [D]
+    r_all: torch.Tensor,       # [K, D]
+    b_all: torch.Tensor,       # [K]
+    v_all: torch.Tensor,       # [K, D] = ln_weight * (w_all - mean(w_all))
+    w_centered_all: torch.Tensor,  # [K, D] = w_all - mean(w_all)
+    g22_all: torch.Tensor,     # [K] = ||v_all||^2
+    ln_weight: torch.Tensor,   # [D]
+    ln_bias: torch.Tensor,     # [D]
+    ln_eps: float,
+    active_sq: float,
+    k_chunk: int = 512,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Exact rank-1 LN norm^2 and dot product for ALL K candidates B on anchor A's states.
 
-    def __init__(self, d_model: int, cond_dim: int, heads: int = 8) -> None:
-        super().__init__()
-        self.norm1 = nn.LayerNorm(d_model)
-        self.film1 = nn.Linear(cond_dim, d_model * 2, bias=False)
-        self.attn = nn.MultiheadAttention(d_model, heads, batch_first=True)
-        self.norm2 = nn.LayerNorm(d_model)
-        self.film2 = nn.Linear(cond_dim, d_model * 2, bias=False)
-        self.ff = nn.Sequential(
-            nn.Linear(d_model, d_model),
-            nn.GELU(),
-            nn.Linear(d_model, d_model),
-        )
-        # Mild residual scale for stable initialization without killing z gradients
-        nn.init.normal_(self.film1.weight, std=0.02)
-        nn.init.normal_(self.film2.weight, std=0.02)
-
-    def forward(self, x: torch.Tensor, mem: torch.Tensor, c: torch.Tensor) -> torch.Tensor:
-        # x: [N, T, D], mem: [N, M, D], c: [N, C]
-        g1, b1 = self.film1(c).chunk(2, dim=-1)
-        y1 = self.norm1(x) * (1.0 + g1[:, None, :]) + b1[:, None, :]
-        kv = torch.cat((y1, mem), dim=1)
-        x = x + self.attn(y1, kv, kv, need_weights=False)[0]
-        g2, b2 = self.film2(c).chunk(2, dim=-1)
-        y2 = self.norm2(x) * (1.0 + g2[:, None, :]) + b2[:, None, :]
-        return x + self.ff(y2)
-
-
-class ConditionalEffectPredictor(nn.Module):
-    """G_psi(H_q, z_k) -> E_hat_k(x_q) in full [B,Q,T,768] space.
-
-    NEVER receives background B^-_{k,q} inside any trainable layer.
-    B^-_{k,q} enters ONLY the external frozen exact LayerNorm observation interface.
-    Uses a full-rank 768x768 output projection (no narrow linear head bottleneck).
+    Returns (err_sum [K], dir_err_sum [K], valid_cnt [K]) over active states where
+    BOTH ||Delta_A(x)|| >= thresh AND ||Delta_{B|A}(x)|| >= thresh.
+    Zero [S, T, K, D] allocation; algebraically identical to explicit F.layer_norm.
     """
+    dtype = h_s.dtype
+    s_n, t_n, d = h_s.shape
+    k_n = r_all.shape[0]
+    nt = s_n * t_n
 
-    def __init__(
-        self,
-        ln_weight: torch.Tensor,
-        ln_bias: torch.Tensor,
-        ln_eps: float,
-        *,
-        tokens: int = 197,
-        sphere_dim: int = 64,
-        cond_dim: int = 256,
-        n_mem: int = 4,
-        n_layers: int = 2,
-        heads: int = 8,
-        out_scale: float = 0.05,
-    ) -> None:
-        super().__init__()
-        d = int(ln_weight.numel())
-        self.d_model = d
-        self.tokens = int(tokens)
-        self.sphere_dim = int(sphere_dim)
-        self.cond_dim = int(cond_dim)
-        self.n_mem = int(n_mem)
-        self.out_scale = float(out_scale)
-        self.ln_eps = float(ln_eps)
-        self.register_buffer("ln_weight", ln_weight.detach().float().clone())
-        self.register_buffer("ln_bias", ln_bias.detach().float().clone())
+    h_f = h_s.reshape(nt, d)
+    full_f = full_s.reshape(nt, d)
+    eff_a = (quick_gelu(h_f @ r_a + b_a))[:, None] * w_a[None, :]
+    bg_f = full_f - eff_a  # exact B^-_A
 
-        self.cond_mlp = nn.Sequential(
-            nn.Linear(self.sphere_dim, self.cond_dim),
-            nn.GELU(),
-            nn.Linear(self.cond_dim, self.cond_dim),
-            nn.LayerNorm(self.cond_dim),
-            nn.GELU(),
+    mu_b = bg_f.mean(dim=-1, keepdim=True)
+    c = bg_f - mu_b
+    vb = c.square().mean(dim=-1, keepdim=True) + ln_eps
+    sb = torch.rsqrt(vb)  # [nt, 1]
+    u1 = ln_weight[None, :] * c  # [nt, D]
+    g11 = u1.square().sum(dim=-1)  # [nt]
+
+    da_tok = (
+        F.layer_norm(full_f, (d,), ln_weight, ln_bias, ln_eps)
+        - F.layer_norm(bg_f, (d,), ln_weight, ln_bias, ln_eps)
+    )  # [nt, D]
+    da_norm_sq = da_tok.reshape(s_n, t_n, d).square().sum(dim=(1, 2))  # [S]
+    p1 = (u1 * da_tok).sum(dim=-1)  # [nt]
+    inv_d = 1.0 / float(d)
+
+    err_sum = torch.zeros(k_n, device=h_s.device, dtype=dtype)
+    dir_err_sum = torch.zeros(k_n, device=h_s.device, dtype=dtype)
+    valid_cnt = torch.zeros(k_n, device=h_s.device, dtype=torch.int64)
+
+    for ks in range(0, k_n, k_chunk):
+        ke = min(ks + k_chunk, k_n)
+        rc = r_all[ks:ke]
+        bc = b_all[ks:ke]
+        vc = v_all[ks:ke]
+        wc = w_centered_all[ks:ke]
+        g22 = g22_all[ks:ke]  # [kc]
+
+        a_b = quick_gelu(h_f @ rc.T + bc[None, :])  # [nt, kc]
+        c_dot_w = c @ wc.T                          # [nt, kc]
+        vb_new = vb + inv_d * (2.0 * a_b * c_dot_w + a_b.square() * wc.square().sum(dim=-1)[None, :])
+        s_new = torch.rsqrt(vb_new.clamp_min(ln_eps * 0.01))
+        ds = s_new - sb                             # [nt, kc]
+        sa = s_new * a_b                            # [nt, kc]
+
+        g12 = u1 @ vc.T                             # [nt, kc]
+        p2 = da_tok @ vc.T                          # [nt, kc]
+        db_sq_tok = ds.square() * g11[:, None] + 2.0 * ds * sa * g12 + sa.square() * g22[None, :]
+        dot_tok = ds * p1[:, None] + sa * p2
+
+        db_sq = db_sq_tok.reshape(s_n, t_n, ke - ks).sum(dim=1)  # [S, kc]
+        dot = dot_tok.reshape(s_n, t_n, ke - ks).sum(dim=1)      # [S, kc]
+        ok = (da_norm_sq[:, None] >= active_sq) & (db_sq >= active_sq)
+        denom = (da_norm_sq[:, None] + db_sq).clamp_min(1e-24)
+        d_err = ((da_norm_sq[:, None] + db_sq - 2.0 * dot).clamp_min(0.0)) / denom
+        cos_val = dot / (da_norm_sq[:, None].clamp_min(1e-24) * db_sq.clamp_min(1e-24)).sqrt()
+        cos_err = 1.0 - cos_val.clamp(-1.0, 1.0)
+
+        err_sum[ks:ke] = torch.where(ok, d_err, torch.zeros_like(d_err)).sum(dim=0)
+        dir_err_sum[ks:ke] = torch.where(ok, cos_err, torch.zeros_like(cos_err)).sum(dim=0)
+        valid_cnt[ks:ke] = ok.sum(dim=0)
+
+    return err_sum, dir_err_sum, valid_cnt
+
+
+@torch.no_grad()
+def compute_bidirectional_dfunc(
+    data: NativeData,
+    gpu_parts: dict,
+    part_name: str,
+    atom_indices: np.ndarray,
+    *,
+    allowed_rows: np.ndarray | None = None,
+    q_max: int = 8,
+    min_co_count: int = 2,
+    seed: int = 0,
+    k_chunk: int = 512,
+    log_every: int = 0,
+) -> dict:
+    """Compute exact symmetric bidirectional D_func[i, j] over atom_indices.
+
+    Non-evidenced pairs (co_count[i,j] < min_co_count or co_count[j,i] < min_co_count)
+    are stored as NaN and masked out.
+    """
+    t0 = time.time()
+    p = data.parts[part_name]
+    gh, gfull = gpu_parts[part_name]
+    atoms = np.asarray(atom_indices, dtype=np.int64)
+    n = len(atoms)
+    ix = torch.as_tensor(atoms, dtype=torch.long, device=data.device)
+    r_all = data.r[ix].float()
+    b_all = data.b[ix].float()
+    w_all = data.w[ix].float()
+    w_cent = w_all - w_all.mean(dim=-1, keepdim=True)
+    v_all = data.ln_weight[None, :].float() * w_cent
+    g22_all = v_all.square().sum(dim=-1)
+    active_sq = float(data.threshold ** 2)
+
+    allowed_mask = np.ones(len(p.h), dtype=bool)
+    if allowed_rows is not None:
+        allowed_mask[:] = False
+        allowed_mask[allowed_rows] = True
+
+    rng = np.random.default_rng(seed)
+    err_dir = np.zeros((n, n), dtype=np.float32)
+    cos_err_dir = np.zeros((n, n), dtype=np.float32)
+    cnt_dir = np.zeros((n, n), dtype=np.int32)
+
+    for i in range(n):
+        a = int(atoms[i])
+        rows_i = np.flatnonzero(p.active[:, a] & allowed_mask)
+        if len(rows_i) == 0:
+            continue
+        # Sample up to q_max distinct physical pictures
+        uniq_imgs = np.unique(p.image[rows_i])
+        pick_imgs = rng.choice(uniq_imgs, min(q_max, len(uniq_imgs)), replace=False)
+        sel_rows = np.asarray([rng.choice(rows_i[p.image[rows_i] == img]) for img in pick_imgs], dtype=np.int64)
+        idx_t = torch.as_tensor(sel_rows, dtype=torch.long, device=data.device)
+        e_s, c_s, cnt_s = _rank1_ln_pairwise_on_anchor_states(
+            gh.index_select(0, idx_t),
+            gfull.index_select(0, idx_t),
+            r_all[i],
+            b_all[i],
+            w_all[i],
+            r_all,
+            b_all,
+            v_all,
+            w_cent,
+            g22_all,
+            data.ln_weight.float(),
+            data.ln_bias.float(),
+            data.ln_eps,
+            active_sq,
+            k_chunk=k_chunk,
         )
-        self.norm_h = nn.LayerNorm(d)
-        self.pos_q = nn.Parameter(torch.randn(1, self.tokens, d) * 0.01)
+        cnt_np = cnt_s.cpu().numpy().astype(np.int32)
+        cnt_dir[i] = cnt_np
+        ok = cnt_np > 0
+        e_np = e_s.cpu().numpy()
+        c_np = c_s.cpu().numpy()
+        err_dir[i, ok] = (e_np[ok] / cnt_np[ok]).astype(np.float32)
+        cos_err_dir[i, ok] = (c_np[ok] / cnt_np[ok]).astype(np.float32)
+        if log_every and ((i + 1) % log_every == 0 or i + 1 == n):
+            print(f"  [D_func {part_name}] {i + 1}/{n} anchors ({time.time() - t0:.1f}s)", flush=True)
 
-        # Initial multiplicative conditioning (NO unmodulated 1 + H bypass)
-        self.init_film = nn.Linear(self.cond_dim, d * 2, bias=False)
-        self.mem_proj = nn.Linear(self.cond_dim, self.n_mem * d)
-        self.blocks = nn.ModuleList([_CondAttnBlock(d, self.cond_dim, heads=heads) for _ in range(n_layers)])
-        self.out_norm = nn.LayerNorm(d)
-        self.out_film = nn.Linear(self.cond_dim, d * 2, bias=False)
-        self.out_proj = nn.Linear(d, d, bias=False)  # full-rank 768 x 768
-
-    def predict_effect(self, z: torch.Tensor, h: torch.Tensor) -> torch.Tensor:
-        """Purely G_psi(H_q, z_k) -> E_hat [B, Q, T, D]; NO background argument."""
-        b, q, t, d = h.shape
-        if z.shape != (b, self.sphere_dim) or (t, d) != (self.tokens, self.d_model):
-            raise ValueError("mismatched predictor shapes")
-        with torch.autocast(device_type=h.device.type, enabled=False):
-            zf = z.float()
-            hf = h.reshape(b * q, t, d).float()
-            c_b = self.cond_mlp(zf * math.sqrt(float(self.sphere_dim)))  # [B, C]
-            c = c_b[:, None, :].expand(b, q, self.cond_dim).reshape(b * q, self.cond_dim)
-            mem = self.mem_proj(c_b).reshape(b, 1, self.n_mem, d).expand(b, q, self.n_mem, d).reshape(b * q, self.n_mem, d)
-
-            g0, b0 = self.init_film(c).chunk(2, dim=-1)
-            x = (self.norm_h(hf) + self.pos_q[:, :t, :]) * g0[:, None, :] + b0[:, None, :]
-            for blk in self.blocks:
-                x = blk(x, mem, c)
-            go, bo = self.out_film(c).chunk(2, dim=-1)
-            y = self.out_norm(x) * go[:, None, :] + bo[:, None, :]
-            return (self.out_proj(y) * self.out_scale).reshape(b, q, t, d)
-
-    def forward(self, z: torch.Tensor, h: torch.Tensor, background: torch.Tensor) -> torch.Tensor:
-        e_hat = self.predict_effect(z, h)
-        with torch.autocast(device_type=h.device.type, enabled=False):
-            return ln_effect(background.float(), e_hat, self.ln_weight, self.ln_bias, self.ln_eps)
+    valid_bidir = (cnt_dir >= min_co_count) & (cnt_dir.T >= min_co_count)
+    np.fill_diagonal(valid_bidir, False)
+    d_func = np.where(valid_bidir, 0.5 * (err_dir + err_dir.T), np.nan).astype(np.float32)
+    d_cos = np.where(valid_bidir, 0.5 * (cos_err_dir + cos_err_dir.T), np.nan).astype(np.float32)
+    return {
+        "atom_indices": atoms,
+        "d_func": d_func,
+        "d_dir_err": d_cos,
+        "valid_bidir": valid_bidir,
+        "co_count": cnt_dir,
+        "elapsed_s": round(time.time() - t0, 2),
+    }
 
 
-class DirectFunctionalModel(nn.Module):
-    def __init__(
-        self,
-        ln_weight: torch.Tensor,
-        ln_bias: torch.Tensor,
-        ln_eps: float,
-        *,
-        tokens: int = 197,
-        width: int = 128,
-        sphere_dim: int = 64,
-        cond_dim: int = 256,
-        n_mem: int = 4,
-        n_layers: int = 2,
-        enc_heads: int = 4,
-        dec_heads: int = 8,
-        delta_gain: float = 32.0,
-        out_scale: float = 0.05,
-    ) -> None:
-        super().__init__()
-        self.encoder = DirectFunctionEncoder(
-            d_model=int(ln_weight.numel()),
-            tokens=tokens,
-            width=width,
-            sphere_dim=sphere_dim,
-            heads=enc_heads,
-            delta_gain=delta_gain,
-        )
-        self.observer = ConditionalEffectPredictor(
-            ln_weight,
-            ln_bias,
-            ln_eps,
-            tokens=tokens,
-            sphere_dim=sphere_dim,
-            cond_dim=cond_dim,
-            n_mem=n_mem,
-            n_layers=n_layers,
-            heads=dec_heads,
-            out_scale=out_scale,
+def _split_partition_by_physical_image(part: Partition, frac_a: float, seed: int) -> tuple[Partition, Partition]:
+    uniq = np.unique(part.image)
+    rng = np.random.default_rng(seed)
+    perm = rng.permutation(uniq)
+    n_a = int(round(frac_a * len(perm)))
+    imgs_a = set(perm[:n_a].tolist())
+    mask_a = np.asarray([int(x) in imgs_a for x in part.image], dtype=bool)
+    mask_b = ~mask_a
+    assert not (set(part.image[mask_a].tolist()) & set(part.image[mask_b].tolist()))
+
+    def _sub(m):
+        idx = torch.from_numpy(np.flatnonzero(m))
+        return Partition(
+            part.h.index_select(0, idx),
+            part.full.index_select(0, idx),
+            part.env[m],
+            part.image[m],
+            part.active[m] if part.active is not None else None,
         )
 
+    return _sub(mask_a), _sub(mask_b)
 
-# ---------------------------------------------------------------------------
-# GPU-Cached Observation & Episode Helpers (bit-exact with data.py)
-# ---------------------------------------------------------------------------
+
+def _dfunc_summary(df: dict, kinds: np.ndarray, margin: float = 0.05) -> dict:
+    d = df["d_func"]
+    v = df["valid_bidir"]
+    n = len(kinds)
+
+    def _sub(ia, ib=None):
+        if ib is None:
+            ti, tj = np.triu_indices(len(ia), k=1)
+            gi, gj = ia[ti], ia[tj]
+        else:
+            gi, gj = np.meshgrid(ia, ib, indexing="ij")
+            gi, gj = gi.reshape(-1), gj.reshape(-1)
+        vm = v[gi, gj]
+        vals = d[gi[vm], gj[vm]]
+        out = {"n_pairs": int(len(gi)), "n_evidenced": int(vm.sum()), "evidenced_frac": round(float(vm.mean()), 4) if len(gi) else 0.0}
+        if len(vals):
+            q = np.quantile(vals, [0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])
+            out.update({
+                "mean": round(float(vals.mean()), 4),
+                "std": round(float(vals.std()), 4),
+                "q01_05_10_25_50_75_90_95": [round(float(x), 4) for x in q],
+                "frac_lt_0_5": round(float((vals < 0.5).mean()), 4),
+                "frac_lt_0_8": round(float((vals < 0.8).mean()), 4),
+                "frac_lt_0_9": round(float((vals < 0.9).mean()), 4),
+            })
+        return out
+
+    idx_all = np.arange(n)
+    idx_c = np.flatnonzero(kinds == 1)
+    idx_m = np.flatnonzero(kinds == 2)
+    idx_s = np.flatnonzero(kinds == 0)
+    # Count anchors with valid close/far triplets
+    n_anchors_with_triplet = 0
+    for i in range(n):
+        ev = np.flatnonzero(v[i])
+        if len(ev) >= 2 and (float(d[i, ev].max()) - float(d[i, ev].min()) >= margin):
+            n_anchors_with_triplet += 1
+    return {
+        "n_atoms": int(n),
+        "n_anchors_with_valid_triplet": int(n_anchors_with_triplet),
+        "all_pairs": _sub(idx_all),
+        "shared_internal": _sub(idx_s) if len(idx_s) >= 2 else {},
+        "cars_priv_internal": _sub(idx_c) if len(idx_c) >= 2 else {},
+        "mnist_priv_internal": _sub(idx_m) if len(idx_m) >= 2 else {},
+        "cross_private_cars_x_mnist": _sub(idx_c, idx_m) if (len(idx_c) >= 1 and len(idx_m) >= 1) else {},
+    }
+
+
+def _triplet_loss_and_acc(z: torch.Tensor, d_mat: np.ndarray, valid_mat: np.ndarray, margin: float):
+    """Exact Section 4.2 relative ranking loss: softplus(z_i^T z_k - z_i^T z_j)."""
+    sim = z @ z.T  # [M, M]
+    m = len(z)
+    # Vectorized over all valid triplets (i, j, k) with D(i, k) - D(i, j) >= margin
+    v_t = torch.as_tensor(valid_mat, dtype=torch.bool, device=z.device)
+    d_t = torch.as_tensor(np.nan_to_num(d_mat, nan=0.0), dtype=torch.float32, device=z.device)
+    # [i, j, k]
+    ok = v_t[:, :, None] & v_t[:, None, :] & ((d_t[:, None, :] - d_t[:, :, None]) >= margin)
+    if not bool(ok.any()):
+        return None, 0.0, 0
+    s_ij = sim[:, :, None].expand(m, m, m)
+    s_ik = sim[:, None, :].expand(m, m, m)
+    diff = (s_ik - s_ij)[ok]
+    loss = F.softplus(diff).mean()
+    acc = float((diff.detach() < 0).float().mean().item())
+    return loss, acc, int(diff.numel())
+
+
+def _sample_anchor_batch_triplets(
+    anchors: np.ndarray,
+    d_mat: np.ndarray,
+    valid_mat: np.ndarray,
+    margin: float,
+    rng: np.random.Generator,
+    close_top_k: int = 16,
+) -> tuple[np.ndarray, np.ndarray]:
+    """For each anchor A, pick 1 close evidenced neighbor B and 1 far neighbor C (D_AC - D_AB >= margin).
+
+    Returns (unique_local_indices, local_triplets [T, 3]).
+    """
+    selected = set(int(a) for a in anchors)
+    raw_trips = []
+    for a in anchors:
+        a = int(a)
+        ev = np.flatnonzero(valid_mat[a])
+        if len(ev) < 2:
+            continue
+        order = ev[np.argsort(d_mat[a, ev])]
+        # Sample B from closer half / top-k closest evidenced neighbors
+        b_pool = order[: min(close_top_k, max(1, len(order) // 2))]
+        b = int(rng.choice(b_pool))
+        c_pool = order[d_mat[a, order] >= d_mat[a, b] + margin]
+        if len(c_pool) == 0:
+            continue
+        c = int(rng.choice(c_pool))
+        selected.add(b)
+        selected.add(c)
+        raw_trips.append((a, b, c))
+    uniq = np.asarray(sorted(selected), dtype=np.int64)
+    loc = {int(g): i for i, g in enumerate(uniq)}
+    trips = np.asarray([(loc[a], loc[b], loc[c]) for a, b, c in raw_trips], dtype=np.int64) if raw_trips else np.zeros((0, 3), dtype=np.int64)
+    return uniq, trips
+
+
+def _batch_relation_loss(z1: torch.Tensor, z2: torch.Tensor, d_sub: np.ndarray, v_sub: np.ndarray, margin: float, consistency: float):
+    # Use ALL evidenced valid triplets inside the step's unique primitives (<= 24 atoms)
+    l1, acc1, n_tr = _triplet_loss_and_acc(z1, d_sub, v_sub, margin)
+    l2, acc2, _ = _triplet_loss_and_acc(z2, d_sub, v_sub, margin)
+    if l1 is None or l2 is None:
+        return None, {}
+    l_rel = 0.5 * (l1 + l2)
+    same_cos = (z1 * z2).sum(dim=-1)
+    l_same = (1.0 - same_cos).mean()
+    total = l_rel + consistency * l_same
+    return total, {
+        "rel_loss": float(l_rel.detach()),
+        "same_loss": float(l_same.detach()),
+        "same_cos": float(same_cos.detach().mean()),
+        "triplet_acc": 0.5 * (acc1 + acc2),
+        "n_triplets": n_tr,
+    }
+
+
+@torch.no_grad()
+def _encode_atoms_from_part(encoder: DirectFunctionEncoder, data: NativeData, gpu_parts: dict, part_name: str, atoms: np.ndarray, ctx: int, seed: int, batch_size: int = 16):
+    encoder.eval()
+    p = data.parts[part_name]
+    rng = np.random.default_rng(seed)
+    rows_a, rows_b = [], []
+    kept = []
+    for a in atoms:
+        if active_image_count(p, int(a)) < 2 * ctx:
+            continue
+        sel = choose_rows(p, int(a), 2 * ctx, rng)
+        kept.append(int(a))
+        rows_a.append(sel[:ctx])
+        rows_b.append(sel[ctx:])
+    kept = np.asarray(kept, dtype=np.int64)
+    if not len(kept):
+        return kept, None, None, None
+    za_l, zb_l = [], []
+    for s in range(0, len(kept), batch_size):
+        sl = slice(s, s + batch_size)
+        oa = _observe_gpu(data, gpu_parts, part_name, kept[sl], np.stack(rows_a[sl]))
+        ob = _observe_gpu(data, gpu_parts, part_name, kept[sl], np.stack(rows_b[sl]))
+        za_l.append(encoder(oa))
+        zb_l.append(encoder(ob))
+    za = torch.cat(za_l, dim=0)
+    zb = torch.cat(zb_l, dim=0)
+    z = F.normalize(0.5 * (za + zb), p=2, dim=-1, eps=1e-8)
+    return kept, z, za, zb
+
+
 def _observe_gpu(data: NativeData, gpu_parts: dict, part: str, atoms, rows) -> Observation:
     p = data.parts[part]
     gh, gfull = gpu_parts[part]
@@ -354,435 +625,261 @@ def _observe_gpu(data: NativeData, gpu_parts: dict, part: str, atoms, rows) -> O
     return Observation(h, bg, d).reshape(n, c)
 
 
-def _fast_episode(data: NativeData, gpu_parts: dict, atoms, ctx: int, qry: int, rng):
-    p = data.parts["train"]
-    atoms = np.asarray(atoms, dtype=np.int64)
-    anchors = np.full(len(atoms), -1, dtype=np.int64)
-    remaining = list(range(len(atoms)))
-    while remaining:
-        counts = p.active[:, atoms[remaining]].sum(1)
-        best = np.flatnonzero(counts == counts.max())
-        row = int(rng.choice(best))
-        assigned = [i for i in remaining if p.active[row, atoms[i]]]
-        anchors[assigned] = row
-        assigned_set = set(assigned)
-        remaining = [i for i in remaining if i not in assigned_set]
-    a_rows, b_rows, q_rows = [], [], []
-    for atom, anchor in zip(atoms, anchors):
-        sel = choose_rows(p, int(atom), qry + 2 * ctx, rng, include=anchor)
-        q_rows.append(sel[:qry])
-        a_rows.append(sel[qry : qry + ctx])
-        b_rows.append(sel[qry + ctx :])
-    return (
-        _observe_gpu(data, gpu_parts, "train", atoms, np.stack(a_rows)),
-        _observe_gpu(data, gpu_parts, "train", atoms, np.stack(b_rows)),
-        _observe_gpu(data, gpu_parts, "train", atoms, np.stack(q_rows)),
-    )
-
-
-def _balanced_subset(data: NativeData, atoms: np.ndarray, per_kind: int, seed: int) -> np.ndarray:
-    if not per_kind:
-        return np.asarray(atoms, dtype=np.int64)
+def _eval_relation_metrics(z: torch.Tensor, za: torch.Tensor, zb: torch.Tensor, df: dict, kinds: np.ndarray, margin: float, seed: int) -> dict:
+    sim = (z @ z.T).cpu().numpy()
+    d = df["d_func"]
+    v = df["valid_bidir"]
+    n = len(z)
     rng = np.random.default_rng(seed)
-    out = []
-    for k in (0, 1, 2):
-        g = np.asarray([a for a in atoms if data.kind[a] == k], dtype=np.int64)
-        out.extend(rng.choice(g, min(len(g), per_kind), replace=False).tolist())
-    return np.asarray(out, dtype=np.int64)
 
+    # Exact relation loss & triplet accuracy (sample up to 64 anchors for speed on large pools)
+    if n > 64:
+        sub = np.sort(rng.choice(n, 64, replace=False))
+        z_sub, d_sub, v_sub = z[sub], d[np.ix_(sub, sub)], v[np.ix_(sub, sub)]
+    else:
+        z_sub, d_sub, v_sub = z, d, v
+    l_rel, trip_acc, n_tr = _triplet_loss_and_acc(z_sub, d_sub, v_sub, margin)
 
-# ---------------------------------------------------------------------------
-# Self-Test (includes FP64 SVD rank<=256 verification!)
-# ---------------------------------------------------------------------------
-def run_selftest() -> None:
-    import inspect
-    torch.manual_seed(0)
-    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    d, t = 768, 197
-    lw = torch.ones(d, device=dev)
-    lb = torch.zeros(d, device=dev)
-    model = DirectFunctionalModel(lw, lb, 1e-5, tokens=t).to(dev)
-
-    # 1. Zero BatchNorm & zero handcrafted RMS attributes
-    bn_cnt = sum(1 for m in model.modules() if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d)))
-    assert bn_cnt == 0, f"found {bn_cnt} BatchNorm"
-    assert not hasattr(model.encoder, "skip_proj"), "unexpected skip_proj"
-    sig = inspect.signature(model.observer.predict_effect)
-    assert list(sig.parameters.keys()) == ["z", "h"], f"predict_effect signature leaks bg: {sig}"
-
-    # 2. Exact FP64 SVD check on NativeObserver (verifying fix for FP32->FP64 cast bug)
-    obs_test = NativeObserver(lw.cpu(), lb.cpu(), 1e-5, sphere_dim=64, width=256).double().eval()
-    zs = F.normalize(torch.randn(512, 64, dtype=torch.float64), p=2, dim=-1)
-    u = obs_test.net(zs * math.sqrt(64.0))
-    w_out = (u @ obs_test.w.weight.double().T + obs_test.w.bias.double()) * float(obs_test.head_scale)
-    s_c = torch.linalg.svdvals(w_out - w_out.mean(dim=0, keepdim=True))
-    tol = s_c[0] * 1e-10
-    rank_c = int((s_c > tol).sum().item())
-    assert rank_c <= 256, f"FP64 centered rank exceeded 256: {rank_c}"
-
-    # 3. Full-rank 768x768 output projection check
-    assert model.observer.out_proj.weight.shape == (768, 768)
-
-    # 4. Batch invariance + silent-bg immunity inside predict_effect + backward smoke
-    model.eval()
-    h = torch.randn(2, 4, t, d, device=dev)
-    bg = torch.randn(2, 4, t, d, device=dev)
-    dl = torch.randn(2, 4, t, d, device=dev) * 0.03
-    z_pair = model.encoder(Observation(h, bg, dl))
-    z_one = model.encoder(Observation(h[:1], bg[:1], dl[:1]))
-    bi_err = float((z_pair[:1] - z_one).abs().max().item())
-    assert bi_err < 1e-5, f"batch invariance err={bi_err}"
-    assert abs(float(z_pair.norm(dim=-1).mean().item()) - 1.0) < 1e-5
-    step0_cos = float((z_pair[0] * z_pair[1]).sum().item())
-
-    # Backward + finite loss check
-    model.train()
-    ca = Observation(h, bg, dl)
-    cb = Observation(torch.randn_like(h), torch.randn_like(bg), torch.randn_like(dl) * 0.03)
-    qr = Observation(torch.randn_like(h), torch.randn_like(bg), torch.randn_like(dl) * 0.03)
-    loss, det = train_objective(model, ca, cb, qr, consistency_weight=0.05)
-    assert bool(torch.isfinite(loss))
-    loss.backward()
-    enc_gn = math.sqrt(sum(float(p.grad.square().sum().item()) for p in model.encoder.parameters() if p.grad is not None))
-    dec_gn = math.sqrt(sum(float(p.grad.square().sum().item()) for p in model.observer.parameters() if p.grad is not None))
-    assert enc_gn > 0 and dec_gn > 0
-
-    # 5. Check outlier-free pairwise win_prob_vs_random sanity (random -> ~0.5)
-    rng = np.random.default_rng(0)
-    rand_m = rng.random((40, 40))
-    assert 0.35 < _pairwise_win_prob(np.arange(40), rand_m, rng) < 0.65
-
-    print(
-        json.dumps(
-            {
-                "status": "PASS",
-                "device": str(dev),
-                "fp64_native_observer_centered_rank": rank_c,
-                "batch_invariance_max_abs": bi_err,
-                "step0_pair_cos": round(step0_cos, 4),
-                "loss": round(float(loss.detach()), 4),
-                "enc_grad_norm": round(enc_gn, 4),
-                "dec_grad_norm": round(dec_gn, 4),
-            },
-            indent=2,
-        ),
-        flush=True,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Evaluation, Cross-Environment Transfer, Cross-Private Neighborhoods & Distillation
-# ---------------------------------------------------------------------------
-@torch.no_grad()
-def evaluate_plan(model: DirectFunctionalModel, data: NativeData, gpu_parts: dict, plan: dict, prefix: str, batch_size: int = 8):
-    model.eval()
-    c_part = f"{prefix}_ctx"
-    q_part = f"{prefix}_qry"
-    atoms = plan["atoms"]
-    if not len(atoms):
-        return {"requested": plan["requested"], "evaluated": 0, "skipped_global_atom_ids": data.atom_ids[plan["skipped_atoms"]].tolist()}, None, None
-
-    za_l, zb_l, z_l = [], [], []
-    for s in range(0, len(atoms), batch_size):
-        sl = slice(s, s + batch_size)
-        oa = _observe_gpu(data, gpu_parts, c_part, atoms[sl], np.stack(plan["a"][sl]))
-        ob = _observe_gpu(data, gpu_parts, c_part, atoms[sl], np.stack(plan["b"][sl]))
-        za, zb = model.encoder(oa), model.encoder(ob)
-        za_l.append(za)
-        zb_l.append(zb)
-        z_l.append(F.normalize(0.5 * (za + zb), p=2, dim=-1, eps=1e-8))
-    za_all, zb_all, z_all = torch.cat(za_l), torch.cat(zb_l), torch.cat(z_l)
-    z_sw = z_all.roll(1, 0)
-    ctx_cos = (za_all * zb_all).sum(dim=-1)
-
-    recs = []
-    for s in range(0, len(atoms), batch_size):
-        sl = slice(s, s + batch_size)
-        oq = _observe_gpu(data, gpu_parts, q_part, atoms[sl], np.stack(plan["q"][sl]))
-        pred = model.observer(z_all[sl], oq.h, oq.background)
-        pred_a = model.observer(za_all[sl], oq.h, oq.background)
-        pred_sw = model.observer(z_sw[sl], oq.h, oq.background)
-        n_b, q_b = oq.h.shape[:2]
-        m = metrics(pred.reshape(n_b * q_b, *pred.shape[2:]), oq.delta.reshape(n_b * q_b, *oq.delta.shape[2:]))
-        ma = metrics(pred_a.reshape(n_b * q_b, *pred_a.shape[2:]), oq.delta.reshape(n_b * q_b, *oq.delta.shape[2:]))
-        ms = metrics(pred_sw.reshape(n_b * q_b, *pred_sw.shape[2:]), oq.delta.reshape(n_b * q_b, *oq.delta.shape[2:]))
-        for i, aid in enumerate(atoms[sl]):
-            j = slice(i * q_b, (i + 1) * q_b)
-            recs.append(
-                {
-                    "global_atom_id": int(data.atom_ids[aid]),
-                    "kind": int(data.kind[aid]),
-                    "context_cos": float(ctx_cos[s + i].item()),
-                    "rel": float(m["rel"][j].mean().item()),
-                    "one_view_rel": float(ma["rel"][j].mean().item()),
-                    "cos": float(m["cos"][j].mean().item()),
-                    "optimal_positive_scale_rel": float(m["optimal_positive_scale_rel"][j].mean().item()),
-                    "energy_ratio": float(m["energy_ratio"][j].mean().item()),
-                    "swapped_rel": float(ms["rel"][j].mean().item()),
-                    "swapped_cos": float(ms["cos"][j].mean().item()),
-                }
-            )
-
-    def _agg(rows):
-        if not rows:
-            return {"n": 0}
-        keys = ("context_cos", "rel", "one_view_rel", "cos", "optimal_positive_scale_rel", "energy_ratio", "swapped_rel", "swapped_cos")
-        d = {"n": len(rows), "zero_change_baseline_rel": 1.0}
-        for k in keys:
-            d[k] = round(float(np.mean([r[k] for r in rows])), 5)
-        d["rel_median"] = round(float(np.median([r["rel"] for r in rows])), 5)
-        return d
-
-    summary = {
-        "requested": int(plan["requested"]),
-        "evaluated": len(recs),
-        "skipped_global_atom_ids": data.atom_ids[plan["skipped_atoms"]].tolist(),
-        "overall": _agg(recs),
-        "by_kind": {str(k): _agg([r for r in recs if r["kind"] == k]) for k in (0, 1, 2)},
-        "coord_cos_descriptive": _coord_stats(z_all),
-    }
-    return summary, z_all.detach(), recs
-
-
-@torch.no_grad()
-def shared_transfer_audit(model: DirectFunctionalModel, data: NativeData, gpu_parts: dict, unseen_atoms: np.ndarray, ctx: int, qry: int, seed: int) -> dict:
-    model.eval()
-    rng = np.random.default_rng(seed)
-    pc, pq = data.parts["test_ctx"], data.parts["test_qry"]
-    shared = [int(a) for a in unseen_atoms if int(data.kind[a]) == 0]
-    recs = []
-    for a in shared:
-        per = {}
-        ok = True
-        for e in (0, 1):
-            rc = np.flatnonzero(pc.active[:, a] & (pc.env == e))
-            rq = np.flatnonzero(pq.active[:, a] & (pq.env == e))
-            uc = np.unique(pc.image[rc])
-            uq = np.unique(pq.image[rq])
-            if len(uc) < ctx or len(uq) < qry:
-                ok = False
-                break
-            sc = np.asarray([rng.choice(rc[pc.image[rc] == img]) for img in rng.choice(uc, ctx, replace=False)], dtype=np.int64)
-            sq = np.asarray([rng.choice(rq[pq.image[rq] == img]) for img in rng.choice(uq, qry, replace=False)], dtype=np.int64)
-            per[e] = (sc, sq)
-        if not ok:
-            continue
-        zs = {e: model.encoder(_observe_gpu(data, gpu_parts, "test_ctx", [a], per[e][0][None])) for e in (0, 1)}
-        oqs = {e: _observe_gpu(data, gpu_parts, "test_qry", [a], per[e][1][None]) for e in (0, 1)}
-        item = {"global_atom_id": int(data.atom_ids[a]), "context_cos": float((zs[0] * zs[1]).sum().item())}
-        for ec in (0, 1):
-            for eq in (0, 1):
-                pred = model.observer(zs[ec], oqs[eq].h, oqs[eq].background)
-                m = metrics(pred.reshape(qry, *pred.shape[2:]), oqs[eq].delta.reshape(qry, *oqs[eq].delta.shape[2:]))
-                item[f"env{ec}_to_env{eq}_rel"] = float(m["rel"].mean().item())
-                item[f"env{ec}_to_env{eq}_cos"] = float(m["cos"].mean().item())
-        recs.append(item)
-    means = {k: round(float(np.mean([r[k] for r in recs])), 5) for k in recs[0] if k != "global_atom_id"} if recs else {}
-    return {"requested": len(shared), "evaluated": len(recs), "means": means, "records": recs}
-
-
-def _pairwise_win_prob(nn_idx: np.ndarray, err_mat: np.ndarray, rng: np.random.Generator) -> float:
-    """Outlier-proof probability that 1-NN error < uniformly random candidate error (random = 0.5)."""
-    n = len(nn_idx)
-    wins = []
-    for i in range(n):
-        cands = [j for j in range(n) if j != i and np.isfinite(err_mat[i, j])]
-        j_nn = int(nn_idx[i])
-        if not cands or not np.isfinite(err_mat[i, j_nn]):
-            continue
-        e_nn = err_mat[i, j_nn]
-        vals = err_mat[i, cands]
-        wins.append(float((e_nn < vals).mean() + 0.5 * (e_nn == vals).mean()))
-    return float(np.mean(wins)) if wins else 0.5
-
-
-@torch.no_grad()
-def build_neighbor_matrices_and_audit(
-    model: DirectFunctionalModel,
-    enc_step0: DirectFunctionEncoder,
-    data: NativeData,
-    gpu_parts: dict,
-    plan: dict,
-    prefix: str,
-    seed: int,
-    save_npz_path: Path,
-) -> dict:
-    """Compute & persist full [N, N] matrices covering BOTH intra-expert AND cross-private pairs."""
-    model.eval()
-    enc_step0.eval()
-    atoms = plan["atoms"]
-    n = len(atoms)
-    c_part = f"{prefix}_ctx"
-    q_part = f"{prefix}_qry"
-
-    # Encoded coordinates on disjoint ctx (trained vs untrained Step-0)
-    zt_l, z0_l = [], []
-    for s in range(0, n, 16):
-        sl = slice(s, s + 16)
-        oa = _observe_gpu(data, gpu_parts, c_part, atoms[sl], np.stack(plan["a"][sl]))
-        ob = _observe_gpu(data, gpu_parts, c_part, atoms[sl], np.stack(plan["b"][sl]))
-        zt_l.append(F.normalize(0.5 * (model.encoder(oa) + model.encoder(ob)), p=2, dim=-1, eps=1e-8))
-        z0_l.append(F.normalize(0.5 * (enc_step0(oa) + enc_step0(ob)), p=2, dim=-1, eps=1e-8))
-    z_tr = torch.cat(zt_l, dim=0)
-    z_0 = torch.cat(z0_l, dim=0)
-    sim_tr = (z_tr @ z_tr.T).cpu().numpy()
-    sim_0 = (z_0 @ z_0.T).cpu().numpy()
-
-    # Common physical probe states (unmasked counterfactual probe so Cars-priv x MNIST-priv ARE evaluated!)
-    pq = data.parts[q_part]
-    gh, gfull = gpu_parts[q_part]
-    rng = np.random.default_rng(seed)
-    # Pick 16 balanced physical pictures across BOTH experts (32 rows total)
-    uniq_imgs = np.unique(pq.image)
-    pick_imgs = rng.choice(uniq_imgs, min(16, len(uniq_imgs)), replace=False)
-    probe_rows = np.asarray([r for r in range(len(pq.image)) if pq.image[r] in set(pick_imgs.tolist())], dtype=np.int64)
-    # Sort for determinism
-    probe_rows = np.sort(probe_rows)
-    h_p = gh.index_select(0, torch.as_tensor(probe_rows, device=data.device))
-    f_p = gfull.index_select(0, torch.as_tensor(probe_rows, device=data.device))
-    base_ln = F.layer_norm(f_p, (f_p.shape[-1],), data.ln_weight, data.ln_bias, data.ln_eps)
-
-    ix = torch.as_tensor(atoms, dtype=torch.long, device=data.device)
-    r_sub, b_sub, w_sub = data.r[ix], data.b[ix], data.w[ix]
-    # Pre-LN read gate cos over common physical probe rows
-    g_vecs = []
-    for hc in h_p.split(16):
-        g_vecs.append(quick_gelu(F.linear(hc, r_sub, b_sub)).permute(2, 0, 1).reshape(n, -1).cpu())
-    g_unit = F.normalize(torch.cat(g_vecs, dim=1), p=2, dim=-1)
-    gate_cos = (g_unit @ g_unit.T).numpy()
-
-    # Common-probe functional Delta cosine (ALL pairs including Cars-priv x MNIST-priv!)
-    dot_cp = np.zeros((n, n), dtype=np.float64)
-    n_probe_rows = len(probe_rows)
-    for ri in range(n_probe_rows):
-        hr = h_p[ri : ri + 1].expand(n, -1, -1)
-        fr = f_p[ri : ri + 1].expand(n, -1, -1)
-        br = base_ln[ri : ri + 1].expand(n, -1, -1)
-        # Process atom chunks to keep VRAM low
-        du_list = []
-        for s in range(0, n, 32):
-            sl = slice(s, min(s + 32, n))
-            g_a = quick_gelu(torch.einsum("ntd,nd->nt", hr[sl], r_sub[sl]) + b_sub[sl][:, None])
-            eff = g_a[..., None] * w_sub[sl][:, None, :]
-            dm = (F.layer_norm(fr[sl] + eff, (f_p.shape[-1],), data.ln_weight, data.ln_bias, data.ln_eps) - br[sl]).flatten(1)
-            du_list.append(F.normalize(dm, p=2, dim=-1, eps=1e-12))
-        du = torch.cat(du_list, dim=0)
-        dot_cp += (du @ du.T).cpu().numpy()
-    common_delta_cos = dot_cp / max(1, n_probe_rows)
-
-    # Co-active delta cos (same env, active)
-    act_q = pq.active[:, atoms]
-    dot_co = np.zeros((n, n), dtype=np.float64)
-    cnt_co = np.zeros((n, n), dtype=np.int64)
-    for ri in range(len(pq.h)):
-        aa = np.flatnonzero(act_q[ri])
-        if len(aa) < 2:
-            continue
-        ga = torch.as_tensor(atoms[aa], dtype=torch.long, device=data.device)
-        hr = gh[ri : ri + 1].expand(len(aa), -1, -1)
-        fr = gfull[ri : ri + 1].expand(len(aa), -1, -1)
-        du_l = []
-        for s in range(0, len(aa), 32):
-            sl = slice(s, min(s + 32, len(aa)))
-            eff = native_effect(hr[sl], data.r[ga[sl]], data.b[ga[sl]], data.w[ga[sl]])
-            dm = (
-                F.layer_norm(fr[sl], (fr.shape[-1],), data.ln_weight, data.ln_bias, data.ln_eps)
-                - F.layer_norm(fr[sl] - eff, (fr.shape[-1],), data.ln_weight, data.ln_bias, data.ln_eps)
-            ).flatten(1)
-            du_l.append(F.normalize(dm, p=2, dim=-1, eps=1e-12))
-        du = torch.cat(du_l, dim=0)
-        grid = np.ix_(aa, aa)
-        dot_co[grid] += (du @ du.T).cpu().numpy()
-        cnt_co[grid] += 1
-    coactive_delta_cos = np.where(cnt_co > 0, dot_co / np.maximum(cnt_co, 1), np.nan)
-
-    # Also write/read parameter cos purely for diagnostic logging (NEVER trained on)
-    w_unit = F.normalize(w_sub.float(), p=2, dim=-1)
-    r_unit = F.normalize(r_sub.float(), p=2, dim=-1)
-    w_cos = (w_unit @ w_unit.T).cpu().numpy()
-    r_cos = (r_unit @ r_unit.T).cpu().numpy()
-
-    np.savez_compressed(
-        save_npz_path,
-        atom_ids=data.atom_ids[atoms],
-        kinds=data.kind[atoms],
-        z_trained_sim=sim_tr.astype(np.float32),
-        z_step0_sim=sim_0.astype(np.float32),
-        common_probe_delta_cos=common_delta_cos.astype(np.float32),
-        coactive_delta_cos=coactive_delta_cos.astype(np.float32),
-        coactive_counts=cnt_co.astype(np.int32),
-        gate_cos=gate_cos.astype(np.float32),
-        w_cos_diag=w_cos.astype(np.float32),
-        r_cos_diag=r_cos.astype(np.float32),
-    )
-
-    kinds = data.kind[atoms]
-
-    def _subset_corr(idx_a: np.ndarray, idx_b: np.ndarray | None = None):
-        if idx_b is None:
-            ti, tj = np.triu_indices(len(idx_a), k=1)
-            gi, gj = idx_a[ti], idx_a[tj]
+    def _subset(ia, ib=None):
+        if ib is None:
+            ti, tj = np.triu_indices(len(ia), k=1)
+            gi, gj = ia[ti], ia[tj]
         else:
-            gi, gj = np.meshgrid(idx_a, idx_b, indexing="ij")
+            gi, gj = np.meshgrid(ia, ib, indexing="ij")
             gi, gj = gi.reshape(-1), gj.reshape(-1)
-        out = {"n_pairs": int(len(gi)), "n_coactive_pairs": int((cnt_co[gi, gj] > 0).sum())}
-        for sname, smat in (("trained", sim_tr), ("untrained_step0", sim_0)):
-            sv = smat[gi, gj]
-            # Outlier-proof pairwise win prob on NEGATIVE common_probe_delta_cos (lower = more similar)
-            if idx_b is None and len(idx_a) >= 4:
-                sub_s = smat[np.ix_(idx_a, idx_a)] - 2.0 * np.eye(len(idx_a))
-                nn_loc = np.argmax(sub_s, axis=1)
-                sub_d = common_delta_cos[np.ix_(idx_a, idx_a)]
-                win_p = _pairwise_win_prob(nn_loc, -sub_d, rng)
-                nn_cp = float(sub_d[np.arange(len(idx_a)), nn_loc].mean())
-                nn_w = float(w_cos[np.ix_(idx_a, idx_a)][np.arange(len(idx_a)), nn_loc].mean())
-                nn_g = float(gate_cos[np.ix_(idx_a, idx_a)][np.arange(len(idx_a)), nn_loc].mean())
-            elif idx_b is not None and len(idx_a) >= 2 and len(idx_b) >= 2:
-                sub_s = smat[np.ix_(idx_a, idx_b)]
-                nn_loc = np.argmax(sub_s, axis=1)
-                sub_d = common_delta_cos[np.ix_(idx_a, idx_b)]
-                # Cross-set win prob: does argmax z partner beat uniform random cross-set partner?
-                wp = [float((-sub_d[i, nn_loc[i]] < -sub_d[i]).mean() + 0.5 * (sub_d[i, nn_loc[i]] == sub_d[i]).mean()) for i in range(len(idx_a))]
-                win_p = float(np.mean(wp))
-                nn_cp = float(sub_d[np.arange(len(idx_a)), nn_loc].mean())
-                nn_w = float(w_cos[np.ix_(idx_a, idx_b)][np.arange(len(idx_a)), nn_loc].mean())
-                nn_g = float(gate_cos[np.ix_(idx_a, idx_b)][np.arange(len(idx_a)), nn_loc].mean())
-            else:
-                win_p, nn_cp, nn_w, nn_g = 0.5, 0.0, 0.0, 0.0
-            out[sname] = {
-                "spearman_common_delta_cos": round(_spearman(sv, common_delta_cos[gi, gj]), 4),
-                "spearman_coactive_delta_cos": round(_spearman(sv, coactive_delta_cos[gi, gj]), 4),
-                "spearman_gate_cos": round(_spearman(sv, gate_cos[gi, gj]), 4),
-                "spearman_w_cos_diag": round(_spearman(sv, w_cos[gi, gj]), 4),
-                "spearman_r_cos_diag": round(_spearman(sv, r_cos[gi, gj]), 4),
-                "nn1_common_delta_cos": round(nn_cp, 4),
-                "nn1_w_cos_diag": round(nn_w, 4),
-                "nn1_gate_cos": round(nn_g, 4),
-                "win_prob_common_delta_vs_random": round(win_p, 4),
-            }
-        return out
+        vm = v[gi, gj]
+        if vm.sum() < 3:
+            return {"n_evidenced": int(vm.sum())}
+        sv = sim[gi[vm], gj[vm]]
+        dv = d[gi[vm], gj[vm]]
+        # Outlier-proof pairwise win_prob: does argmax-z evidenced neighbor have smaller D_func than random evidenced neighbor?
+        wins, nn_ds, rand_ds = [], [], []
+        if ib is None:
+            for a in ia:
+                ev = [j for j in ia if j != a and v[a, j]]
+                if len(ev) < 2:
+                    continue
+                ev_a = np.asarray(ev, dtype=np.int64)
+                j_nn = int(ev_a[np.argmax(sim[a, ev_a])])
+                d_nn = d[a, j_nn]
+                d_rest = d[a, ev_a]
+                wins.append(float((d_nn < d_rest).mean() + 0.5 * (d_nn == d_rest).mean()))
+                nn_ds.append(float(d_nn))
+                rand_ds.append(float(d_rest.mean()))
+        else:
+            for a in ia:
+                ev = [j for j in ib if v[a, j]]
+                if len(ev) < 2:
+                    continue
+                ev_a = np.asarray(ev, dtype=np.int64)
+                j_nn = int(ev_a[np.argmax(sim[a, ev_a])])
+                d_nn = d[a, j_nn]
+                d_rest = d[a, ev_a]
+                wins.append(float((d_nn < d_rest).mean() + 0.5 * (d_nn == d_rest).mean()))
+                nn_ds.append(float(d_nn))
+                rand_ds.append(float(d_rest.mean()))
+        return {
+            "n_evidenced": int(vm.sum()),
+            "spearman_neg_dfunc": round(_spearman(sv, -dv), 4),
+            "win_prob_vs_random": round(float(np.mean(wins)), 4) if wins else 0.5,
+            "nn1_mean_dfunc": round(float(np.mean(nn_ds)), 4) if nn_ds else None,
+            "pool_mean_dfunc": round(float(np.mean(rand_ds)), 4) if rand_ds else None,
+        }
 
-    idx_all = np.arange(n, dtype=np.int64)
+    idx_all = np.arange(n)
     idx_c = np.flatnonzero(kinds == 1)
     idx_m = np.flatnonzero(kinds == 2)
     return {
         "n_atoms": int(n),
-        "n_common_probe_rows": int(n_probe_rows),
-        "saved_npz": str(save_npz_path.name),
-        "all_pairs": _subset_corr(idx_all),
-        "cars_private_internal": _subset_corr(idx_c) if len(idx_c) >= 4 else {},
-        "mnist_private_internal": _subset_corr(idx_m) if len(idx_m) >= 4 else {},
-        "cross_private_cars_x_mnist": _subset_corr(idx_c, idx_m) if (len(idx_c) >= 2 and len(idx_m) >= 2) else {},
-        "z_trained_stats": _coord_stats(z_tr),
-        "z_step0_stats": _coord_stats(z_0),
+        "relation_loss": round(float(l_rel.item()), 5) if l_rel is not None else float("nan"),
+        "triplet_acc": round(trip_acc, 4),
+        "n_triplets_eval": int(n_tr),
+        "context_cos": round(float((za * zb).sum(dim=-1).mean().item()), 5),
+        "coord_cos": _coord_stats(z),
+        "all_pairs": _subset(idx_all),
+        "cars_priv_internal": _subset(idx_c) if len(idx_c) >= 4 else {},
+        "mnist_priv_internal": _subset(idx_m) if len(idx_m) >= 4 else {},
+        "cross_private_cars_x_mnist": _subset(idx_c, idx_m) if (len(idx_c) >= 2 and len(idx_m) >= 2) else {},
     }
 
 
-def _greedy_match_pairs(sim: np.ndarray) -> list[tuple[int, int]]:
+# ---------------------------------------------------------------------------
+# 3. Fixed Micro-Distillation (Teacher Membership Masks + Fixed Denominators)
+# ---------------------------------------------------------------------------
+def _distill_masked_teachers_to_students(
+    h_tr: torch.Tensor,         # [S_tr, T, D]
+    full_tr: torch.Tensor,      # [S_tr, T, D]
+    env_tr: torch.Tensor,       # [S_tr] long in {0,1}
+    h_ev: torch.Tensor,         # [S_ev, T, D]
+    full_ev: torch.Tensor,      # [S_ev, T, D]
+    env_ev: torch.Tensor,       # [S_ev] long in {0,1}
+    r_t: torch.Tensor,          # [N_t, D]
+    b_t: torch.Tensor,          # [N_t]
+    w_t: torch.Tensor,          # [N_t, D]
+    mask_t: torch.Tensor,       # [2, N_t] bool (teacher membership mask!)
+    pairs: list[tuple[int, int]],
+    ln_weight: torch.Tensor,
+    ln_bias: torch.Tensor,
+    ln_eps: float,
+    *,
+    steps: int = 400,
+    lr: float = 1e-3,
+    init_noise: float = 0.0,
+    seed: int = 0,
+    optimize: bool = True,
+) -> dict:
+    """Distill pairs of MASKED teacher RW atoms into UNMASKED shared student RW atoms.
+
+    Evaluates TWO pairing-invariant fixed-denominator errors on disjoint eval states:
+      1. pool_joint_rel_err: all students jointly replacing all teachers vs fixed pool target energy
+      2. sum_pair_err_over_fixed_single_energy: sum of per-pair post-LN errors vs fixed single-teacher energy sum
+    """
+    torch.manual_seed(seed)
+    m_p = len(pairs)
+    dev = h_tr.device
+    ia = torch.tensor([p[0] for p in pairs], dtype=torch.long, device=dev)
+    ib = torch.tensor([p[1] for p in pairs], dtype=torch.long, device=dev)
+
+    with torch.no_grad():
+        # Per-teacher masked effects on train & eval states
+        def _masked_eff(h, env, r, b, w, msk):
+            g = quick_gelu(torch.einsum("std,nd->nst", h, r) + b[:, None, None])  # [N, S, T]
+            e = g[..., None] * w[:, None, None, :]                                # [N, S, T, D]
+            em = msk[env].T.float()                                                # [N, S]
+            return e * em[:, :, None, None]
+
+        et_tr = _masked_eff(h_tr, env_tr, r_t, b_t, w_t, mask_t)  # [N_t, S_tr, T, D]
+        et_ev = _masked_eff(h_ev, env_ev, r_t, b_t, w_t, mask_t)  # [N_t, S_ev, T, D]
+
+        # Fixed pairing-invariant denominators on eval states
+        ln_full_ev = F.layer_norm(full_ev, (full_ev.shape[-1],), ln_weight, ln_bias, ln_eps)
+        pool_t_ev = et_ev.sum(dim=0)
+        bg_pool_ev = full_ev - pool_t_ev
+        d_pool_true_ev = ln_full_ev - F.layer_norm(bg_pool_ev, (full_ev.shape[-1],), ln_weight, ln_bias, ln_eps)
+        fixed_pool_energy = float(d_pool_true_ev.square().sum().item())
+
+        single_d_ev = ln_full_ev[None] - F.layer_norm(full_ev[None] - et_ev, (full_ev.shape[-1],), ln_weight, ln_bias, ln_eps)
+        fixed_single_energy = float(single_d_ev.square().sum().item())
+
+        # Per-pair masked targets on train & eval
+        pair_t_tr = et_tr[ia] + et_tr[ib]  # [M, S_tr, T, D]
+        pair_t_ev = et_ev[ia] + et_ev[ib]  # [M, S_ev, T, D]
+        bg_pair_tr = full_tr[None] - pair_t_tr
+        bg_pair_ev = full_ev[None] - pair_t_ev
+        d_pair_tr = F.layer_norm(full_tr, (full_tr.shape[-1],), ln_weight, ln_bias, ln_eps)[None] - F.layer_norm(bg_pair_tr, (full_tr.shape[-1],), ln_weight, ln_bias, ln_eps)
+        d_pair_ev = ln_full_ev[None] - F.layer_norm(bg_pair_ev, (full_ev.shape[-1],), ln_weight, ln_bias, ln_eps)
+
+        # Fair symmetric initialization from teacher pair average/sum
+        r_init = 0.5 * (r_t[ia] + r_t[ib])
+        b_init = 0.5 * (b_t[ia] + b_t[ib])
+        w_init = 0.5 * (w_t[ia] + w_t[ib])
+        if init_noise > 0:
+            r_init = r_init + torch.randn_like(r_init) * init_noise
+            b_init = b_init + torch.randn_like(b_init) * init_noise
+            w_init = w_init + torch.randn_like(w_init) * init_noise
+
+    r_s = nn.Parameter(r_init.clone())
+    b_s = nn.Parameter(b_init.clone())
+    w_s = nn.Parameter(w_init.clone())
+
+    if optimize:
+        opt = torch.optim.Adam([r_s, b_s, w_s], lr=lr)
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.05)
+        for _ in range(steps):
+            opt.zero_grad(set_to_none=True)
+            g = quick_gelu(torch.einsum("std,md->mst", h_tr, r_s) + b_s[:, None, None])
+            es = g[..., None] * w_s[:, None, None, :]
+            d_hat = ln_effect(bg_pair_tr, es, ln_weight, ln_bias, ln_eps)
+            loss = (d_hat - d_pair_tr).square().sum() / d_pair_tr.square().sum().clamp_min(1e-12)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_([r_s, b_s, w_s], 5.0)
+            opt.step()
+            sched.step()
+
+    with torch.no_grad():
+        g_ev = quick_gelu(torch.einsum("std,md->mst", h_ev, r_s) + b_s[:, None, None])
+        es_ev = g_ev[..., None] * w_s[:, None, None, :]  # [M, S_ev, T, D]
+        # 1. Pairwise post-LN error
+        d_hat_pair_ev = ln_effect(bg_pair_ev, es_ev, ln_weight, ln_bias, ln_eps)
+        pair_err_sq = (d_hat_pair_ev - d_pair_ev).square().sum(dim=(1, 2, 3))
+        pair_tgt_sq = d_pair_ev.square().sum(dim=(1, 2, 3))
+        pair_rel = pair_err_sq / pair_tgt_sq.clamp_min(1e-12)
+        pair_cos = F.cosine_similarity(d_hat_pair_ev.flatten(1), d_pair_ev.flatten(1), dim=-1, eps=1e-8)
+
+        # 2. Simultaneous pool replacement error (all students unmasked replacing all teachers!)
+        pool_s_ev = es_ev.sum(dim=0)
+        d_pool_hat_ev = ln_effect(bg_pool_ev, pool_s_ev, ln_weight, ln_bias, ln_eps)
+        pool_joint_rel = float(((d_pool_hat_ev - d_pool_true_ev).square().sum() / max(fixed_pool_energy, 1e-12)).item())
+        pool_joint_cos = float(F.cosine_similarity(d_pool_hat_ev.flatten(0)[None], d_pool_true_ev.flatten(0)[None], dim=-1, eps=1e-8).item())
+
+    return {
+        "n_pairs": m_p,
+        "pool_joint_rel_err": round(pool_joint_rel, 6),
+        "pool_joint_cos": round(pool_joint_cos, 6),
+        "sum_pair_err_over_fixed_single_energy": round(float(pair_err_sq.sum().item() / max(fixed_single_energy, 1e-12)), 6),
+        "mean_pair_rel_err": round(float(pair_rel.mean().item()), 6),
+        "median_pair_rel_err": round(float(pair_rel.median().item()), 6),
+        "mean_pair_cos": round(float(pair_cos.mean().item()), 6),
+        "fixed_pool_teacher_energy": round(fixed_pool_energy, 6),
+        "fixed_single_teacher_energy_sum": round(fixed_single_energy, 6),
+    }
+
+
+def _run_distillation_positive_controls(device: torch.device) -> dict:
+    """3 mandatory positive controls asserting distillation math & optimizer work to < 0.01."""
+    torch.manual_seed(7)
+    s_n, t_n, d = 16, 16, 64
+    h_tr = torch.randn(s_n, t_n, d, device=device)
+    full_tr = torch.randn(s_n, t_n, d, device=device)
+    env_tr = torch.tensor([0] * (s_n // 2) + [1] * (s_n // 2), dtype=torch.long, device=device)
+    h_ev = torch.randn(s_n, t_n, d, device=device)
+    full_ev = torch.randn(s_n, t_n, d, device=device)
+    env_ev = env_tr.clone()
+    lw = torch.ones(d, device=device)
+    lb = torch.zeros(d, device=device)
+
+    r0 = F.normalize(torch.randn(d, device=device), dim=0) * 0.5
+    b0 = torch.tensor(-0.3, device=device)
+    w0 = F.normalize(torch.randn(d, device=device), dim=0) * 0.3
+    w_orth = F.normalize(torch.randn(d, device=device) - (torch.randn(1, device=device) * 0.0), dim=0)
+    w_orth = F.normalize(w_orth - (w_orth @ r0) / (r0 @ r0) * r0, dim=0) * 0.3
+    w_orth2 = F.normalize(torch.randn(d, device=device), dim=0)
+    w_orth2 = F.normalize(w_orth2 - (w_orth2 @ w_orth) / (w_orth @ w_orth) * w_orth, dim=0) * 0.3
+
+    # PC1: Intra-expert exact duplicate (2 -> 1) with noisy init optimization
+    res1 = _distill_masked_teachers_to_students(
+        h_tr, full_tr, torch.zeros_like(env_tr), h_ev, full_ev, torch.zeros_like(env_ev),
+        torch.stack([r0, r0]), torch.stack([b0, b0]), torch.stack([w0, w0]),
+        torch.ones((2, 2), dtype=torch.bool, device=device), [(0, 1)], lw, lb, 1e-5,
+        steps=400, lr=1e-2, init_noise=0.05, seed=1, optimize=True,
+    )
+    # PC2: Cross-expert homologous pair (masked teacher [1,0]/[0,1] -> unmasked student [1,1])
+    res2 = _distill_masked_teachers_to_students(
+        h_tr, full_tr, env_tr, h_ev, full_ev, env_ev,
+        torch.stack([r0, r0]), torch.stack([b0, b0]), torch.stack([w0, w0]),
+        torch.tensor([[True, False], [False, True]], device=device), [(0, 1)], lw, lb, 1e-5,
+        steps=400, lr=1e-2, init_noise=0.05, seed=2, optimize=True,
+    )
+    # PC3: Same-read orthogonal-write exact merge (2 -> 1) with noisy init optimization
+    res3 = _distill_masked_teachers_to_students(
+        h_tr, full_tr, torch.zeros_like(env_tr), h_ev, full_ev, torch.zeros_like(env_ev),
+        torch.stack([r0, r0]), torch.stack([b0, b0]), torch.stack([w_orth, w_orth2]),
+        torch.ones((2, 2), dtype=torch.bool, device=device), [(0, 1)], lw, lb, 1e-5,
+        steps=400, lr=1e-2, init_noise=0.05, seed=3, optimize=True,
+    )
+    for name, r in (("pc1_intra_dup", res1), ("pc2_cross_homologous_masked", res2), ("pc3_same_read_orth_write", res3)):
+        assert r["pool_joint_rel_err"] < 0.01 and r["pool_joint_cos"] > 0.995, f"{name} failed: {r}"
+    return {"pc1_intra_dup": res1, "pc2_cross_homologous_masked": res2, "pc3_same_read_orth_write": res3}
+
+
+def _greedy_match(sim: np.ndarray, valid: np.ndarray | None = None) -> list[tuple[int, int]]:
     n = sim.shape[0]
     assert n % 2 == 0
-    order = np.argsort(-sim[np.triu_indices(n, k=1)])
     ti, tj = np.triu_indices(n, k=1)
+    scores = sim[ti, tj].copy()
+    if valid is not None:
+        scores = np.where(valid[ti, tj], scores, -1e9)
+    order = np.argsort(-scores)
     used = np.zeros(n, dtype=bool)
     pairs = []
     for k in order:
@@ -795,214 +892,278 @@ def _greedy_match_pairs(sim: np.ndarray) -> list[tuple[int, int]]:
     return pairs
 
 
-def _bipartite_match_pairs(sim_ab: np.ndarray) -> list[tuple[int, int]]:
+def _bipartite_match(sim_ab: np.ndarray, valid_ab: np.ndarray | None = None) -> list[tuple[int, int]]:
     from scipy.optimize import linear_sum_assignment
-    ri, ci = linear_sum_assignment(-sim_ab)
+    mat = sim_ab.copy()
+    if valid_ab is not None:
+        mat = np.where(valid_ab, mat, -1e6)
+    ri, ci = linear_sum_assignment(-mat)
     return [(int(a), int(b)) for a, b in zip(ri, ci)]
 
 
-def _distill_pair_batch(
+def run_micro_distillation_suite(
     data: NativeData,
     gpu_parts: dict,
-    pairs_global_idx: list[tuple[int, int]],
-    train_rows: np.ndarray,
-    eval_rows: np.ndarray,
-    *,
-    steps: int = 250,
-    lr: float = 1e-2,
-    seed: int = 0,
+    atoms_unseen: np.ndarray,
+    sim_tr: np.ndarray,
+    sim_0: np.ndarray,
+    df_test_oracle: dict,
+    seed: int,
 ) -> dict:
-    """Jointly distill each (teacher_a, teacher_b) pair -> 1 unmasked student RW atom.
-
-    Evaluated on disjoint eval_rows using IDENTICAL pool-total teacher energy denominator!
-    """
-    torch.manual_seed(seed)
-    m = len(pairs_global_idx)
-    d = data.r.shape[-1]
-    gh_tr, _ = gpu_parts["train"]
-    gh_ev, _ = gpu_parts["test_qry"]
-    h_tr = gh_tr.index_select(0, torch.as_tensor(train_rows, dtype=torch.long, device=data.device))  # [S, T, D]
-    h_ev = gh_ev.index_select(0, torch.as_tensor(eval_rows, dtype=torch.long, device=data.device))
-
-    ia = torch.tensor([p[0] for p in pairs_global_idx], dtype=torch.long, device=data.device)
-    ib = torch.tensor([p[1] for p in pairs_global_idx], dtype=torch.long, device=data.device)
-
-    with torch.no_grad():
-        y_tr = (
-            quick_gelu(torch.einsum("std,md->mst", h_tr, data.r[ia]) + data.b[ia][:, None, None])[..., None] * data.w[ia][:, None, None, :]
-            + quick_gelu(torch.einsum("std,md->mst", h_tr, data.r[ib]) + data.b[ib][:, None, None])[..., None] * data.w[ib][:, None, None, :]
-        )  # [M, S, T, D]
-        y_ev = (
-            quick_gelu(torch.einsum("std,md->mst", h_ev, data.r[ia]) + data.b[ia][:, None, None])[..., None] * data.w[ia][:, None, None, :]
-            + quick_gelu(torch.einsum("std,md->mst", h_ev, data.r[ib]) + data.b[ib][:, None, None])[..., None] * data.w[ib][:, None, None, :]
-        )
-        # Initialize student RW at mean-sum teacher (fair, task-blind)
-        r_init = 0.5 * (data.r[ia] + data.r[ib])
-        b_init = 0.5 * (data.b[ia] + data.b[ib])
-        w_init = data.w[ia] + data.w[ib]
-
-    r_s = nn.Parameter(r_init.clone())
-    b_s = nn.Parameter(b_init.clone())
-    w_s = nn.Parameter(w_init.clone())
-    opt = torch.optim.Adam([r_s, b_s, w_s], lr=lr)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.05)
-
-    for _st in range(steps):
-        opt.zero_grad(set_to_none=True)
-        g = quick_gelu(torch.einsum("std,md->mst", h_tr, r_s) + b_s[:, None, None])
-        pred = g[..., None] * w_s[:, None, None, :]
-        loss = (pred - y_tr).square().sum(dim=(1, 2, 3)).sum() / y_tr.square().sum().clamp_min(1e-12)
-        loss.backward()
-        opt.step()
-        sched.step()
-
-    with torch.no_grad():
-        g_ev = quick_gelu(torch.einsum("std,md->mst", h_ev, r_s) + b_s[:, None, None])
-        p_ev = g_ev[..., None] * w_s[:, None, None, :]
-        err_per = (p_ev - y_ev).square().sum(dim=(1, 2, 3))
-        tgt_per = y_ev.square().sum(dim=(1, 2, 3))
-        pool_rel = float((err_per.sum() / tgt_per.sum().clamp_min(1e-12)).item())
-        mean_pair_rel = float((err_per / tgt_per.clamp_min(1e-12)).mean().item())
-        cos_ev = F.cosine_similarity(p_ev.flatten(1), y_ev.flatten(1), dim=-1, eps=1e-8)
-        return {
-            "n_pairs": m,
-            "pool_total_rel_err": round(pool_rel, 5),
-            "mean_pair_rel_err": round(mean_pair_rel, 5),
-            "mean_pair_cos": round(float(cos_ev.mean().item()), 5),
-            "pool_teacher_energy": round(float(tgt_per.sum().item()), 3),
-        }
-
-
-def run_distillation_audit(data: NativeData, gpu_parts: dict, npz_path: Path, seed: int) -> dict:
-    """Intra-expert 2M->M and Cross-expert M+M->M unmasked joint native RW distillation."""
-    npz = np.load(npz_path)
-    gids = npz["atom_ids"]
-    kinds = npz["kinds"]
-    sim_tr = npz["z_trained_sim"]
-    sim_0 = npz["z_step0_sim"]
-    cp_cos = npz["common_probe_delta_cos"]
-    w_cos = npz["w_cos_diag"]
-    gid_to_loc = {int(g): i for i, g in enumerate(data.atom_ids)}
-    locs = np.asarray([gid_to_loc[int(g)] for g in gids], dtype=np.int64)
-
+    """48 -> 24 micro-distillation with teacher membership masks and EXACT fixed denominators."""
     rng = np.random.default_rng(seed)
-    # Use balanced physical pictures from train (distill) and test_qry (eval)
-    p_tr = data.parts["train"]
-    p_ev = data.parts["test_qry"]
-
-    def _sample_env_rows(part, envs, per_env=24):
-        rows = []
-        for e in envs:
-            cand = np.flatnonzero(part.env == e)
-            rows.extend(rng.choice(cand, min(per_env, len(cand)), replace=False).tolist())
-        return np.sort(np.asarray(rows, dtype=np.int64))
-
-    res = {}
-    # 1. Intra-Cars & Intra-MNIST (48 -> 24, identical teacher pool)
-    for name, k_id, env in (("intra_cars_2to1", 1, 0), ("intra_mnist_2to1", 2, 1)):
-        idx = np.flatnonzero(kinds == k_id)
-        m_cap = min(48, (len(idx) // 2) * 2)
-        if m_cap < 8:
-            continue
-        sub = idx[:m_cap]
-        tr_r = _sample_env_rows(p_tr, (env,), per_env=32)
-        ev_r = _sample_env_rows(p_ev, (env,), per_env=32)
-        schemes = {
-            "trained_z": _greedy_match_pairs(sim_tr[np.ix_(sub, sub)]),
-            "untrained_z0": _greedy_match_pairs(sim_0[np.ix_(sub, sub)]),
-            "random": [(int(a), int(b)) for a, b in rng.permutation(m_cap).reshape(-1, 2)],
-            "oracle_common_delta_ref": _greedy_match_pairs(cp_cos[np.ix_(sub, sub)]),
-        }
-        res[name] = {
-            "n_teachers": int(m_cap),
-            "n_students": int(m_cap // 2),
-            "results": {
-                sn: _distill_pair_batch(
-                    data, gpu_parts, [(int(locs[sub[i]]), int(locs[sub[j]])) for i, j in pr], tr_r, ev_r, steps=250, seed=seed + 1
-                )
-                for sn, pr in schemes.items()
-            },
-        }
-        print(
-            f"[distill {name}] "
-            + " | ".join(f"{sn}={v['pool_total_rel_err']:.4f}(cos={v['mean_pair_cos']:.4f})" for sn, v in res[name]["results"].items()),
-            flush=True,
-        )
-
-    # 2. Cross-expert Cars-priv + MNIST-priv -> unmasked shared student RW slots
+    kinds = data.kind[atoms_unseen]
     ic = np.flatnonzero(kinds == 1)
     im = np.flatnonzero(kinds == 2)
-    m_x = min(48, len(ic), len(im))
-    if m_x >= 8:
-        sc, sm = ic[:m_x], im[:m_x]
-        tr_r = _sample_env_rows(p_tr, (0, 1), per_env=24)
-        ev_r = _sample_env_rows(p_ev, (0, 1), per_env=24)
-        perm_m = rng.permutation(m_x)
-        schemes_x = {
-            "trained_z": _bipartite_match_pairs(sim_tr[np.ix_(sc, sm)]),
-            "untrained_z0": _bipartite_match_pairs(sim_0[np.ix_(sc, sm)]),
-            "random": [(i, int(perm_m[i])) for i in range(m_x)],
-            "native_w_cos_ref": _bipartite_match_pairs(w_cos[np.ix_(sc, sm)]),
-            "oracle_common_delta_ref": _bipartite_match_pairs(cp_cos[np.ix_(sc, sm)]),
+
+    p_tr = data.parts["train_ctx"]
+    p_ev = data.parts["test_qry"]
+    gh_tr, gf_tr = gpu_parts["train_ctx"]
+    gh_ev, gf_ev = gpu_parts["test_qry"]
+
+    def _pick_rows(part, envs, per_env):
+        out = []
+        for e in envs:
+            c = np.flatnonzero(part.env == e)
+            out.extend(rng.choice(c, min(per_env, len(c)), replace=False).tolist())
+        return np.sort(np.asarray(out, dtype=np.int64))
+
+    results = {}
+    # 1. Intra-Cars & Intra-MNIST (48 -> 24)
+    for name, idx_pool, env in (("intra_cars_48to24", ic, 0), ("intra_mnist_48to24", im, 1)):
+        m = min(48, (len(idx_pool) // 2) * 2)
+        if m < 8:
+            continue
+        sub = idx_pool[:m]
+        g_sub = atoms_unseen[sub]
+        tr_r = _pick_rows(p_tr, (env,), 32)
+        ev_r = _pick_rows(p_ev, (env,), 32)
+        h_tr = gh_tr.index_select(0, torch.as_tensor(tr_r, device=data.device))
+        f_tr = gf_tr.index_select(0, torch.as_tensor(tr_r, device=data.device))
+        e_tr = torch.as_tensor(p_tr.env[tr_r], dtype=torch.long, device=data.device)
+        h_ev = gh_ev.index_select(0, torch.as_tensor(ev_r, device=data.device))
+        f_ev = gf_ev.index_select(0, torch.as_tensor(ev_r, device=data.device))
+        e_ev = torch.as_tensor(p_ev.env[ev_r], dtype=torch.long, device=data.device)
+        ix_t = torch.as_tensor(g_sub, dtype=torch.long, device=data.device)
+        mask_t = torch.as_tensor(data.membership[:, g_sub], dtype=torch.bool, device=data.device)
+
+        d_sub = np.nan_to_num(df_test_oracle["d_func"][np.ix_(sub, sub)], nan=1e6)
+        v_sub = df_test_oracle["valid_bidir"][np.ix_(sub, sub)]
+        schemes = {
+            "trained_z": _greedy_match(sim_tr[np.ix_(sub, sub)]),
+            "untrained_z0": _greedy_match(sim_0[np.ix_(sub, sub)]),
+            "random": [(int(a), int(b)) for a, b in rng.permutation(m).reshape(-1, 2)],
+            "oracle_dfunc_ref": _greedy_match(-d_sub, valid=v_sub),
         }
-        res["cross_private_unmasked_shared"] = {
-            "n_teachers": int(2 * m_x),
-            "n_students": int(m_x),
-            "results": {
-                sn: _distill_pair_batch(
-                    data, gpu_parts, [(int(locs[sc[i]]), int(locs[sm[j]])) for i, j in pr], tr_r, ev_r, steps=250, seed=seed + 2
-                )
-                for sn, pr in schemes_x.items()
-            },
-        }
+        arm_out = {}
+        for sn, pr in schemes.items():
+            arm_out[sn] = _distill_masked_teachers_to_students(
+                h_tr, f_tr, e_tr, h_ev, f_ev, e_ev,
+                data.r[ix_t], data.b[ix_t], data.w[ix_t], mask_t, pr,
+                data.ln_weight, data.ln_bias, data.ln_eps,
+                steps=400, lr=1e-3, seed=seed + 11, optimize=True,
+            )
+        # Assert bit-exact fixed denominators across ALL 4 schemes!
+        den_p = [v["fixed_pool_teacher_energy"] for v in arm_out.values()]
+        den_s = [v["fixed_single_teacher_energy_sum"] for v in arm_out.values()]
+        assert max(den_p) - min(den_p) < 1e-4, f"pool denominator drift: {den_p}"
+        assert max(den_s) - min(den_s) < 1e-4, f"single denominator drift: {den_s}"
+        results[name] = {"n_teachers": int(m), "n_students": int(m // 2), "results": arm_out}
         print(
-            "[distill cross_private_unmasked_shared] "
-            + " | ".join(
-                f"{sn}={v['pool_total_rel_err']:.4f}(cos={v['mean_pair_cos']:.4f})"
-                for sn, v in res["cross_private_unmasked_shared"]["results"].items()
-            ),
+            f"[distill {name}] "
+            + " | ".join(f"{sn}: pool={v['pool_joint_rel_err']:.4f} pair_fix={v['sum_pair_err_over_fixed_single_energy']:.4f} cos={v['mean_pair_cos']:.4f}" for sn, v in arm_out.items()),
             flush=True,
         )
-    return res
+
+    # 2. Cross-private (24 Cars-priv + 24 MNIST-priv = 48 masked teachers -> 24 unmasked shared students)
+    mx = min(24, len(ic), len(im))
+    if mx >= 4:
+        sc, sm = ic[:mx], im[:mx]
+        sub = np.concatenate([sc, sm])
+        g_sub = atoms_unseen[sub]
+        tr_r = _pick_rows(p_tr, (0, 1), 24)
+        ev_r = _pick_rows(p_ev, (0, 1), 24)
+        h_tr = gh_tr.index_select(0, torch.as_tensor(tr_r, device=data.device))
+        f_tr = gf_tr.index_select(0, torch.as_tensor(tr_r, device=data.device))
+        e_tr = torch.as_tensor(p_tr.env[tr_r], dtype=torch.long, device=data.device)
+        h_ev = gh_ev.index_select(0, torch.as_tensor(ev_r, device=data.device))
+        f_ev = gf_ev.index_select(0, torch.as_tensor(ev_r, device=data.device))
+        e_ev = torch.as_tensor(p_ev.env[ev_r], dtype=torch.long, device=data.device)
+        ix_t = torch.as_tensor(g_sub, dtype=torch.long, device=data.device)
+        mask_t = torch.as_tensor(data.membership[:, g_sub], dtype=torch.bool, device=data.device)
+
+        d_cm = np.nan_to_num(df_test_oracle["d_func"][np.ix_(sc, sm)], nan=1e6)
+        v_cm = df_test_oracle["valid_bidir"][np.ix_(sc, sm)]
+        perm = rng.permutation(mx)
+        schemes_x = {
+            "trained_z": [(i, mx + j) for i, j in _bipartite_match(sim_tr[np.ix_(sc, sm)])],
+            "untrained_z0": [(i, mx + j) for i, j in _bipartite_match(sim_0[np.ix_(sc, sm)])],
+            "random": [(i, mx + int(perm[i])) for i in range(mx)],
+            "oracle_dfunc_ref": [(i, mx + j) for i, j in _bipartite_match(-d_cm, valid_ab=v_cm)],
+        }
+        arm_x = {}
+        for sn, pr in schemes_x.items():
+            arm_x[sn] = _distill_masked_teachers_to_students(
+                h_tr, f_tr, e_tr, h_ev, f_ev, e_ev,
+                data.r[ix_t], data.b[ix_t], data.w[ix_t], mask_t, pr,
+                data.ln_weight, data.ln_bias, data.ln_eps,
+                steps=400, lr=1e-3, seed=seed + 17, optimize=True,
+            )
+        den_p = [v["fixed_pool_teacher_energy"] for v in arm_x.values()]
+        den_s = [v["fixed_single_teacher_energy_sum"] for v in arm_x.values()]
+        assert max(den_p) - min(den_p) < 1e-4, f"cross pool denominator drift: {den_p}"
+        assert max(den_s) - min(den_s) < 1e-4, f"cross single denominator drift: {den_s}"
+        results["cross_private_48to24"] = {"n_teachers": int(2 * mx), "n_students": int(mx), "results": arm_x}
+        print(
+            "[distill cross_private_48to24] "
+            + " | ".join(f"{sn}: pool={v['pool_joint_rel_err']:.4f} pair_fix={v['sum_pair_err_over_fixed_single_energy']:.4f} cos={v['mean_pair_cos']:.4f}" for sn, v in arm_x.items()),
+            flush=True,
+        )
+    return results
 
 
-@torch.no_grad()
-def export_coordinates(model: DirectFunctionalModel, enc_step0: DirectFunctionEncoder, data: NativeData, gpu_parts: dict, count: int, batch_size: int, seed: int, out: Path) -> dict:
-    p = data.parts["train"]
+# ---------------------------------------------------------------------------
+# Self-Test
+# ---------------------------------------------------------------------------
+def run_selftest() -> None:
+    torch.manual_seed(0)
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    d, t, k_n, s_n = 768, 197, 16, 4
+
+    # 1. Encoder-only: permanent Delta == 0 => z == 0 even with random non-zero weights!
+    enc = DirectFunctionEncoder(d_model=d, tokens=t).to(dev).eval()
+    bn_cnt = sum(1 for m in enc.modules() if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d)))
+    assert bn_cnt == 0
+    h1 = torch.randn(2, 4, t, d, device=dev)
+    b1 = torch.randn(2, 4, t, d, device=dev)
+    h2 = torch.randn(2, 4, t, d, device=dev) * 10.0 + 5.0
+    b2 = torch.randn(2, 4, t, d, device=dev) * 10.0 - 3.0
+    z_zero1 = enc(Observation(h1, b1, torch.zeros_like(h1)))
+    z_zero2 = enc(Observation(h2, b2, torch.zeros_like(h2)))
+    zero_max = float(max(z_zero1.abs().max().item(), z_zero2.abs().max().item()))
+    assert zero_max == 0.0, f"background leak on zero delta: {zero_max}"
+
+    # Batch invariance & finite gradients
+    dl = torch.randn(4, 4, t, d, device=dev) * 0.03
+    h_b = torch.randn(4, 4, t, d, device=dev)
+    b_b = torch.randn(4, 4, t, d, device=dev)
+    zp = enc(Observation(h_b[:2], b_b[:2], dl[:2]))
+    z1 = enc(Observation(h_b[:1], b_b[:1], dl[:1]))
+    bi_err = float((zp[:1] - z1).abs().max().item())
+    assert bi_err < 1e-5
+    enc.train()
+    z_a = enc(Observation(h_b, b_b, dl))
+    z_c = enc(Observation(h_b, b_b, dl + torch.randn_like(dl) * 0.005))
+    d_fake = np.array([
+        [0.0, 0.2, 0.9, 1.2],
+        [0.2, 0.0, 0.8, 1.1],
+        [0.9, 0.8, 0.0, 0.3],
+        [1.2, 1.1, 0.3, 0.0],
+    ], dtype=np.float32)
+    v_fake = ~np.eye(4, dtype=bool)
+    loss, info = _batch_relation_loss(z_a, z_c, d_fake, v_fake, margin=0.05, consistency=0.05)
+    assert loss is not None and bool(torch.isfinite(loss))
+    loss.backward()
+    gn = math.sqrt(sum(float(p.grad.square().sum().item()) for p in enc.parameters() if p.grad is not None))
+    assert gn > 0
+
+    # 2. Exact rank-1 LayerNorm identity vs brute-force F.layer_norm (FP32 & FP64!)
+    rank1_errs = {}
+    for dt_name, dt, tol in (("fp32", torch.float32, 1e-5), ("fp64", torch.float64, 1e-12)):
+        g = torch.Generator(device=dev).manual_seed(123)
+        hs = torch.randn(s_n, t, d, device=dev, dtype=dt, generator=g)
+        fs = torch.randn(s_n, t, d, device=dev, dtype=dt, generator=g)
+        lw = (torch.randn(d, device=dev, dtype=dt, generator=g) * 0.2 + 1.0)
+        lb = torch.randn(d, device=dev, dtype=dt, generator=g) * 0.1
+        rs = torch.randn(k_n, d, device=dev, dtype=dt, generator=g) * 0.05
+        bs = torch.randn(k_n, device=dev, dtype=dt, generator=g) * 0.2
+        ws = torch.randn(k_n, d, device=dev, dtype=dt, generator=g) * 0.05
+        wc = ws - ws.mean(dim=-1, keepdim=True)
+        vs = lw[None, :] * wc
+        g22 = vs.square().sum(dim=-1)
+        e_fast, c_fast, cnt_fast = _rank1_ln_pairwise_on_anchor_states(
+            hs, fs, rs[0], bs[0], ws[0], rs, bs, vs, wc, g22, lw, lb, 1e-5, active_sq=0.01, k_chunk=7
+        )
+        # Brute force
+        eff_a = native_effect(hs, rs[0:1].expand(s_n, -1), bs[0:1].expand(s_n), ws[0:1].expand(s_n, -1))
+        bg_a = fs - eff_a
+        ln_bg = F.layer_norm(bg_a, (d,), lw, lb, 1e-5)
+        da = F.layer_norm(fs, (d,), lw, lb, 1e-5) - ln_bg
+        da_sq = da.flatten(1).square().sum(dim=1)
+        e_ref = torch.zeros(k_n, device=dev, dtype=dt)
+        c_ref = torch.zeros(k_n, device=dev, dtype=dt)
+        cnt_ref = torch.zeros(k_n, device=dev, dtype=torch.int64)
+        for j in range(k_n):
+            eb = native_effect(hs, rs[j:j+1].expand(s_n, -1), bs[j:j+1].expand(s_n), ws[j:j+1].expand(s_n, -1))
+            db = F.layer_norm(bg_a + eb, (d,), lw, lb, 1e-5) - ln_bg
+            db_sq = db.flatten(1).square().sum(dim=1)
+            ok = (da_sq >= 0.01) & (db_sq >= 0.01)
+            er = (db - da).flatten(1).square().sum(dim=1) / (da_sq + db_sq).clamp_min(1e-24)
+            cs = 1.0 - F.cosine_similarity(db.flatten(1), da.flatten(1), dim=-1, eps=1e-12)
+            e_ref[j] = er[ok].sum()
+            c_ref[j] = cs[ok].sum()
+            cnt_ref[j] = ok.sum()
+        assert torch.equal(cnt_fast, cnt_ref), f"{dt_name} count mismatch"
+        max_e = float((e_fast - e_ref).abs().max().item())
+        max_c = float((c_fast - c_ref).abs().max().item())
+        assert max_e < tol and max_c < tol, f"{dt_name} rank-1 error too big: e={max_e} c={max_c}"
+        rank1_errs[dt_name] = {"max_d_err": max_e, "max_cos_err": max_c}
+
+    # 3. Mandatory distillation positive controls + bipartite match signature check
+    pcs = _run_distillation_positive_controls(dev)
+    bm_res = _bipartite_match(np.array([[1.0, 0.2], [0.1, 0.9]]), valid_ab=np.ones((2, 2), dtype=bool))
+    assert bm_res == [(0, 0), (1, 1)], f"unexpected bipartite match: {bm_res}"
+
+    print(json.dumps({
+        "status": "PASS",
+        "device": str(dev),
+        "encoder_params": int(sum(p.numel() for p in enc.parameters())),
+        "zero_delta_max_z": zero_max,
+        "batch_invariance_max_abs": bi_err,
+        "train_step": {"loss": round(float(loss.detach()), 4), "grad_norm": round(gn, 4), **info},
+        "rank1_ln_identity": rank1_errs,
+        "bipartite_match_check": bm_res,
+        "distill_pos_controls": {k: {"pool_rel": v["pool_joint_rel_err"], "cos": v["pool_joint_cos"]} for k, v in pcs.items()},
+    }, indent=2), flush=True)
+
+
+# ---------------------------------------------------------------------------
+# Main Training Pipeline
+# ---------------------------------------------------------------------------
+def _pick_atoms(data: NativeData, min_ctx: int, min_qry: int, seed: int) -> tuple[dict, dict]:
     rng = np.random.default_rng(seed)
-    ids = np.asarray([a for a in range(len(data.atom_ids)) if active_image_count(p, a) >= count], dtype=np.int64)
-    missing = np.setdiff1d(np.arange(len(data.atom_ids)), ids)
-    if not len(ids):
-        return {"exported": 0, "unsupported_global_atom_ids": data.atom_ids[missing].tolist()}
-    rows = np.stack([choose_rows(p, int(a), count, rng) for a in ids])
-    zt, z0 = [], []
-    for s in range(0, len(ids), batch_size):
-        sl = slice(s, s + batch_size)
-        obs = _observe_gpu(data, gpu_parts, "train", ids[sl], rows[sl])
-        zt.append(model.encoder(obs).cpu())
-        z0.append(enc_step0(obs).cpu())
-    zt_all = torch.cat(zt)
-    z0_all = torch.cat(z0)
-    _save_pt(
-        out / "functional_coordinates.pt",
-        {
-            "z": zt_all,
-            "z_step0": z0_all,
-            "atom_ids": torch.from_numpy(data.atom_ids[ids]),
-            "kind": torch.from_numpy(data.kind[ids]),
-            "source_image_ids": torch.from_numpy(p.image[rows]),
-            "source_environment": torch.from_numpy(p.env[rows]),
-        },
-    )
-    return {
-        "exported": int(len(ids)),
-        "requested": int(len(data.atom_ids)),
-        "context_count": int(count),
-        "unsupported_count": int(len(missing)),
-        "max_unit_norm_error": float((zt_all.norm(dim=1) - 1).abs().max()),
-        "z_trained_stats": _coord_stats(zt_all),
-        "z_step0_stats": _coord_stats(z0_all),
-    }
+    tr, va, un = [], [], []
+    cov = {}
+    for k in (0, 1, 2):
+        pool = np.flatnonzero(data.kind == k)
+        good = np.asarray([
+            a for a in pool
+            if active_image_count(data.parts["train_ctx"], int(a)) >= min_ctx
+            and active_image_count(data.parts["train_qry"], int(a)) >= min_qry
+        ], dtype=np.int64)
+        cov[str(k)] = {"candidate": int(len(pool)), "eligible_train": int(len(good))}
+        if len(good) < 8:
+            raise RuntimeError(f"kind {k}: only {len(good)} eligible atoms")
+        order = rng.permutation(good)
+        nv = max(2, int(round(0.125 * len(order))))
+        nu = max(2, int(round(0.125 * len(order))))
+        va.extend(order[:nv].tolist())
+        un.extend(order[nv : nv + nu].tolist())
+        tr.extend(order[nv + nu :].tolist())
+    res = {k: rng.permutation(np.asarray(v, dtype=np.int64)) for k, v in (("train", tr), ("val", va), ("unseen", un))}
+    assert not (set(res["train"]) & set(res["val"]))
+    assert not (set(res["train"]) & set(res["unseen"]))
+    assert not (set(res["val"]) & set(res["unseen"]))
+    return res, cov
+
+
+def _balanced_subset(data: NativeData, atoms: np.ndarray, per_kind: int, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    out = []
+    for k in (0, 1, 2):
+        g = np.asarray([a for a in atoms if data.kind[a] == k], dtype=np.int64)
+        out.extend(rng.choice(g, min(len(g), per_kind), replace=False).tolist())
+    return np.asarray(out, dtype=np.int64)
 
 
 def run_train(args) -> Path:
@@ -1020,204 +1181,405 @@ def run_train(args) -> Path:
     _save_json(out / "config.json", vars(args))
     t0 = time.time()
 
-    data = build_native_data(args, device)
-    splits, coverage = atom_splits(data, 2 * args.context + args.query, args.seed + 1)
-    _save_json(
-        out / "splits.json",
-        {
-            "provenance": data.provenance,
-            "selected_atom_ids": data.atom_ids.tolist(),
-            "kind": data.kind.tolist(),
-            "splits_global_ids": {k: data.atom_ids[v].tolist() for k, v in splits.items()},
-            "train_coverage": coverage,
-            "threshold": data.threshold,
-        },
-    )
-    # Physical forward oracle already ran in build_native_data; save compact oracle.json
-    oracle = {"physical_forward_ablation": data.provenance["physical_forward_ablation_oracle"]}
-    _save_json(out / "oracle.json", oracle)
-    print(f"[data] ready in {time.time() - t0:.1f}s | splits={{k: len(v) for k, v in splits.items()}} -> "
-          f"train={len(splits['train'])} val={len(splits['val'])} unseen={len(splits['unseen'])}", flush=True)
+    # Run mandatory distillation positive controls upfront
+    pos_ctrl = _run_distillation_positive_controls(device)
+    print("[pos_ctrl] all 3 distillation positive controls passed (< 0.01)", flush=True)
 
-    # Cache train/val_ctx/val_qry on GPU for fast training (test_ctx/test_qry stay untouched until post-training!)
+    data = build_native_data(args, device)
+    # Split train partition into strictly disjoint train_ctx (2/3) & train_qry (1/3) by physical image ID
+    tr_ctx, tr_qry = _split_partition_by_physical_image(data.parts["train"], frac_a=2.0 / 3.0, seed=args.seed + 1)
+    data.parts["train_ctx"] = tr_ctx
+    data.parts["train_qry"] = tr_qry
+    assert not (set(tr_ctx.image.tolist()) & set(tr_qry.image.tolist()))
+
+    splits, cov = _pick_atoms(data, min_ctx=2 * args.context, min_qry=4, seed=args.seed + 2)
+    print(f"[data] ready in {time.time() - t0:.1f}s | train={len(splits['train'])} val={len(splits['val'])} unseen={len(splits['unseen'])} | cov={cov}", flush=True)
+    _save_json(out / "splits.json", {
+        "provenance": data.provenance,
+        "train_coverage": cov,
+        "splits_global_ids": {k: data.atom_ids[v].tolist() for k, v in splits.items()},
+        "threshold": data.threshold,
+    })
+    _save_json(out / "oracle.json", {"physical_forward_ablation": data.provenance["physical_forward_ablation_oracle"], "distill_pos_controls": pos_ctrl})
+
     gpu_parts = {
         k: (data.parts[k].h.to(device), data.parts[k].full.to(device))
-        for k in ("train", "val_ctx", "val_qry")
+        for k in ("train_ctx", "train_qry", "val_ctx", "val_qry")
     }
     mb = sum((h.numel() + f.numel()) * 4 for h, f in gpu_parts.values()) / (1024 ** 2)
-    print(f"[gpu_cache] train/val_ctx/val_qry = {mb:.1f} MiB on {device}", flush=True)
+    print(f"[gpu_cache] train_ctx/train_qry/val_ctx/val_qry = {mb:.1f} MiB on {device}", flush=True)
 
-    seen_val = _balanced_subset(data, splits["train"], args.eval_per_kind, args.seed + 3)
-    plans_val = {
-        "seen": eval_plan(data, seen_val, "val", args.context, args.query, args.seed + 4),
-        "unseen": eval_plan(data, splits["val"], "val", args.context, args.query, args.seed + 5),
+    # Pre-training scientific gate: check cross-image stability of D_func on splits["train"]!
+    print("[precheck] splitting train_qry into 2 disjoint physical-image halves to verify learnable D_func...", flush=True)
+    uniq_tq = np.unique(tr_qry.image)
+    rng_p = np.random.default_rng(args.seed + 5)
+    perm_tq = rng_p.permutation(uniq_tq)
+    h1_imgs = set(perm_tq[: len(perm_tq) // 2].tolist())
+    r_h1 = np.flatnonzero([int(x) in h1_imgs for x in tr_qry.image])
+    r_h2 = np.flatnonzero([int(x) not in h1_imgs for x in tr_qry.image])
+    pre_atoms = _balanced_subset(data, splits["train"], per_kind=64, seed=args.seed + 6)
+    df_h1 = compute_bidirectional_dfunc(data, gpu_parts, "train_qry", pre_atoms, allowed_rows=r_h1, q_max=6, min_co_count=2, seed=args.seed + 7)
+    df_h2 = compute_bidirectional_dfunc(data, gpu_parts, "train_qry", pre_atoms, allowed_rows=r_h2, q_max=6, min_co_count=2, seed=args.seed + 8)
+    both_v = df_h1["valid_bidir"] & df_h2["valid_bidir"]
+    ti, tj = np.triu_indices(len(pre_atoms), k=1)
+    bm = both_v[ti, tj]
+    retest_sp = _spearman(df_h1["d_func"][ti[bm], tj[bm]], df_h2["d_func"][ti[bm], tj[bm]]) if bm.sum() >= 3 else 0.0
+    # Cross-half triplet order consistency
+    h1_d, h2_d = df_h1["d_func"], df_h2["d_func"]
+    agree, tot = 0, 0
+    for i in range(len(pre_atoms)):
+        ev = np.flatnonzero(both_v[i])
+        if len(ev) < 3:
+            continue
+        for _ in range(10):
+            a, b = rng_p.choice(ev, 2, replace=False)
+            if abs(float(h1_d[i, a] - h1_d[i, b])) >= args.margin:
+                tot += 1
+                if (h1_d[i, a] - h1_d[i, b]) * (h2_d[i, a] - h2_d[i, b]) > 0:
+                    agree += 1
+    precheck = {
+        "n_precheck_atoms": int(len(pre_atoms)),
+        "half1_summary": _dfunc_summary(df_h1, data.kind[pre_atoms], margin=args.margin),
+        "retest_common_evidenced_pairs": int(bm.sum()),
+        "retest_spearman_dfunc": round(retest_sp, 4),
+        "retest_triplet_agreement": round(agree / max(1, tot), 4),
+        "retest_triplet_count": int(tot),
     }
+    _save_json(out / "teacher_relation_precheck.json", precheck)
+    print(f"[precheck] retest_pairs={precheck['retest_common_evidenced_pairs']} spearman={precheck['retest_spearman_dfunc']:+.4f} triplet_agree={precheck['retest_triplet_agreement']:.4f} (n={tot})", flush=True)
 
-    model = DirectFunctionalModel(
-        data.ln_weight,
-        data.ln_bias,
-        data.ln_eps,
-        tokens=data.parts["train"].h.shape[1],
-        width=args.width,
+    # Compute exact bidirectional D_func on splits["train"] using train_qry ONLY
+    print(f"[D_func train] computing exact bidirectional matrix for {len(splits['train'])} train atoms...", flush=True)
+    df_tr = compute_bidirectional_dfunc(
+        data, gpu_parts, "train_qry", splits["train"], q_max=args.dfunc_q, min_co_count=2, seed=args.seed + 10, log_every=256
+    )
+    tr_summary = _dfunc_summary(df_tr, data.kind[splits["train"]], margin=args.margin)
+    print(f"[D_func train] done in {df_tr['elapsed_s']}s | evidenced={tr_summary['all_pairs']['evidenced_frac']:.3f} "
+          f"cross_priv_ev={tr_summary['cross_private_cars_x_mnist'].get('evidenced_frac', 0.0):.3f} "
+          f"anchors_with_triplet={tr_summary['n_anchors_with_valid_triplet']}/{len(splits['train'])}", flush=True)
+
+    # Validation D_func on val_qry ONLY (strictly disjoint from val_ctx!)
+    val_seen_atoms = _balanced_subset(data, splits["train"], per_kind=32, seed=args.seed + 15)
+    df_val_seen = compute_bidirectional_dfunc(data, gpu_parts, "val_qry", val_seen_atoms, q_max=args.dfunc_q, min_co_count=2, seed=args.seed + 16)
+    df_val_unseen = compute_bidirectional_dfunc(data, gpu_parts, "val_qry", splits["val"], q_max=args.dfunc_q, min_co_count=2, seed=args.seed + 17)
+
+    # Build Encoder-only model (ZERO Decoder!)
+    encoder = DirectFunctionEncoder(
+        d_model=data.r.shape[-1],
+        tokens=data.parts["train_ctx"].h.shape[1],
+        key_dim=args.key_dim,
+        n_queries=args.n_queries,
+        set_width=args.set_width,
         sphere_dim=64,
-        cond_dim=args.cond_dim,
-        n_mem=args.n_mem,
-        n_layers=args.n_layers,
-        enc_heads=4,
-        dec_heads=8,
+        set_heads=8,
         delta_gain=args.delta_gain,
-        out_scale=args.out_scale,
     ).to(device)
-    # Persist exact Step-0 untrained encoder snapshot
-    enc_step0 = copy.deepcopy(model.encoder).eval()
+    enc_step0 = copy.deepcopy(encoder).eval()
     _save_pt(out / "untrained_step0_encoder.pt", {"state_dict": enc_step0.state_dict(), "seed": args.seed})
+    n_params = sum(p.numel() for p in encoder.parameters())
+    print(f"[model] ENCODER-ONLY DirectFunctionEncoder params={n_params/1e6:.2f}M (0 Decoder params!)", flush=True)
 
-    n_enc_p = sum(p.numel() for p in model.encoder.parameters())
-    n_dec_p = sum(p.numel() for p in model.observer.parameters())
-    print(f"[model] DirectFunctionEncoder={n_enc_p/1e6:.2f}M | ConditionalEffectPredictor={n_dec_p/1e6:.2f}M", flush=True)
+    # Eligible anchors inside splits["train"]
+    valid_anchors = np.asarray([
+        i for i in range(len(splits["train"]))
+        if int(df_tr["valid_bidir"][i].sum()) >= 2
+        and (float(df_tr["d_func"][i, df_tr["valid_bidir"][i]].max()) - float(df_tr["d_func"][i, df_tr["valid_bidir"][i]].min()) >= args.margin)
+    ], dtype=np.int64)
+    if len(valid_anchors) < 16:
+        raise RuntimeError(f"Only {len(valid_anchors)} valid anchors with triplets in train pool!")
+    print(f"[train] {len(valid_anchors)}/{len(splits['train'])} train anchors have valid close/far triplets (margin={args.margin})", flush=True)
 
-    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    total_steps = args.epochs * math.ceil(len(splits["train"]) / args.batch)
+    opt = torch.optim.AdamW(encoder.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    total_steps = args.epochs * math.ceil(len(valid_anchors) / args.batch_anchors)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, total_steps), eta_min=args.lr * 0.05)
 
+    rng = np.random.default_rng(args.seed + 20)
+    visits = np.zeros(len(splits["train"]), dtype=np.int64)
     best, best_ep = float("inf"), -1
-    rng = np.random.default_rng(args.seed + 6)
-    visits = np.zeros(len(data.atom_ids), dtype=np.int64)
     step = 0
-    history = []
+    tr_atoms_g = splits["train"]
+    tr_p = data.parts["train_ctx"]
 
     for epoch in range(1, args.epochs + 1):
-        model.train()
-        vals = []
-        order = rng.permutation(splits["train"])
-        for i in range(0, len(order), args.batch):
-            ids = order[i : i + args.batch]
-            oa, ob, oq = _fast_episode(data, gpu_parts, ids, args.context, args.query, rng)
+        encoder.train()
+        order = rng.permutation(valid_anchors)
+        ep_vals = []
+        for s in range(0, len(order), args.batch_anchors):
+            anc_b = order[s : s + args.batch_anchors]
+            uniq_loc, _trips = _sample_anchor_batch_triplets(anc_b, df_tr["d_func"], df_tr["valid_bidir"], args.margin, rng)
+            if len(uniq_loc) < 3:
+                continue
+            g_ids = tr_atoms_g[uniq_loc]
+            rows_a, rows_b = [], []
+            for a in g_ids:
+                sel = choose_rows(tr_p, int(a), 2 * args.context, rng)
+                rows_a.append(sel[: args.context])
+                rows_b.append(sel[args.context :])
+            oa = _observe_gpu(data, gpu_parts, "train_ctx", g_ids, np.stack(rows_a))
+            ob = _observe_gpu(data, gpu_parts, "train_ctx", g_ids, np.stack(rows_b))
+
             opt.zero_grad(set_to_none=True)
-            loss, det = train_objective(model, oa, ob, oq, consistency_weight=args.consistency)
+            z1, z2 = encoder(oa), encoder(ob)
+            d_sub = df_tr["d_func"][np.ix_(uniq_loc, uniq_loc)]
+            v_sub = df_tr["valid_bidir"][np.ix_(uniq_loc, uniq_loc)]
+            loss, det = _batch_relation_loss(z1, z2, d_sub, v_sub, args.margin, args.consistency)
+            if loss is None:
+                continue
             if not bool(torch.isfinite(loss)):
-                raise FloatingPointError(f"non-finite loss at epoch {epoch} batch {i}")
+                raise FloatingPointError(f"non-finite loss at epoch {epoch} batch {s}")
             loss.backward()
-            gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0, error_if_nonfinite=True)
+            gn = torch.nn.utils.clip_grad_norm_(encoder.parameters(), 2.0, error_if_nonfinite=True)
             opt.step()
             sched.step()
-            visits[ids] += 1
+            visits[anc_b] += 1
             step += 1
-            vals.append((len(ids), float(loss.detach()), float(det["prediction"]), float(det["same_view_cos"]), float(gn)))
+            ep_vals.append((float(loss.detach()), det["rel_loss"], det["same_cos"], det["triplet_acc"], float(gn)))
 
-        w = np.average(np.asarray(vals)[:, 1:], axis=0, weights=np.asarray(vals)[:, 0])
+        avg = np.mean(np.asarray(ep_vals), axis=0)
         entry = {
             "epoch": epoch,
             "step": step,
-            "train_loss": round(float(w[0]), 5),
-            "train_pred_loss": round(float(w[1]), 5),
-            "same_view_cos": round(float(w[2]), 5),
-            "grad_norm": round(float(w[3]), 4),
+            "train_loss": round(float(avg[0]), 5),
+            "train_rel_loss": round(float(avg[1]), 5),
+            "same_view_cos": round(float(avg[2]), 5),
+            "train_triplet_acc": round(float(avg[3]), 4),
+            "grad_norm": round(float(avg[4]), 4),
             "lr": opt.param_groups[0]["lr"],
             "elapsed_s": round(time.time() - t0, 1),
         }
         if epoch == 1 or epoch % args.eval_every == 0 or epoch == args.epochs:
-            vr = {}
-            for k, pl in plans_val.items():
-                vr[k], _, _ = evaluate_plan(model, data, gpu_parts, pl, "val", args.eval_batch)
-            score = float(np.mean([vr[k]["overall"]["rel"] for k in ("seen", "unseen")]))
-            entry["val_score_rel"] = round(score, 5)
-            entry["val_seen"] = vr["seen"]
-            entry["val_unseen"] = vr["unseen"]
+            k_vs, z_vs, za_vs, zb_vs = _encode_atoms_from_part(encoder, data, gpu_parts, "val_ctx", val_seen_atoms, args.context, args.seed + 30)
+            k_vu, z_vu, za_vu, zb_vu = _encode_atoms_from_part(encoder, data, gpu_parts, "val_ctx", splits["val"], args.context, args.seed + 31)
+            # Align indices in case any val atom was skipped (rare)
+            def _align(df_orig, orig_atoms, kept):
+                idx = np.searchsorted(orig_atoms, kept) if np.all(np.diff(orig_atoms) > 0) else np.asarray([int(np.flatnonzero(orig_atoms == x)[0]) for x in kept])
+                return {"d_func": df_orig["d_func"][np.ix_(idx, idx)], "valid_bidir": df_orig["valid_bidir"][np.ix_(idx, idx)]}
+
+            vs_m = _eval_relation_metrics(z_vs, za_vs, zb_vs, _align(df_val_seen, val_seen_atoms, k_vs), data.kind[k_vs], args.margin, args.seed + 32)
+            vu_m = _eval_relation_metrics(z_vu, za_vu, zb_vu, _align(df_val_unseen, splits["val"], k_vu), data.kind[k_vu], args.margin, args.seed + 33)
+            score = 0.5 * (vs_m["relation_loss"] + vu_m["relation_loss"])
+            entry["val_score_rel_loss"] = round(score, 5)
+            entry["val_seen"] = vs_m
+            entry["val_unseen"] = vu_m
             if score < best:
                 best, best_ep = score, epoch
-                _save_pt(
-                    out / "best.pt",
-                    {
-                        "state_dict": model.state_dict(),
-                        "epoch": epoch,
-                        "val_score": score,
-                        "config": vars(args),
-                        "dictionary_reference": data.provenance["dictionary_ckpt"],
-                    },
-                )
+                _save_pt(out / "best.pt", {
+                    "state_dict": encoder.state_dict(),
+                    "epoch": epoch,
+                    "val_score_rel_loss": score,
+                    "config": vars(args),
+                    "dictionary_reference": data.provenance["dictionary_ckpt"],
+                })
             print(
-                f"[F2] ep {epoch:3d}/{args.epochs} ({entry['elapsed_s']:5.1f}s) | tr={w[0]:.4f} same={w[2]:.4f} gn={w[3]:.2f} | "
-                f"seen rel={vr['seen']['overall']['rel']:.4f} cos={vr['seen']['overall']['cos']:.4f} z={vr['seen']['coord_cos_descriptive']['median']:.3f} | "
-                f"unseen rel={vr['unseen']['overall']['rel']:.4f} cos={vr['unseen']['overall']['cos']:.4f} z={vr['unseen']['coord_cos_descriptive']['median']:.3f} | best={best:.4f}",
+                f"[F3] ep {epoch:3d}/{args.epochs} ({entry['elapsed_s']:5.1f}s) | tr={avg[0]:.4f} acc={avg[3]:.3f} same={avg[2]:.3f} | "
+                f"seen loss={vs_m['relation_loss']:.4f} acc={vs_m['triplet_acc']:.3f} sp={vs_m['all_pairs'].get('spearman_neg_dfunc', 0):+.3f} "
+                f"xp={vs_m['cross_private_cars_x_mnist'].get('spearman_neg_dfunc', 0):+.3f} | "
+                f"unseen loss={vu_m['relation_loss']:.4f} acc={vu_m['triplet_acc']:.3f} sp={vu_m['all_pairs'].get('spearman_neg_dfunc', 0):+.3f} "
+                f"xp={vu_m['cross_private_cars_x_mnist'].get('spearman_neg_dfunc', 0):+.3f} z={vu_m['coord_cos']['median']:.3f} | best={best:.4f}",
                 flush=True,
             )
-        history.append(entry)
         with (out / "history.jsonl").open("a") as fp:
             fp.write(json.dumps(entry, allow_nan=False) + "\n")
 
-    # Reload best checkpoint BEFORE touching held-out test partitions!
+    # Reload best checkpoint BEFORE screening held-out test partitions!
     ckpt = torch.load(out / "best.pt", map_location=device, weights_only=True)
-    model.load_state_dict(ckpt["state_dict"])
-    model.eval()
-    print(f"[best] reloaded epoch {best_ep} (val_score_rel={best:.4f}); now screening held-out test sets...", flush=True)
+    encoder.load_state_dict(ckpt["state_dict"])
+    return _evaluate_and_finalize(
+        args, out, device, data, gpu_parts, splits, cov, pos_ctrl, precheck, tr_summary,
+        valid_anchors, visits, encoder, enc_step0, n_params, best_ep, best, t0,
+    )
+
+
+def _evaluate_and_finalize(
+    args,
+    out: Path,
+    device: torch.device,
+    data: NativeData,
+    gpu_parts: dict,
+    splits: dict,
+    cov: dict,
+    pos_ctrl: dict,
+    precheck: dict,
+    tr_summary: dict,
+    valid_anchors: np.ndarray,
+    visits: np.ndarray | None,
+    encoder: DirectFunctionEncoder,
+    enc_step0: DirectFunctionEncoder,
+    n_params: int,
+    best_ep: int,
+    best: float,
+    t0: float,
+    train_elapsed_s: float | None = None,
+) -> Path:
+    encoder.eval()
+    enc_step0.eval()
+    print(f"[best] reloaded epoch {best_ep} (val_score_rel_loss={best:.4f}); now screening blind test sets...", flush=True)
 
     for s in ("test_ctx", "test_qry"):
         screen_active(data, s, args.screen_images, args.screen_atoms)
         gpu_parts[s] = (data.parts[s].h.to(device), data.parts[s].full.to(device))
 
-    test_seen_atoms = _balanced_subset(data, splits["train"], args.test_seen_per_kind, args.seed + 101)
-    plans_test = {
-        "seen": eval_plan(data, test_seen_atoms, "test", args.context, args.query, args.seed + 102),
-        "unseen": eval_plan(data, splits["unseen"], "test", args.context, args.query, args.seed + 103),
-    }
-    test_reports, per_atom_eval, neighbor_audits = {}, {}, {}
-    for k in ("seen", "unseen"):
-        pl = plans_test[k]
-        rep_k, z_k, recs_k = evaluate_plan(model, data, gpu_parts, pl, "test", args.eval_batch)
-        test_reports[k] = rep_k
-        per_atom_eval[f"test_{k}"] = recs_k
-        if z_k is not None:
-            _save_pt(
-                out / f"test_coordinates_{k}.pt",
-                {
-                    "z": z_k.cpu(),
-                    "atom_ids": torch.from_numpy(data.atom_ids[pl["atoms"]]),
-                    "kind": torch.from_numpy(data.kind[pl["atoms"]]),
-                    "context_image_ids": torch.from_numpy(
-                        data.parts["test_ctx"].image[np.concatenate([np.stack(pl["a"]), np.stack(pl["b"])], axis=1)]
-                    ),
-                    "query_image_ids": torch.from_numpy(data.parts["test_qry"].image[np.stack(pl["q"])]),
-                },
-            )
-            neighbor_audits[k] = build_neighbor_matrices_and_audit(
-                model, enc_step0, data, gpu_parts, pl, "test", args.seed + 200 + (0 if k == "seen" else 1),
-                out / f"neighbor_matrices_test_{k}.npz",
-            )
+    # Blind test evaluation: trained vs untrained Step-0 on BOTH seen and unseen pools
+    test_seen_atoms = _balanced_subset(data, splits["train"], per_kind=32, seed=args.seed + 101)
+    test_audits, per_atom_eval = {}, {}
+    test_unseen_bundle = None
+    for name, atoms_p in (("seen", test_seen_atoms), ("unseen", splits["unseen"])):
+        df_te = compute_bidirectional_dfunc(data, gpu_parts, "test_qry", atoms_p, q_max=args.dfunc_q, min_co_count=2, seed=args.seed + 110)
+        kt, zt, zat, zbt = _encode_atoms_from_part(encoder, data, gpu_parts, "test_ctx", atoms_p, args.context, args.seed + 111)
+        k0, z0, za0, zb0 = _encode_atoms_from_part(enc_step0, data, gpu_parts, "test_ctx", atoms_p, args.context, args.seed + 111)
+        assert np.array_equal(kt, k0)
+        pos = np.asarray([int(np.flatnonzero(atoms_p == x)[0]) for x in kt])
+        df_al = {"d_func": df_te["d_func"][np.ix_(pos, pos)], "valid_bidir": df_te["valid_bidir"][np.ix_(pos, pos)]}
+        m_tr = _eval_relation_metrics(zt, zat, zbt, df_al, data.kind[kt], args.margin, args.seed + 112)
+        m_0 = _eval_relation_metrics(z0, za0, zb0, df_al, data.kind[kt], args.margin, args.seed + 112)
+        sim_tr = (zt @ zt.T).cpu().numpy()
+        sim_0 = (z0 @ z0.T).cpu().numpy()
+        np.savez_compressed(
+            out / f"neighbor_matrices_test_{name}.npz",
+            atom_ids=data.atom_ids[kt],
+            kinds=data.kind[kt],
+            z_trained_sim=sim_tr.astype(np.float32),
+            z_step0_sim=sim_0.astype(np.float32),
+            d_func=df_al["d_func"].astype(np.float32),
+            valid_bidir=df_al["valid_bidir"],
+        )
+        _save_pt(out / f"test_coordinates_{name}.pt", {
+            "z": zt.cpu(), "z_step0": z0.cpu(), "atom_ids": torch.from_numpy(data.atom_ids[kt]), "kind": torch.from_numpy(data.kind[kt])
+        })
+        test_audits[name] = {
+            "requested": int(len(atoms_p)), "evaluated": int(len(kt)),
+            "dfunc_summary": _dfunc_summary(df_al, data.kind[kt], margin=args.margin),
+            "trained": m_tr, "untrained_step0": m_0,
+        }
+        per_atom_eval[f"test_{name}"] = [
+            {"global_atom_id": int(data.atom_ids[kt[i]]), "kind": int(data.kind[kt[i]]), "context_cos": float((zat[i] * zbt[i]).sum().item())}
+            for i in range(len(kt))
+        ]
+        if name == "unseen":
+            test_unseen_bundle = (kt, sim_tr, sim_0, df_al)
 
-    shared_transfer = shared_transfer_audit(model, data, gpu_parts, splits["unseen"], args.context, args.query, args.seed + 113)
-    per_atom_eval["shared_cross_environment"] = shared_transfer.pop("records", [])
-    distill_audit = run_distillation_audit(data, gpu_parts, out / "neighbor_matrices_test_unseen.npz", args.seed + 301)
-    exported = export_coordinates(model, enc_step0, data, gpu_parts, args.export_context, args.eval_batch, args.seed + 112, out)
+    # Micro-distillation on blind test_unseen (48 -> 24, teacher membership masks + fixed denominators)
+    kt_u, sim_tr_u, sim_0_u, df_u = test_unseen_bundle
+    distill = run_micro_distillation_suite(data, gpu_parts, kt_u, sim_tr_u, sim_0_u, df_u, args.seed + 201)
 
+    # Export full dictionary sample coordinates from train_ctx
+    all_tr_pool = np.arange(len(data.atom_ids), dtype=np.int64)
+    ke, ze, _, _ = _encode_atoms_from_part(encoder, data, gpu_parts, "train_ctx", all_tr_pool, args.context, args.seed + 301)
+    _, ze0, _, _ = _encode_atoms_from_part(enc_step0, data, gpu_parts, "train_ctx", all_tr_pool, args.context, args.seed + 301)
+    _save_pt(out / "functional_coordinates.pt", {
+        "z": ze.cpu(), "z_step0": ze0.cpu(), "atom_ids": torch.from_numpy(data.atom_ids[ke]), "kind": torch.from_numpy(data.kind[ke])
+    })
     _save_json(out / "per_atom_evaluation.json", per_atom_eval)
+
+    elapsed = round(time.time() - t0, 2)
     report = {
-        "method": "Direct decoupled conditional functional learning: G_psi(H_q, z_k) -> E_hat -> frozen exact LN",
+        "method": "Encoder-only change-driven Attention + exact bidirectional controlled-replacement D_func ranking + consistency",
         "config": vars(args),
-        "physical_forward_ablation": oracle["physical_forward_ablation"],
-        "train_coverage": coverage,
-        "train_visits_summary": {
-            "n_train": int(len(splits["train"])),
-            "min": int(visits[splits["train"]].min()),
-            "max": int(visits[splits["train"]].max()),
-        },
-        "best_epoch": best_ep,
-        "best_validation_score_rel": round(best, 5),
-        "zero_prediction_is_rel_1": True,
-        "test": test_reports,
-        "shared_cross_environment": shared_transfer,
-        "neighborhood_audits": neighbor_audits,
-        "joint_rw_distillation_on_blind_unseen": distill_audit,
-        "coordinate_export": exported,
-        "elapsed_seconds": round(time.time() - t0, 2),
+        "encoder_params": int(n_params),
+        "decoder_params": 0,
+        "physical_forward_ablation": data.provenance["physical_forward_ablation_oracle"],
+        "distill_positive_controls": pos_ctrl,
+        "teacher_relation_precheck": precheck,
+        "train_dfunc_summary": tr_summary,
+        "train_coverage": cov,
+        "train_visits_summary": (
+            {"n_valid_anchors": int(len(valid_anchors)), "min": int(visits[valid_anchors].min()), "max": int(visits[valid_anchors].max())}
+            if visits is not None
+            else {"n_valid_anchors": int(len(valid_anchors)), "note": "finalized_from_saved_checkpoint"}
+        ),
+        "best_epoch": int(best_ep),
+        "best_val_score_rel_loss": round(float(best), 5),
+        "test": test_audits,
+        "micro_distillation_48to24": distill,
+        "coordinate_export": {"exported": int(len(ke)), "requested": int(len(data.atom_ids)), "z_trained_stats": _coord_stats(ze), "z_step0_stats": _coord_stats(ze0)},
+        "train_elapsed_s": round(float(train_elapsed_s), 2) if train_elapsed_s is not None else elapsed,
+        "finalize_elapsed_s": elapsed,
+        "elapsed_seconds": elapsed,
     }
     _save_json(out / "report.json", report)
-    print(f"Saved direct_functional artifacts to {out} in {report['elapsed_seconds']}s", flush=True)
+    print(f"Saved Encoder-only artifacts to {out} in {report['elapsed_seconds']}s", flush=True)
     return out
 
 
+def run_finalize(cli_args) -> Path:
+    t0 = time.time()
+    out = Path(cli_args.output)
+    cfg = json.loads((out / "config.json").read_text())
+    cfg["device"] = cli_args.device
+    cfg["output"] = str(out)
+    args = argparse.Namespace(**cfg)
+
+    oracle_j = json.loads((out / "oracle.json").read_text())
+    pos_ctrl = oracle_j["distill_pos_controls"]
+    precheck = json.loads((out / "teacher_relation_precheck.json").read_text())
+    saved_splits = json.loads((out / "splits.json").read_text())
+    history = [json.loads(line) for line in (out / "history.jsonl").read_text().splitlines() if line.strip()]
+    assert len(history) == args.epochs, f"expected {args.epochs} history entries, got {len(history)}"
+    train_elapsed_s = float(history[-1]["elapsed_s"])
+
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(args.seed)
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    torch.set_float32_matmul_precision("highest")
+
+    device = torch.device(args.device)
+    data = build_native_data(args, device)
+    tr_ctx, tr_qry = _split_partition_by_physical_image(data.parts["train"], frac_a=2.0 / 3.0, seed=args.seed + 1)
+    data.parts["train_ctx"] = tr_ctx
+    data.parts["train_qry"] = tr_qry
+    assert not (set(tr_ctx.image.tolist()) & set(tr_qry.image.tolist()))
+
+    splits, cov = _pick_atoms(data, min_ctx=2 * args.context, min_qry=4, seed=args.seed + 2)
+    for k in ("train", "val", "unseen"):
+        got_ids = data.atom_ids[splits[k]].tolist()
+        exp_ids = saved_splits["splits_global_ids"][k]
+        assert got_ids == exp_ids, f"split mismatch on {k}: len {len(got_ids)} vs {len(exp_ids)}"
+    print(f"[finalize] exact splits.json match verified for train/val/unseen ({len(splits['train'])}/{len(splits['val'])}/{len(splits['unseen'])})", flush=True)
+
+    gpu_parts = {
+        k: (data.parts[k].h.to(device), data.parts[k].full.to(device))
+        for k in ("train_ctx", "train_qry", "val_ctx", "val_qry")
+    }
+    df_tr = compute_bidirectional_dfunc(
+        data, gpu_parts, "train_qry", splits["train"], q_max=args.dfunc_q, min_co_count=2, seed=args.seed + 10, log_every=512
+    )
+    tr_summary = _dfunc_summary(df_tr, data.kind[splits["train"]], margin=args.margin)
+    valid_anchors = np.asarray([
+        i for i in range(len(splits["train"]))
+        if int(df_tr["valid_bidir"][i].sum()) >= 2
+        and (float(df_tr["d_func"][i, df_tr["valid_bidir"][i]].max()) - float(df_tr["d_func"][i, df_tr["valid_bidir"][i]].min()) >= args.margin)
+    ], dtype=np.int64)
+
+    encoder = DirectFunctionEncoder(
+        d_model=data.r.shape[-1],
+        tokens=data.parts["train_ctx"].h.shape[1],
+        key_dim=args.key_dim,
+        n_queries=args.n_queries,
+        set_width=args.set_width,
+        sphere_dim=64,
+        set_heads=8,
+        delta_gain=args.delta_gain,
+    ).to(device)
+    enc_step0 = copy.deepcopy(encoder).eval()
+    ckpt0 = torch.load(out / "untrained_step0_encoder.pt", map_location=device, weights_only=True)
+    enc_step0.load_state_dict(ckpt0["state_dict"])
+    ckpt = torch.load(out / "best.pt", map_location=device, weights_only=True)
+    encoder.load_state_dict(ckpt["state_dict"])
+    n_params = sum(p.numel() for p in encoder.parameters())
+    best_ep = int(ckpt["epoch"])
+    best = float(ckpt["val_score_rel_loss"])
+
+    return _evaluate_and_finalize(
+        args, out, device, data, gpu_parts, splits, cov, pos_ctrl, precheck, tr_summary,
+        valid_anchors, None, encoder, enc_step0, n_params, best_ep, best, t0, train_elapsed_s=train_elapsed_s,
+    )
+
+
 def main() -> None:
-    p = argparse.ArgumentParser(description="Clean mainline decoupled conditional functional learning")
+    p = argparse.ArgumentParser(description="Encoder-only spherical functional space learning")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("selftest")
     r = sub.add_parser("train")
@@ -1226,37 +1588,37 @@ def main() -> None:
     r.add_argument("--output", required=True)
     r.add_argument("--device", default="cuda")
     r.add_argument("--layer", type=int, default=10)
-    r.add_argument("--seed", type=int, default=1042)
-    r.add_argument("--max-shared", type=int, default=256)
-    r.add_argument("--max-private", type=int, default=512)
-    r.add_argument("--train-images", type=int, default=160)
+    r.add_argument("--seed", type=int, default=2042)
+    r.add_argument("--max-shared", type=int, default=384)
+    r.add_argument("--max-private", type=int, default=832)
+    r.add_argument("--train-images", type=int, default=192)
     r.add_argument("--val-images", type=int, default=64)
     r.add_argument("--test-images", type=int, default=64)
     r.add_argument("--active-threshold", type=float, default=0.15)
     r.add_argument("--context", type=int, default=4)
-    r.add_argument("--query", type=int, default=4)
-    r.add_argument("--export-context", type=int, default=16)
-    r.add_argument("--batch", type=int, default=16)
-    r.add_argument("--eval-batch", type=int, default=8)
-    r.add_argument("--epochs", type=int, default=120)
+    r.add_argument("--dfunc-q", type=int, default=8)
+    r.add_argument("--margin", type=float, default=0.05)
+    r.add_argument("--batch-anchors", type=int, default=8)
+    r.add_argument("--epochs", type=int, default=100)
     r.add_argument("--lr", type=float, default=3e-4)
     r.add_argument("--weight-decay", type=float, default=1e-4)
     r.add_argument("--consistency", type=float, default=0.05)
-    r.add_argument("--width", type=int, default=128)
-    r.add_argument("--cond-dim", type=int, default=256)
-    r.add_argument("--n-mem", type=int, default=4)
-    r.add_argument("--n-layers", type=int, default=2)
+    r.add_argument("--key-dim", type=int, default=128)
+    r.add_argument("--n-queries", type=int, default=8)
+    r.add_argument("--set-width", type=int, default=256)
     r.add_argument("--delta-gain", type=float, default=32.0)
-    r.add_argument("--out-scale", type=float, default=0.05)
     r.add_argument("--capture-batch", type=int, default=1)
     r.add_argument("--screen-images", type=int, default=4)
     r.add_argument("--screen-atoms", type=int, default=32)
     r.add_argument("--eval-every", type=int, default=5)
-    r.add_argument("--eval-per-kind", type=int, default=32)
-    r.add_argument("--test-seen-per-kind", type=int, default=32)
+    f = sub.add_parser("finalize")
+    f.add_argument("--output", required=True)
+    f.add_argument("--device", default="cuda")
     args = p.parse_args()
     if args.command == "selftest":
         run_selftest()
+    elif args.command == "finalize":
+        run_finalize(args)
     else:
         run_train(args)
 

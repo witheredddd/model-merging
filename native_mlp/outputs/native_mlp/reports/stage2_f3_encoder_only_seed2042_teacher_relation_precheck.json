@@ -1,0 +1,111 @@
+{
+  "n_precheck_atoms": 192,
+  "half1_summary": {
+    "n_atoms": 192,
+    "n_anchors_with_valid_triplet": 98,
+    "all_pairs": {
+      "n_pairs": 18336,
+      "n_evidenced": 18331,
+      "evidenced_frac": 0.9997,
+      "mean": 0.9999,
+      "std": 0.0099,
+      "q01_05_10_25_50_75_90_95": [
+        0.9774,
+        0.9873,
+        0.9916,
+        0.9967,
+        1.0,
+        1.0033,
+        1.0082,
+        1.0121
+      ],
+      "frac_lt_0_5": 0.0001,
+      "frac_lt_0_8": 0.0001,
+      "frac_lt_0_9": 0.0001
+    },
+    "shared_internal": {
+      "n_pairs": 2016,
+      "n_evidenced": 2016,
+      "evidenced_frac": 1.0,
+      "mean": 0.9999,
+      "std": 0.0072,
+      "q01_05_10_25_50_75_90_95": [
+        0.9794,
+        0.9893,
+        0.9924,
+        0.9969,
+        1.0,
+        1.003,
+        1.0074,
+        1.0105
+      ],
+      "frac_lt_0_5": 0.0,
+      "frac_lt_0_8": 0.0,
+      "frac_lt_0_9": 0.0
+    },
+    "cars_priv_internal": {
+      "n_pairs": 2016,
+      "n_evidenced": 2016,
+      "evidenced_frac": 1.0,
+      "mean": 0.9999,
+      "std": 0.0079,
+      "q01_05_10_25_50_75_90_95": [
+        0.9783,
+        0.987,
+        0.9914,
+        0.9968,
+        1.0,
+        1.0032,
+        1.0085,
+        1.0123
+      ],
+      "frac_lt_0_5": 0.0,
+      "frac_lt_0_8": 0.0,
+      "frac_lt_0_9": 0.0
+    },
+    "mnist_priv_internal": {
+      "n_pairs": 2016,
+      "n_evidenced": 2012,
+      "evidenced_frac": 0.998,
+      "mean": 1.0001,
+      "std": 0.0084,
+      "q01_05_10_25_50_75_90_95": [
+        0.9752,
+        0.986,
+        0.9908,
+        0.9963,
+        1.0002,
+        1.0039,
+        1.0092,
+        1.0133
+      ],
+      "frac_lt_0_5": 0.0,
+      "frac_lt_0_8": 0.0,
+      "frac_lt_0_9": 0.0
+    },
+    "cross_private_cars_x_mnist": {
+      "n_pairs": 4096,
+      "n_evidenced": 4095,
+      "evidenced_frac": 0.9998,
+      "mean": 0.9997,
+      "std": 0.0156,
+      "q01_05_10_25_50_75_90_95": [
+        0.9764,
+        0.9861,
+        0.9906,
+        0.9965,
+        0.9999,
+        1.0035,
+        1.0088,
+        1.0129
+      ],
+      "frac_lt_0_5": 0.0002,
+      "frac_lt_0_8": 0.0002,
+      "frac_lt_0_9": 0.0002
+    }
+  },
+  "retest_common_evidenced_pairs": 18329,
+  "retest_spearman_dfunc": 0.9696,
+  "retest_triplet_agreement": 0.0,
+  "retest_triplet_count": 0
+}

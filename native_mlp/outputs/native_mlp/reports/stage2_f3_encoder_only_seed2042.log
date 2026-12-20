@@ -1,0 +1,67 @@
+[pos_ctrl] all 3 distillation positive controls passed (< 0.01)
+[capture] Stage-1 checkpoint: /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_cars_mnist.pt
+[capture] cars / train: 384 physical pictures
+[capture] cars / val_ctx: 128 physical pictures
+[capture] cars / val_qry: 128 physical pictures
+[capture] cars / test_ctx: 128 physical pictures
+[capture] cars / test_qry: 128 physical pictures
+[capture] mnist / train: 384 physical pictures
+[capture] mnist / val_ctx: 128 physical pictures
+[capture] mnist / val_qry: 128 physical pictures
+[capture] mnist / test_ctx: 128 physical pictures
+[capture] mnist / test_qry: 128 physical pictures
+[screen] exact native activation: train
+[screen] exact native activation: val_ctx
+[screen] exact native activation: val_qry
+[data] ready in 51.3s | train=1536 val=256 unseen=256 | cov={'0': {'candidate': 384, 'eligible_train': 384}, '1': {'candidate': 832, 'eligible_train': 832}, '2': {'candidate': 832, 'eligible_train': 832}}
+[gpu_cache] train_ctx/train_qry/val_ctx/val_qry = 1477.5 MiB on cuda
+[precheck] splitting train_qry into 2 disjoint physical-image halves to verify learnable D_func...
+[precheck] retest_pairs=18329 spearman=+0.9696 triplet_agree=0.0000 (n=0)
+[D_func train] computing exact bidirectional matrix for 1536 train atoms...
+  [D_func train_qry] 256/1536 anchors (0.6s)
+  [D_func train_qry] 512/1536 anchors (1.2s)
+  [D_func train_qry] 768/1536 anchors (1.8s)
+  [D_func train_qry] 1024/1536 anchors (2.4s)
+  [D_func train_qry] 1280/1536 anchors (3.0s)
+  [D_func train_qry] 1536/1536 anchors (3.6s)
+[D_func train] done in 3.67s | evidenced=1.000 cross_priv_ev=1.000 anchors_with_triplet=1323/1536
+[model] ENCODER-ONLY DirectFunctionEncoder params=2.80M (0 Decoder params!)
+[train] 1323/1536 train anchors have valid close/far triplets (margin=0.05)
+[F3] ep   1/100 ( 61.1s) | tr=0.6268 acc=0.660 same=0.886 | seen loss=0.7376 acc=0.524 sp=+0.085 xp=+0.091 | unseen loss=0.6860 acc=0.592 sp=+0.064 xp=+0.057 z=0.037 | best=0.7118
+[F3] ep   5/100 ( 84.8s) | tr=0.5653 acc=0.733 same=0.917 | seen loss=0.5597 acc=0.748 sp=+0.096 xp=+0.113 | unseen loss=0.6019 acc=0.680 sp=+0.081 xp=+0.080 z=0.022 | best=0.5808
+[F3] ep  10/100 (119.4s) | tr=0.5383 acc=0.766 same=0.941 | seen loss=0.6440 acc=0.612 sp=+0.101 xp=+0.095 | unseen loss=0.5919 acc=0.680 sp=+0.096 xp=+0.099 z=0.031 | best=0.5808
+[F3] ep  15/100 (155.3s) | tr=0.5076 acc=0.799 same=0.951 | seen loss=0.5613 acc=0.755 sp=+0.120 xp=+0.111 | unseen loss=0.5679 acc=0.752 sp=+0.095 xp=+0.090 z=0.019 | best=0.5646
+[F3] ep  20/100 (191.2s) | tr=0.5011 acc=0.814 same=0.962 | seen loss=0.5885 acc=0.714 sp=+0.112 xp=+0.091 | unseen loss=0.5090 acc=0.872 sp=+0.097 xp=+0.084 z=0.015 | best=0.5488
+[F3] ep  25/100 (226.6s) | tr=0.4930 acc=0.821 same=0.973 | seen loss=0.5939 acc=0.687 sp=+0.113 xp=+0.113 | unseen loss=0.5014 acc=0.824 sp=+0.095 xp=+0.079 z=0.014 | best=0.5476
+[F3] ep  30/100 (261.6s) | tr=0.4916 acc=0.822 same=0.974 | seen loss=0.5536 acc=0.721 sp=+0.120 xp=+0.094 | unseen loss=0.5632 acc=0.800 sp=+0.087 xp=+0.079 z=0.001 | best=0.5476
+[F3] ep  35/100 (295.1s) | tr=0.4868 acc=0.831 same=0.974 | seen loss=0.5274 acc=0.816 sp=+0.129 xp=+0.116 | unseen loss=0.5914 acc=0.752 sp=+0.100 xp=+0.091 z=0.003 | best=0.5476
+[F3] ep  40/100 (329.9s) | tr=0.4841 acc=0.838 same=0.975 | seen loss=0.5486 acc=0.782 sp=+0.125 xp=+0.125 | unseen loss=0.5784 acc=0.760 sp=+0.101 xp=+0.096 z=-0.002 | best=0.5476
+[F3] ep  45/100 (366.2s) | tr=0.4739 acc=0.853 same=0.982 | seen loss=0.4970 acc=0.830 sp=+0.101 xp=+0.105 | unseen loss=0.5648 acc=0.784 sp=+0.091 xp=+0.087 z=-0.002 | best=0.5309
+[F3] ep  50/100 (402.0s) | tr=0.4772 acc=0.854 same=0.983 | seen loss=0.4707 acc=0.850 sp=+0.109 xp=+0.120 | unseen loss=0.5328 acc=0.808 sp=+0.103 xp=+0.102 z=0.006 | best=0.5018
+[F3] ep  55/100 (437.6s) | tr=0.4762 acc=0.848 same=0.985 | seen loss=0.4930 acc=0.844 sp=+0.108 xp=+0.126 | unseen loss=0.5963 acc=0.704 sp=+0.105 xp=+0.098 z=0.005 | best=0.5018
+[F3] ep  60/100 (471.8s) | tr=0.4716 acc=0.854 same=0.988 | seen loss=0.5341 acc=0.775 sp=+0.107 xp=+0.101 | unseen loss=0.5945 acc=0.688 sp=+0.106 xp=+0.101 z=0.002 | best=0.5018
+[F3] ep  65/100 (506.8s) | tr=0.4664 acc=0.868 same=0.989 | seen loss=0.5786 acc=0.748 sp=+0.114 xp=+0.131 | unseen loss=0.5920 acc=0.736 sp=+0.103 xp=+0.102 z=0.005 | best=0.5018
+[F3] ep  70/100 (542.1s) | tr=0.4665 acc=0.864 same=0.990 | seen loss=0.5141 acc=0.830 sp=+0.111 xp=+0.121 | unseen loss=0.5852 acc=0.736 sp=+0.103 xp=+0.096 z=0.006 | best=0.5018
+[F3] ep  75/100 (577.3s) | tr=0.4562 acc=0.881 same=0.989 | seen loss=0.5616 acc=0.742 sp=+0.106 xp=+0.112 | unseen loss=0.5713 acc=0.768 sp=+0.103 xp=+0.098 z=0.010 | best=0.5018
+[F3] ep  80/100 (612.6s) | tr=0.4587 acc=0.878 same=0.991 | seen loss=0.5448 acc=0.782 sp=+0.105 xp=+0.114 | unseen loss=0.5970 acc=0.752 sp=+0.106 xp=+0.102 z=0.007 | best=0.5018
+[F3] ep  85/100 (647.1s) | tr=0.4589 acc=0.873 same=0.989 | seen loss=0.5587 acc=0.735 sp=+0.106 xp=+0.114 | unseen loss=0.5878 acc=0.736 sp=+0.105 xp=+0.100 z=0.009 | best=0.5018
+[F3] ep  90/100 (681.5s) | tr=0.4712 acc=0.861 same=0.989 | seen loss=0.5519 acc=0.782 sp=+0.105 xp=+0.118 | unseen loss=0.5914 acc=0.728 sp=+0.106 xp=+0.102 z=0.006 | best=0.5018
+[F3] ep  95/100 (716.7s) | tr=0.4586 acc=0.872 same=0.990 | seen loss=0.5635 acc=0.755 sp=+0.106 xp=+0.117 | unseen loss=0.5880 acc=0.728 sp=+0.105 xp=+0.102 z=0.006 | best=0.5018
+[F3] ep 100/100 (751.8s) | tr=0.4565 acc=0.882 same=0.990 | seen loss=0.5598 acc=0.755 sp=+0.107 xp=+0.117 | unseen loss=0.5912 acc=0.760 sp=+0.106 xp=+0.103 z=0.007 | best=0.5018
+[best] reloaded epoch 50 (val_score_rel_loss=0.5018); now screening blind test sets...
+[distill intra_cars_48to24] trained_z: pool=0.4495 pair_fix=0.4515 cos=0.6176 | untrained_z0: pool=1.2791 pair_fix=1.2841 cos=0.4586 | random: pool=0.6717 pair_fix=0.6735 cos=0.5380 | oracle_dfunc_ref: pool=0.4673 pair_fix=0.4712 cos=0.5945
+[distill intra_mnist_48to24] trained_z: pool=0.5325 pair_fix=0.5317 cos=0.5460 | untrained_z0: pool=0.5791 pair_fix=0.5803 cos=0.5117 | random: pool=0.7445 pair_fix=0.7452 cos=0.4843 | oracle_dfunc_ref: pool=0.4084 pair_fix=0.4087 cos=0.5886
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional.py", line 1507, in <module>
+    main()
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional.py", line 1503, in main
+    run_train(args)
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional.py", line 1432, in run_train
+    distill = run_micro_distillation_suite(data, gpu_parts, kt_u, sim_tr_u, sim_0_u, df_u, args.seed + 201)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional.py", line 1002, in run_micro_distillation_suite
+    "oracle_dfunc_ref": [(i, mx + j) for i, j in _bipartite_match(-d_cm, valid=v_cm)],
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: _bipartite_match() got an unexpected keyword argument 'valid'

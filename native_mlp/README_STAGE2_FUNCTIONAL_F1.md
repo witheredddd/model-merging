@@ -98,3 +98,34 @@ Bit-exact reproduction of `B2_calibrated` (`0.3201`), `C2_frozen` (`0.3173`), an
     - `unseen.all_pairs (12,720)`: `gate: -0.0238→+0.0344`, `r_cos: +0.0221→+0.1484`, `cp_delta: +0.1035→+0.1096`, `win_prob vs random: 0.6167→0.6437`.
     - `unseen.cross_private (4,096)`: `gate: -0.0241→+0.0279`, `r_cos: +0.0044→+0.1079`, `cp_delta: +0.0873→+0.1101`, `win_prob vs random: 0.6328→0.6504`.
   - **Known invalid subsection in this run**: `_distill_pair_batch` used unscaled `lr=1e-2` without a duplicate-pair positive control, collapsing all schemes (including `oracle_common_delta_ref` and `native_w_cos_ref`) to `pool_total_rel_err ≈ 0.996–1.044`. Do **not** draw conclusions from `joint_rw_distillation_on_blind_unseen` in `stage2_f2_direct_seed1042_report.json` until re-run with calibrated optimization and a positive control.
+
+## F3 Mainline Update: Encoder-Only `direct_functional.py` (`seed=2042`, 2,048 B10 Primitives)
+
+- **Architecture**: Deleted all Decoders (`encoder_params=2,799,744`, `decoder_params=0`). `DirectFunctionEncoder` uses change-driven Attention with delayed compression from uncompressed `768D` `Delta_k` and strictly bias-free RMSNorm/Set Attention (`Delta==0 => z==0` permanently).
+- **Teacher relation**: Exact vectorized rank-1 LayerNorm bidirectional controlled-replacement distance $D_{\mathrm{func}}$ (`evidenced_frac=0.9996`, `retest_spearman_dfunc=+0.9696` across disjoint physical images), trained with `margin=0.05` triplet ranking loss + `consistency=0.05`.
+- **Commands**:
+  ```bash
+  python -u -m native_mlp.stage2_functional.direct_functional selftest
+  python -u -m native_mlp.stage2_functional.direct_functional train \
+    --work-dir /root/autodl-tmp/native_mlp/outputs/native_mlp \
+    --output /root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/encoder_only_seed2042 \
+    --device cuda --seed 2042
+  # After fixing _bipartite_match(..., valid_ab=v_cm) typo at L1002:
+  python -u -m native_mlp.stage2_functional.direct_functional finalize \
+    --output /root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/encoder_only_seed2042 \
+    --device cuda
+  ```
+- **Artifacts** (in `native_mlp/outputs/native_mlp/reports/`): `stage2_f3_encoder_only_seed2042_{config.json,report.json,teacher_relation_precheck.json,oracle.json,history.jsonl,per_atom_evaluation.json,splits.json,neighbor_matrices_test_seen.npz,neighbor_matrices_test_unseen.npz}`, `stage2_f3_encoder_only_seed2042.log`, and `stage2_f3_encoder_only_seed2042_finalize.log`. (Large `.pt` checkpoints remain on the remote run directory, git-ignored.)
+- **Summary of `encoder_only_seed2042`** (`best_epoch=50`, `best_val_score_rel_loss=0.50179`, `train=1536 / val=256 / unseen=256`, `train_elapsed_s=751.8`, `finalize_elapsed_s=207.97`):
+  - **Checks**: `selftest PASS` (`zero_delta_max_z=0.0`, FP64 rank-1 identity `8.88e-16`), 4/4 physical ablation oracle (`input=0.0`, `rel_sq<=1.07e-7`), 3/3 distillation positive controls (`pool_rel=0.0, cos=1.0`).
+  - **Blind `test.seen` (96, 64-atom subsample `n_triplets=318`)**: `trained` `rel_loss=0.40804, acc=0.9528, ctx_cos=0.9770, all_pairs sp=+0.1018 win_p=0.6210, cross_priv sp=+0.0796 win_p=0.4941` vs `step0` `rel_loss=0.68647, acc=0.5660, ctx_cos=0.8736, all_pairs sp=+0.1296 win_p=0.6320, cross_priv sp=+0.1640 win_p=0.5566`.
+  - **Blind `test.unseen` (256, 64-atom subsample `n_triplets=69`)**: `trained` `rel_loss=0.69300, acc=0.5217, ctx_cos=0.8717, all_pairs sp=+0.0915 win_p=0.5438, cross_priv sp=+0.0963 win_p=0.5159` vs `step0` `rel_loss=0.69032, acc=0.5217, ctx_cos=0.8432, all_pairs sp=+0.1212 win_p=0.6055, cross_priv sp=+0.1103 win_p=0.6091`.
+  - **Masked-teacher fixed-denominator `48->24` micro-distillation (blind `test.unseen`)**:
+    - `intra_cars_48to24`: `trained_z=0.4495 (cos=0.6176)` | `untrained_z0=1.2791 (cos=0.4586)` | `random=0.6717 (cos=0.5380)` | `oracle_dfunc_ref=0.4673 (cos=0.5945)`.
+    - `intra_mnist_48to24`: `trained_z=0.5325 (cos=0.5460)` | `untrained_z0=0.5791 (cos=0.5117)` | `random=0.7445 (cos=0.4843)` | `oracle_dfunc_ref=0.4084 (cos=0.5886)`.
+    - `cross_private_48to24`: `trained_z=0.7072 (cos=0.3622)` | `untrained_z0=0.6206 (cos=0.4755)` | `random=0.8117 (cos=0.3449)` | `oracle_dfunc_ref=0.8945 (cos=0.3433)`.
+- **Verified read-only audit caveats (no retraining)**:
+  1. `compute_bidirectional_dfunc` conditions on `(da_norm_sq >= active_sq) & (db_sq >= active_sq)` (`L323, L411`), dropping states where anchor fires and candidate stays silent.
+  2. `margin=0.05` targets only extreme tails (`90%` of `D_func` lies in `[0.987, 1.013]`); on full `256×256` `test.unseen`, `step0` achieves higher triplet accuracy than `trained` (`0.7729` vs `0.7075` at `0.05`, `0.5808` vs `0.5652` at `0.01`).
+  3. `_eval_relation_metrics` subsamples `n > 64 -> 64` (`L636–638`), evaluating only `69 / 13,873` triplets on `test.unseen`.
+  4. Distillation uses `w_init = 0.5*(w_a + w_b)`, `lr=1e-3` (while positive controls used `lr=1e-2`), `32` random images, and one fixed 48-atom slice (`top-3` teachers hold `31.3%` of `intra_cars` eval energy; `cross_private` `ic[:24] x im[:24]` has `min D_func = 0.9676` and excludes all 4 unseen homologous twins `D_func = 0.0034..0.0131`, which both `trained` and `step0` rank `#1/104`).

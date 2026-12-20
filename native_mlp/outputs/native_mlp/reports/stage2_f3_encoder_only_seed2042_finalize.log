@@ -1,0 +1,23 @@
+[capture] Stage-1 checkpoint: /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_cars_mnist.pt
+[capture] cars / train: 384 physical pictures
+[capture] cars / val_ctx: 128 physical pictures
+[capture] cars / val_qry: 128 physical pictures
+[capture] cars / test_ctx: 128 physical pictures
+[capture] cars / test_qry: 128 physical pictures
+[capture] mnist / train: 384 physical pictures
+[capture] mnist / val_ctx: 128 physical pictures
+[capture] mnist / val_qry: 128 physical pictures
+[capture] mnist / test_ctx: 128 physical pictures
+[capture] mnist / test_qry: 128 physical pictures
+[screen] exact native activation: train
+[screen] exact native activation: val_ctx
+[screen] exact native activation: val_qry
+[finalize] exact splits.json match verified for train/val/unseen (1536/256/256)
+  [D_func train_qry] 512/1536 anchors (1.3s)
+  [D_func train_qry] 1024/1536 anchors (2.4s)
+  [D_func train_qry] 1536/1536 anchors (3.7s)
+[best] reloaded epoch 50 (val_score_rel_loss=0.5018); now screening blind test sets...
+[distill intra_cars_48to24] trained_z: pool=0.4495 pair_fix=0.4515 cos=0.6176 | untrained_z0: pool=1.2791 pair_fix=1.2841 cos=0.4586 | random: pool=0.6717 pair_fix=0.6735 cos=0.5380 | oracle_dfunc_ref: pool=0.4673 pair_fix=0.4712 cos=0.5945
+[distill intra_mnist_48to24] trained_z: pool=0.5325 pair_fix=0.5317 cos=0.5460 | untrained_z0: pool=0.5791 pair_fix=0.5803 cos=0.5117 | random: pool=0.7445 pair_fix=0.7452 cos=0.4843 | oracle_dfunc_ref: pool=0.4084 pair_fix=0.4087 cos=0.5886
+[distill cross_private_48to24] trained_z: pool=0.7072 pair_fix=0.7079 cos=0.3622 | untrained_z0: pool=0.6206 pair_fix=0.6191 cos=0.4755 | random: pool=0.8117 pair_fix=0.8109 cos=0.3449 | oracle_dfunc_ref: pool=0.8945 pair_fix=0.8966 cos=0.3433
+Saved Encoder-only artifacts to /root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/encoder_only_seed2042 in 207.97s
