@@ -9,7 +9,11 @@ def main():
     parser = argparse.ArgumentParser(prog='python -m native_mlp.stage2_vmf_distill')
     sub = parser.add_subparsers(dest='command', required=True)
 
-    sub.add_parser('selftest', help='Verify vMF normalizer/A_d/KL/rsample, symmetric SSW, and V1 SNP')
+    sub.add_parser('selftest', help='Verify strict vMF math, exact SSW, and CPU mathematical contracts')
+
+    pv = sub.add_parser('verify-contracts', help='Run all 10 mandatory mathematical contract tests on real B10 GPU')
+    pv.add_argument('--work-dir', default='/root/autodl-tmp/native_mlp/outputs/native_mlp')
+    pv.add_argument('--seed', type=int, default=42)
 
     pp = sub.add_parser('profile', help='Run 200-step V1 Spherical Neural Process profiling gate')
     pp.add_argument('--work-dir', default='/root/autodl-tmp/native_mlp/outputs/native_mlp')
@@ -36,12 +40,37 @@ def main():
     pr.add_argument('--seed', type=int, default=42)
     pr.add_argument('--run-tag', default='v1_snp')
 
+    pd = sub.add_parser('diagnose-p0-p1', help='Run P0 bug-fix verification & P1 controlled isolation suite')
+    pd.add_argument('--work-dir', default='/root/autodl-tmp/native_mlp/outputs/native_mlp')
+    pd.add_argument('--seed', type=int, default=42)
+
+    pv2 = sub.add_parser('run-v2-closedloop', help='Run Stage-2 v2 closed-loop deterministic training & G1-G4 gates')
+    pv2.add_argument('--work-dir', default='/root/autodl-tmp/native_mlp/outputs/native_mlp')
+    pv2.add_argument('--total-steps', type=int, default=2000)
+    pv2.add_argument('--run-tag', default='v2_closedloop')
+    pv2.add_argument('--seed', type=int, default=42)
+
     args = parser.parse_args()
-    from .train_and_validate import run_profile_200steps, run_round1_b10, run_selftest
 
     if args.command == 'selftest':
+        from .train_and_validate import run_selftest
         res = run_selftest()
+    elif args.command == 'verify-contracts':
+        from .contract_tests import run_gpu_contract_verification
+        res = run_gpu_contract_verification(work_dir=args.work_dir, seed=args.seed)
+    elif args.command == 'diagnose-p0-p1':
+        from .p0_p1_diagnostics import run_p0_p1_diagnostics
+        res = run_p0_p1_diagnostics(work_dir=args.work_dir, seed=args.seed)
+    elif args.command == 'run-v2-closedloop':
+        from .closed_loop_v2 import run_v2_closedloop
+        res = run_v2_closedloop(
+            work_dir=args.work_dir,
+            total_steps=args.total_steps,
+            run_tag=args.run_tag,
+            seed=args.seed,
+        )
     elif args.command == 'profile':
+        from .train_and_validate import run_profile_200steps
         res = run_profile_200steps(
             work_dir=args.work_dir,
             steps=args.steps,
@@ -54,6 +83,7 @@ def main():
             seed=args.seed,
         )
     else:
+        from .train_and_validate import run_round1_b10
         res = run_round1_b10(
             work_dir=args.work_dir,
             total_steps=args.total_steps,

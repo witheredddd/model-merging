@@ -1,21 +1,19 @@
-"""Overflow-free differentiable vMF on S^{d-1} and circular Spherical Sliced-Wasserstein (SSW).
+"""Overflow-free differentiable vMF on S^{d-1} and exact circular Spherical Sliced-Wasserstein (SSW).
 
-Supports the V1 Spherical Neural Process:
-- Overflow-free differentiable log C_d(kappa) and mean resultant length A_d(kappa)
-- Exact analytic vMF-to-vMF KL divergence D_KL(vMF(mu_p, kappa_p) || vMF(mu_q, kappa_q))
-- Differentiable reparameterized vMF sampler (Ulrich-Wood + 32-node Gauss-Legendre implicit
-  reparameterization for d w / d kappa + singularity-free tangent projection)
-- Symmetric circular Spherical Sliced-Wasserstein (SSW) distance using midpoint median
-
-References:
-- De Cao & Aziz (UAI 2018), Hyperspherical Variational Auto-Encoders (s-vae-pytorch)
-- Kirchhof et al. (ICML 2023), Probabilistic Contrastive Learning
-- Bonet et al. (ICLR 2023), Spherical Sliced-Wasserstein
+Mathematical Contract Alignments:
+- Exact CDF-based circular 1D Wasserstein-1 on S^1 (fixes legacy median-shift bug).
+- Instrumented Ulrich-Wood rejection sampling (`reset_vmf_sampler_stats` / `get_vmf_sampler_stats`,
+  `max_iters=1024`, `strict_no_fallback=True` raising instead of silently filling `1 - 1/k`).
+- Exact full-matrix symmetric SSW neighbor retrieval (`exact_ssw_neighbors`): NO Gaussian
+  `1/sqrt(kappa)` spread proxy used as candidate pre-filter!
+- Full-N (1024-candidate) recall audit for the deprecated Gaussian proxy.
+- `verify_vmf_moments_and_gradients()`: higher-order moment checks + strict `< 5%` relative-error
+  pathwise gradient checks on both `d/dkappa` and `d/dmu`.
 """
 from __future__ import annotations
 
 import math
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 import numpy as np
 from scipy.special import ive as scipy_ive
 import torch
@@ -26,6 +24,25 @@ from torch.nn import functional as F
 _gl_x, _gl_w = np.polynomial.legendre.leggauss(32)
 _GL32_NODES_NP = (0.5 * (_gl_x + 1.0)).astype(np.float64)
 _GL32_WEIGHTS_NP = (0.5 * _gl_w).astype(np.float64)
+
+# Ulrich-Wood rejection sampler telemetry
+_VMF_SAMPLER_STATS: Dict[str, int] = {
+    'total_calls': 0,
+    'total_samples': 0,
+    'max_iters_used': 0,
+    'fallback_count': 0,
+}
+
+
+def reset_vmf_sampler_stats() -> None:
+    _VMF_SAMPLER_STATS['total_calls'] = 0
+    _VMF_SAMPLER_STATS['total_samples'] = 0
+    _VMF_SAMPLER_STATS['max_iters_used'] = 0
+    _VMF_SAMPLER_STATS['fallback_count'] = 0
+
+
+def get_vmf_sampler_stats() -> Dict[str, int]:
+    return dict(_VMF_SAMPLER_STATS)
 
 
 def log_vmf_uniform_normalizer(dim: int) -> float:
@@ -63,7 +80,6 @@ class _VMFMeanLengthFn(torch.autograd.Function):
         series = (k_np / d_f) * (1.0 - (k_np * k_np) / (d_f * (d_f + 2.0)))
         a_d = np.where(small, series, num / den)
 
-        # d/dkappa A_d(kappa) = 1 - A_d(kappa)^2 - (d - 1)/kappa * A_d(kappa)
         da_small = (1.0 / d_f) - (3.0 * k_np * k_np) / (d_f * d_f * (d_f + 2.0))
         da_gen = 1.0 - a_d * a_d - ((d_f - 1.0) / k_safe) * a_d
         da_dk = np.where(small, da_small, da_gen)
@@ -101,7 +117,6 @@ class _LogVMFNormalizerFn(torch.autograd.Function):
         ive_nu = np.maximum(scipy_ive(nu, k_safe), 1e-300)
         ive_nu1 = scipy_ive(nu + 1.0, k_safe)
 
-        # Since I_nu(k) = ive(nu, k) * exp(k), log C_d(k) = nu*log(k) - (d/2)*log(2*pi) - k - log(ive(nu, k))
         log_c_gen = nu * np.log(k_safe) - 0.5 * d_f * math.log(2.0 * math.pi) - k_safe - np.log(ive_nu)
         log_c_small = log_c0 - (k_np * k_np) / (2.0 * d_f) + (k_np ** 4) / (4.0 * d_f * d_f * (d_f + 2.0))
         out_np = np.where(small, log_c_small, log_c_gen)
@@ -114,7 +129,6 @@ class _LogVMFNormalizerFn(torch.autograd.Function):
     @staticmethod
     def backward(ctx, grad_output: torch.Tensor):
         (a_d_cpu,) = ctx.saved_tensors
-        # d/dkappa log C_d(kappa) = -A_d(kappa)
         grad_k = -grad_output * a_d_cpu.to(device=grad_output.device, dtype=grad_output.dtype)
         return grad_k, None
 
@@ -148,12 +162,7 @@ def vmf_kl_divergence(
     mu_q: torch.Tensor,
     kappa_q: torch.Tensor,
 ) -> torch.Tensor:
-    """Exact analytic KL(vMF(mu_p, kappa_p) || vMF(mu_q, kappa_q)) on S^{d-1}.
-
-        D_KL(p || q) = log C_d(k_p) - log C_d(k_q) + A_d(k_p) * (k_p - k_q * <mu_p, mu_q>)
-
-    Differentiable in all four arguments (mu_p, kappa_p, mu_q, kappa_q).
-    """
+    """Exact analytic KL(vMF(mu_p, kappa_p) || vMF(mu_q, kappa_q)) on S^{d-1}."""
     work_dt = (
         torch.float64
         if any(t.dtype == torch.float64 for t in (mu_p, kappa_p, mu_q, kappa_q))
@@ -179,8 +188,14 @@ def _sample_ulrich_wood_w(
     dim: int,
     n_samples: int,
     generator: Optional[torch.Generator] = None,
+    max_iters: int = 1024,
+    strict_no_fallback: bool = True,
 ) -> torch.Tensor:
-    """Sample radial coordinate w in (-1, 1) of shape [N, M] in FP64 via Ulrich-Wood rejection."""
+    """Sample radial coordinate w in (-1, 1) of shape [N, M] in FP64 via Ulrich-Wood rejection.
+
+    Instrumented with `_VMF_SAMPLER_STATS` and raises RuntimeError on any unaccepted sample
+    when `strict_no_fallback=True` (no silent approximate fallback).
+    """
     device = k64.device
     N = int(k64.shape[0])
     M = int(n_samples)
@@ -203,10 +218,11 @@ def _sample_ulrich_wood_w(
         z = g1 / (g1 + g2).clamp_min(1e-300)
         w_out[uniform_mask] = (1.0 - 2.0 * z).reshape(-1, M).clamp(-1.0 + 1e-12, 1.0 - 1e-12)
 
-    max_iters = 256
-    for _ in range(max_iters):
+    iters_used = 0
+    for it in range(1, int(max_iters) + 1):
         if bool(done.all()):
             break
+        iters_used = it
         need_rows, need_cols = torch.nonzero(~done, as_tuple=True)
         n_need = int(need_rows.numel())
         g1 = torch._standard_gamma(alpha_t.expand(n_need), generator=generator)
@@ -226,45 +242,48 @@ def _sample_ulrich_wood_w(
             w_out[ar, ac] = w_cand[acc]
             done[ar, ac] = True
 
+    _VMF_SAMPLER_STATS['total_calls'] += 1
+    _VMF_SAMPLER_STATS['total_samples'] += N * M
+    if iters_used > _VMF_SAMPLER_STATS['max_iters_used']:
+        _VMF_SAMPLER_STATS['max_iters_used'] = iters_used
+
     if not bool(done.all()):
+        n_fb = int((~done).sum().item())
+        _VMF_SAMPLER_STATS['fallback_count'] += n_fb
+        if strict_no_fallback:
+            raise RuntimeError(
+                f'Ulrich-Wood rejection sampling failed to accept {n_fb}/{N * M} samples '
+                f'after max_iters={max_iters} (k_min={float(k64.min()):.3f}, k_max={float(k64.max()):.3f})'
+            )
         nr, nc = torch.nonzero(~done, as_tuple=True)
         w_out[nr, nc] = (1.0 - (1.0 / k64[nr].clamp_min(1.0))).clamp(-1.0 + 1e-12, 1.0 - 1e-12)
     return w_out
 
 
 def _gl32_dw_dkappa(w64: torch.Tensor, k64: torch.Tensor, dim: int) -> torch.Tensor:
-    """Overflow-free 32-node Gauss-Legendre implicit reparameterization derivative dw/dkappa in FP64.
-
-    For p(w | k) proportional to exp(g(w)) with g(w) = (alpha - 1) log(1 - w^2) + k w, alpha = (d-1)/2:
-        dw/dk = - int_{-1}^{w} (t - A_d(k)) exp(g(t) - g(w)) dt   (for w <= mode t*)
-              = + int_{w}^{1}  (t - A_d(k)) exp(g(t) - g(w)) dt   (for w >  mode t*)
-    Using the upper tail for w > t* guarantees g(t) - g(w) <= 0 everywhere (zero overflow at all k).
-    """
+    """Overflow-free 32-node Gauss-Legendre implicit reparameterization derivative dw/dkappa in FP64."""
     device = w64.device
     am1 = 0.5 * float(dim - 3)
-    k_col = k64[:, None]  # [N, 1]
-    a_d = vmf_mean_resultant_length(k64, dim)[:, None]  # [N, 1]
+    k_col = k64[:, None]
+    a_d = vmf_mean_resultant_length(k64, dim)[:, None]
 
-    # Exact mode t* and local Gaussian scale sigma_k
     k_safe = k_col.clamp_min(1e-12)
     t_star = k_safe / (am1 + torch.sqrt(am1 * am1 + k_safe * k_safe))
     sigma_k = (1.0 - t_star * t_star) / torch.sqrt(2.0 * max(am1, 0.5) * (1.0 + t_star * t_star))
 
-    nodes = torch.from_numpy(_GL32_NODES_NP).to(device=device, dtype=torch.float64)    # [32]
-    weights = torch.from_numpy(_GL32_WEIGHTS_NP).to(device=device, dtype=torch.float64)  # [32]
+    nodes = torch.from_numpy(_GL32_NODES_NP).to(device=device, dtype=torch.float64)
+    weights = torch.from_numpy(_GL32_WEIGHTS_NP).to(device=device, dtype=torch.float64)
 
-    g_w = am1 * torch.log((1.0 - w64 * w64).clamp_min(1e-300)) + k_col * w64  # [N, M]
+    g_w = am1 * torch.log((1.0 - w64 * w64).clamp_min(1e-300)) + k_col * w64
     left_mask = w64 <= t_star
 
-    # Left interval [a, w], a = max(-1 + eps, w - 12 * sigma_k)
     a_lo = torch.clamp(w64 - 12.0 * sigma_k, min=-1.0 + 1e-12)
-    span_l = (w64 - a_lo).clamp_min(0.0)  # [N, M]
-    t_l = a_lo.unsqueeze(-1) + span_l.unsqueeze(-1) * nodes  # [N, M, 32]
+    span_l = (w64 - a_lo).clamp_min(0.0)
+    t_l = a_lo.unsqueeze(-1) + span_l.unsqueeze(-1) * nodes
     g_l = am1 * torch.log((1.0 - t_l * t_l).clamp_min(1e-300)) + k_col.unsqueeze(-1) * t_l
     integrand_l = -(t_l - a_d.unsqueeze(-1)) * torch.exp((g_l - g_w.unsqueeze(-1)).clamp(max=0.0))
     dw_left = span_l * torch.sum(integrand_l * weights, dim=-1)
 
-    # Right interval [w, b], b = min(1 - eps, w + 12 * sigma_k)
     b_hi = torch.clamp(w64 + 12.0 * sigma_k, max=1.0 - 1e-12)
     span_r = (b_hi - w64).clamp_min(0.0)
     t_r = w64.unsqueeze(-1) + span_r.unsqueeze(-1) * nodes
@@ -273,7 +292,6 @@ def _gl32_dw_dkappa(w64: torch.Tensor, k64: torch.Tensor, dim: int) -> torch.Ten
     dw_right = span_r * torch.sum(integrand_r * weights, dim=-1)
 
     dw_dk = torch.where(left_mask, dw_left, dw_right)
-    # Small-kappa exact analytic limit: dw/dk = (1 - w^2) / (d - 1)
     small = (k_col <= 1e-6).expand_as(w64)
     dw_small = (1.0 - w64 * w64) / float(max(dim - 1, 1))
     dw_dk = torch.where(small, dw_small, dw_dk)
@@ -312,25 +330,15 @@ def vmf_rsample(
     n_samples: int = 2,
     generator: Optional[torch.Generator] = None,
 ) -> torch.Tensor:
-    """Differentiable reparameterized sampler for vMF(mu, kappa) on S^{d-1}.
-
-    Args:
-        mu:    [N, d] mean direction (normalized internally with gradients)
-        kappa: [N]    concentration >= 0
-        n_samples: M Monte Carlo samples per distribution
-    Returns:
-        samples: [N, M, d] unit vectors on S^{d-1}, differentiable wrt both mu and kappa
-    """
+    """Differentiable reparameterized sampler for vMF(mu, kappa) on S^{d-1}."""
     work_dt = torch.float64 if (mu.dtype == torch.float64 or kappa.dtype == torch.float64) else torch.float32
     mu_n = F.normalize(mu.to(work_dt), p=2, dim=-1, eps=1e-12)
     k = kappa.to(work_dt).clamp_min(0.0)
     N, d = int(mu_n.shape[0]), int(mu_n.shape[1])
     M = int(n_samples)
 
-    # Radial coordinate w [N, M] with implicit reparameterization gradient wrt kappa
-    w = _VMFRadialSampleFn.apply(k, d, M, generator)  # [N, M]
+    w = _VMFRadialSampleFn.apply(k, d, M, generator)
 
-    # Singularity-free, chart-free tangent projection orthogonal to mu
     eps = torch.randn((N, M, d), device=mu_n.device, dtype=work_dt, generator=generator)
     proj_mu = (eps * mu_n.unsqueeze(1)).sum(dim=-1, keepdim=True)
     eps_perp = eps - proj_mu * mu_n.unsqueeze(1)
@@ -343,7 +351,6 @@ def vmf_rsample(
 
 
 def _householder_apply(e1_vecs: torch.Tensor, mu: torch.Tensor) -> torch.Tensor:
-    """Reflect vectors `e1_vecs` [..., M, d] so that e_1 = (1, 0, ..., 0) maps to unit `mu` [..., d]."""
     e1 = torch.zeros_like(mu)
     e1[..., 0] = 1.0
     u = e1 - mu
@@ -388,7 +395,6 @@ def vmf_sample(
 
 
 def _midpoint_median_last(x: torch.Tensor) -> torch.Tensor:
-    """Exact symmetric midpoint median along last dim (fixes PyTorch lower-median asymmetry for even M)."""
     M = int(x.shape[-1])
     xs = torch.sort(x, dim=-1).values
     mid = M // 2
@@ -403,7 +409,7 @@ def ssw_preproject(
     n_projections: int = 256,
     seed: int = 2026,
 ) -> torch.Tensor:
-    """Project spherical point clouds [N, M, d] onto L random great circles, returning sorted angles in [0, 1)."""
+    """Project spherical point clouds [N, M, d] onto L random great circles, sorted angles in [0, 1)."""
     N, M, d = int(samples.shape[0]), int(samples.shape[1]), int(samples.shape[2])
     device = samples.device
     g = torch.Generator(device='cpu')
@@ -426,90 +432,149 @@ def ssw_preproject(
     return out
 
 
+def _legacy_buggy_median_shift_w1(theta_a: torch.Tensor, theta_b: torch.Tensor) -> torch.Tensor:
+    """BUGGY e95a7ce implementation kept ONLY for side-by-side counterexample regression reporting."""
+    diff = theta_a - theta_b
+    shift = _midpoint_median_last(diff)
+    circ = torch.remainder(diff - shift + 0.5, 1.0) - 0.5
+    return (2.0 * math.pi) * circ.abs().mean(dim=-1)
+
+
+@torch.no_grad()
+def _exact_circular_w1_unit(xa: torch.Tensor, xb: torch.Tensor) -> torch.Tensor:
+    """Exact circular 1D Wasserstein-1 distance on S^1 (radians in [0, pi]) for angles in [0, 1)."""
+    M = int(xa.shape[-1])
+    inv_m = 1.0 / float(M)
+    xy = torch.cat([xa, xb], dim=-1)
+    steps = torch.cat([
+        torch.full_like(xa, inv_m),
+        torch.full_like(xb, -inv_m),
+    ], dim=-1)
+    xy_s, perm = torch.sort(xy, dim=-1)
+    st_s = torch.gather(steps, -1, perm)
+    h = torch.cumsum(st_s, dim=-1)
+    w = torch.cat([
+        xy_s[..., 1:] - xy_s[..., :-1],
+        xy_s[..., :1] + 1.0 - xy_s[..., -1:],
+    ], dim=-1).clamp_min(0.0)
+
+    h_s, h_ord = torch.sort(h, dim=-1)
+    w_s = torch.gather(w, -1, h_ord)
+    cw = torch.cumsum(w_s, dim=-1)
+    cw = cw / cw[..., -1:].clamp_min(1e-12)
+    idx_lo = (cw >= 0.5 - 1e-7).to(torch.int64).argmax(dim=-1, keepdim=True)
+    idx_hi = (cw > 0.5 + 1e-7).to(torch.int64).argmax(dim=-1, keepdim=True)
+    alpha = 0.5 * (torch.gather(h_s, -1, idx_lo) + torch.gather(h_s, -1, idx_hi))
+    return (2.0 * math.pi) * (w_s * (h_s - alpha).abs()).sum(dim=-1)
+
+
 @torch.no_grad()
 def ssw_distance_pairs(
     theta_a: torch.Tensor,
     theta_b: torch.Tensor,
 ) -> torch.Tensor:
-    """Exact symmetric circular 1D Wasserstein-1 on S^1 between paired sorted projections [B, L, M]."""
-    diff = theta_a - theta_b
-    shift = _midpoint_median_last(diff)
-    circ = torch.remainder(diff - shift + 0.5, 1.0) - 0.5
-    return (2.0 * math.pi) * circ.abs().mean(dim=(-2, -1))
+    """Exact symmetric circular Spherical Sliced-Wasserstein-1 between paired projections [B, L, M]."""
+    w1_per_proj = _exact_circular_w1_unit(theta_a.float(), theta_b.float())
+    return w1_per_proj.mean(dim=-1)
 
 
 @torch.no_grad()
 def ssw_distance_matrix(
     theta_a: torch.Tensor,
     theta_b: torch.Tensor,
-    row_chunk: int = 8,
-    col_chunk: int = 64,
+    row_chunk: int = 4,
+    col_chunk: int = 16,
 ) -> torch.Tensor:
-    """Full symmetric pairwise SSW matrix [Na, Nb] computed cleanly in chunks."""
+    """Full pairwise exact circular SSW matrix [Na, Nb] computed cleanly in chunks."""
     Na, Nb = int(theta_a.shape[0]), int(theta_b.shape[0])
     out = torch.empty((Na, Nb), device=theta_a.device, dtype=torch.float32)
     for i0 in range(0, Na, row_chunk):
         i1 = min(Na, i0 + row_chunk)
-        ta = theta_a[i0:i1]
+        ta = theta_a[i0:i1].float()
         for j0 in range(0, Nb, col_chunk):
             j1 = min(Nb, j0 + col_chunk)
-            tb = theta_b[j0:j1]
-            diff = ta[:, None, :, :] - tb[None, :, :, :]
-            shift = _midpoint_median_last(diff)
-            circ = torch.remainder(diff - shift + 0.5, 1.0) - 0.5
-            out[i0:i1, j0:j1] = (2.0 * math.pi) * circ.abs().mean(dim=(-2, -1))
+            tb = theta_b[j0:j1].float()
+            w1 = _exact_circular_w1_unit(
+                ta[:, None, :, :].expand(-1, j1 - j0, -1, -1),
+                tb[None, :, :, :].expand(i1 - i0, -1, -1, -1),
+            )
+            out[i0:i1, j0:j1] = w1.mean(dim=-1)
     return out
 
 
 @torch.no_grad()
-def analytic_vmf_proxy_matrix(
-    mu: torch.Tensor,
-    kappa: torch.Tensor,
+def exact_ssw_distance_matrix_symmetric(
+    theta: torch.Tensor,
+    row_chunk: int = 4,
+    col_chunk: int = 16,
 ) -> torch.Tensor:
-    """Analytic candidate proxy distance using BOTH mean direction mu and concentration kappa."""
-    mu_n = F.normalize(mu.detach().float(), p=2, dim=-1, eps=1e-12)
-    d = int(mu_n.shape[-1])
-    cos_m = (mu_n @ mu_n.T).clamp(-1.0 + 1e-6, 1.0 - 1e-6)
-    ang = torch.acos(cos_m)
-    inv_sqrt_k = kappa.detach().float().clamp_min(1e-3).rsqrt()
-    spread_diff = math.sqrt(float(max(d - 1, 1))) * (inv_sqrt_k[:, None] - inv_sqrt_k[None, :]).abs()
-    return ang + spread_diff
+    """Exact [N, N] symmetric circular SSW matrix computing upper-triangular blocks only."""
+    N = int(theta.shape[0])
+    out = torch.empty((N, N), device=theta.device, dtype=torch.float32)
+    for i0 in range(0, N, row_chunk):
+        i1 = min(N, i0 + row_chunk)
+        ta = theta[i0:i1].float()
+        for j0 in range(i0, N, col_chunk):
+            j1 = min(N, j0 + col_chunk)
+            tb = theta[j0:j1].float()
+            w1 = _exact_circular_w1_unit(
+                ta[:, None, :, :].expand(-1, j1 - j0, -1, -1),
+                tb[None, :, :, :].expand(i1 - i0, -1, -1, -1),
+            )
+            blk = w1.mean(dim=-1)
+            out[i0:i1, j0:j1] = blk
+            if j0 != i0:
+                out[j0:j1, i0:i1] = blk.T
+            else:
+                out[j0:j1, i0:i1] = blk.T
+    out = 0.5 * (out + out.T)
+    out.fill_diagonal_(0.0)
+    return out
 
 
 @torch.no_grad()
-def two_stage_ssw_neighbors(
+def exact_ssw_neighbors(
     mu: torch.Tensor,
     kappa: torch.Tensor,
     *,
-    cand_k: int = 32,
+    top_k: int = 32,
     n_samples: int = 128,
     n_projections: int = 256,
+    row_chunk: int = 8,
+    col_chunk: int = 32,
     seed: int = 2026,
-) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Two-stage retrieval: analytic (mu, kappa) Top-cand_k -> exact circular SSW reranking."""
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Exact full-matrix symmetric circular SSW neighbor retrieval (ZERO Gaussian proxy pre-filter)."""
     N = int(mu.shape[0])
-    k_eff = min(int(cand_k), max(N - 1, 1))
-    proxy = analytic_vmf_proxy_matrix(mu, kappa)
-    proxy.fill_diagonal_(1e9)
-    cand_idx = torch.topk(proxy, k=k_eff, dim=1, largest=False).indices
-
+    k_eff = min(int(top_k), max(N - 1, 1))
     samples = vmf_sample(mu, kappa, n_samples=n_samples, seed=seed)
     theta = ssw_preproject(samples, n_projections=n_projections, seed=seed + 1)
+    # 8 x 32 blocks of 256 x 256 floats (~67 MB per block on 32 GB GPU)
+    rc = 8 if (mu.device.type == 'cuda' and n_projections >= 256 and n_samples >= 128) else row_chunk
+    D_ssw = exact_ssw_distance_matrix_symmetric(theta, row_chunk=rc, col_chunk=col_chunk)
+    D_search = D_ssw.clone()
+    D_search.fill_diagonal_(1e9)
+    top_dists, top_idx = torch.topk(D_search, k=k_eff, dim=1, largest=False)
+    return theta, D_ssw, top_idx, top_dists
 
-    cand_ssw = torch.empty((N, k_eff), device=mu.device, dtype=torch.float32)
-    chunk = 16
-    for i0 in range(0, N, chunk):
-        i1 = min(N, i0 + chunk)
-        ti = theta[i0:i1]
-        ci = cand_idx[i0:i1]
-        for j_pos in range(k_eff):
-            tj = theta.index_select(0, ci[:, j_pos])
-            cand_ssw[i0:i1, j_pos] = ssw_distance_pairs(ti, tj)
 
-    order = torch.argsort(cand_ssw, dim=1)
-    top_idx = torch.gather(cand_idx, 1, order)
-    top_ssw_dists = torch.gather(cand_ssw, 1, order)
-    return theta, top_idx, top_ssw_dists
+@torch.no_grad()
+def _deprecated_gaussian_spread_proxy_matrix(
+    mu_a: torch.Tensor,
+    kappa_a: torch.Tensor,
+    mu_b: Optional[torch.Tensor] = None,
+    kappa_b: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """DEPRECATED e95a7ce high-kappa Gaussian spread proxy kept ONLY for audit comparison."""
+    ma = F.normalize(mu_a.detach().float(), p=2, dim=-1, eps=1e-12)
+    mb = ma if mu_b is None else F.normalize(mu_b.detach().float(), p=2, dim=-1, eps=1e-12)
+    ka = kappa_a.detach().float().clamp_min(1e-3).rsqrt()
+    kb = ka if kappa_b is None else kappa_b.detach().float().clamp_min(1e-3).rsqrt()
+    d = int(ma.shape[-1])
+    cos_m = (ma @ mb.T).clamp(-1.0 + 1e-6, 1.0 - 1e-6)
+    ang = torch.acos(cos_m)
+    spread_diff = math.sqrt(float(max(d - 1, 1))) * (ka[:, None] - kb[None, :]).abs()
+    return ang + spread_diff
 
 
 @torch.no_grad()
@@ -522,22 +587,25 @@ def audit_candidate_filter_recall(
     cand_k: int = 32,
     seed: int = 123,
 ) -> dict:
-    """Compare Two-Stage Top-cand_k analytic candidates vs brute-force SSW (overall & wide low-kappa)."""
+    """Audit the deprecated Gaussian proxy against FULL-N (all 1024) exact circular SSW candidates."""
     N = int(mu.shape[0])
     n_sub = min(int(audit_n), N)
     rng = np.random.default_rng(seed)
-    sub_idx = torch.from_numpy(np.sort(rng.choice(N, size=n_sub, replace=False))).to(mu.device)
+    sub_idx_np = np.sort(rng.choice(N, size=n_sub, replace=False))
+    sub_idx = torch.from_numpy(sub_idx_np).to(mu.device)
     mu_s = mu.index_select(0, sub_idx)
     k_s = kappa.index_select(0, sub_idx)
     th_s = theta.index_select(0, sub_idx)
 
-    proxy = analytic_vmf_proxy_matrix(mu_s, k_s)
-    proxy.fill_diagonal_(1e9)
-    cand_k_eff = min(int(cand_k), max(n_sub - 1, 1))
-    cand_ids = torch.topk(proxy, k=cand_k_eff, dim=1, largest=False).indices.cpu().numpy()
+    # Search against ALL N candidates (NOT inside the 256 subset!)
+    proxy_full = _deprecated_gaussian_spread_proxy_matrix(mu_s, k_s, mu, kappa)
+    row_ar = torch.arange(n_sub, device=mu.device)
+    proxy_full[row_ar, sub_idx] = 1e9
+    cand_k_eff = min(int(cand_k), max(N - 1, 1))
+    cand_ids = torch.topk(proxy_full, k=cand_k_eff, dim=1, largest=False).indices.cpu().numpy()
 
-    ssw_full = ssw_distance_matrix(th_s, th_s, row_chunk=8, col_chunk=64)
-    ssw_full.fill_diagonal_(1e9)
+    ssw_full = ssw_distance_matrix(th_s, theta, row_chunk=4, col_chunk=16)
+    ssw_full[row_ar, sub_idx] = 1e9
     true_ord = torch.argsort(ssw_full, dim=1).cpu().numpy()
 
     k_np = k_s.cpu().numpy()
@@ -550,19 +618,208 @@ def audit_candidate_filter_recall(
             return {'n': 0}
         out = {'n': int(len(idxs))}
         for topk in (1, 5, 10):
-            tk = min(topk, n_sub - 1)
+            tk = min(topk, N - 1)
             hits = []
             for i in idxs:
                 cset = set(cand_ids[i].tolist())
                 tset = set(true_ord[i, :tk].tolist())
                 hits.append(len(cset & tset) / float(tk))
-            out[f'recall_top{topk}_in_cand{cand_k_eff}'] = float(np.mean(hits))
+            out[f'recall_top{topk}_in_cand{cand_k_eff}'] = round(float(np.mean(hits)), 4)
         return out
 
     return {
-        'audit_subset_n': n_sub,
+        'audit_queries_n': n_sub,
+        'full_candidate_pool_n': N,
         'cand_k': cand_k_eff,
-        'kappa_q25_wide_threshold': q25,
+        'random_baseline_recall': round(float(cand_k_eff) / float(max(N - 1, 1)), 4),
+        'kappa_q25_wide_threshold': round(q25, 3),
         'overall': _stats(np.ones(n_sub, dtype=bool)),
         'wide_low_kappa_bottom25pct': _stats(wide_mask),
+    }
+
+
+@torch.no_grad()
+def run_circular_w1_counterexample_tests() -> dict:
+    """Exact unit tests proving CDF circular W1 fixes e95a7ce bug + monotonicity across angles."""
+    g = torch.Generator(device='cpu')
+    g.manual_seed(2026)
+
+    def _check(name: str, xa: torch.Tensor, xb: torch.Tensor, expected_rad: float, tol: float) -> dict:
+        xa_s = torch.sort(torch.remainder(xa, 1.0), dim=-1).values
+        xb_s = torch.sort(torch.remainder(xb, 1.0), dim=-1).values
+        exact = float(_exact_circular_w1_unit(xa_s, xb_s).item())
+        exact_rev = float(_exact_circular_w1_unit(xb_s, xa_s).item())
+        buggy = float(_legacy_buggy_median_shift_w1(xa_s, xb_s).item())
+        assert abs(exact - expected_rad) < tol, f'{name} mismatch: got={exact:.6f}, expected={expected_rad:.6f}'
+        assert abs(exact - exact_rev) < 1e-5, f'{name} asymmetry: {exact:.6f} vs {exact_rev:.6f}'
+        return {
+            'expected_rad': round(expected_rad, 6),
+            'fixed_exact_w1_rad': round(exact, 6),
+            'abs_err_rad': round(abs(exact - expected_rad), 7),
+            'sym_err_rad': round(abs(exact - exact_rev), 7),
+            'legacy_buggy_w1_rad': round(buggy, 6),
+        }
+
+    M_pt = 128
+    M_g = 512
+    t1 = _check(
+        'point_mass_90deg',
+        torch.full((M_pt,), 0.10, dtype=torch.float64),
+        torch.full((M_pt,), 0.35, dtype=torch.float64),
+        0.5 * math.pi, 1e-5,
+    )
+    t2 = _check(
+        'point_mass_180deg',
+        torch.full((M_pt,), 0.10, dtype=torch.float64),
+        torch.full((M_pt,), 0.60, dtype=torch.float64),
+        math.pi, 1e-5,
+    )
+    t3 = _check(
+        'narrow_gaussian_90deg',
+        0.15 + 0.003 * torch.randn(M_g, generator=g, dtype=torch.float64),
+        0.40 + 0.003 * torch.randn(M_g, generator=g, dtype=torch.float64),
+        0.5 * math.pi, 0.015,
+    )
+    t4 = _check(
+        'cross_boundary_narrow_gaussians',
+        0.96 + 0.003 * torch.randn(M_g, generator=g, dtype=torch.float64),
+        0.05 + 0.003 * torch.randn(M_g, generator=g, dtype=torch.float64),
+        0.09 * 2.0 * math.pi, 0.015,
+    )
+
+    # Same-distribution vs 30 / 90 / 180 degree monotonicity on S^63 (kappa=140)
+    d = 64
+    e0 = torch.zeros(d); e0[0] = 1.0
+    e30 = torch.zeros(d); e30[0] = math.cos(math.radians(30.0)); e30[1] = math.sin(math.radians(30.0))
+    e90 = torch.zeros(d); e90[1] = 1.0
+    e180 = torch.zeros(d); e180[0] = -1.0
+    mus = torch.stack([e0, e30, e90, e180], dim=0)
+    ks = torch.full((4,), 140.0)
+    sc1 = vmf_sample(mus, ks, n_samples=128, seed=11)
+    sc2 = vmf_sample(mus[:1], ks[:1], n_samples=128, seed=99)
+    th1 = ssw_preproject(sc1, n_projections=256, seed=12)
+    th2 = ssw_preproject(sc2, n_projections=256, seed=12)
+    D_ssw = exact_ssw_distance_matrix_symmetric(th1, row_chunk=4, col_chunk=4)
+    d_same = float(ssw_distance_pairs(th1[:1], th2).item())
+    d_30 = float(D_ssw[0, 1].item())
+    d_90 = float(D_ssw[0, 2].item())
+    d_180 = float(D_ssw[0, 3].item())
+    diag_max = float(D_ssw.diag().abs().max().item())
+    sym_err = float((D_ssw - D_ssw.T).abs().max().item())
+    assert diag_max < 1e-6 and sym_err < 1e-6
+    assert 0.0 < d_same < 0.35 * d_30 < d_30 < d_90 < d_180, (
+        f'SSW monotonicity failed: same={d_same:.4f}, 30={d_30:.4f}, 90={d_90:.4f}, 180={d_180:.4f}'
+    )
+
+    return {
+        'point_mass_90deg': t1,
+        'point_mass_180deg': t2,
+        'narrow_gaussian_90deg': t3,
+        'cross_boundary_narrow_gaussians': t4,
+        'ssw_matrix_diag_max': diag_max,
+        'ssw_matrix_sym_err': sym_err,
+        'ssw_k140_same_30_90_180': [round(d_same, 4), round(d_30, 4), round(d_90, 4), round(d_180, 4)],
+        'monotonic_same_lt_30_lt_90_lt_180': True,
+    }
+
+
+def verify_vmf_moments_and_gradients(
+    dim: int = 64,
+    kappas: Tuple[float, ...] = (10.0, 40.0, 55.0, 140.0, 500.0),
+    n_samples: int = 32768,
+    rel_tol_grad: float = 0.05,
+    seed: int = 2026,
+    device: Optional[torch.device] = None,
+) -> Dict[str, object]:
+    """Verify exact higher-order vMF moments, strict relative-error pathwise grads, and 0 fallbacks."""
+    reset_vmf_sampler_stats()
+    torch.manual_seed(seed)
+    dev = torch.device('cuda' if torch.cuda.is_available() else 'cpu') if device is None else torch.device(device)
+    mu_base = F.normalize(torch.randn(1, dim, dtype=torch.float64, device=dev), dim=-1)
+    # Construct unit orthogonal probe c perp mu_base
+    c_raw = torch.randn(1, dim, dtype=torch.float64, device=dev)
+    c_perp = F.normalize(c_raw - (c_raw * mu_base).sum(-1, keepdim=True) * mu_base, dim=-1)
+
+    rows = []
+    k40_zero_grad_demo = None
+    for idx, kv in enumerate(kappas):
+        k_t = torch.tensor([float(kv)], dtype=torch.float64, device=dev, requires_grad=True)
+        mu_t = mu_base.clone().detach().requires_grad_(True)
+        g = torch.Generator(device=dev)
+        g.manual_seed(seed + 100 + idx)
+        z = vmf_rsample(mu_t, k_t, n_samples=n_samples, generator=g)  # [1, M, d]
+
+        k_probe = torch.tensor([float(kv)], dtype=torch.float64, device=dev, requires_grad=True)
+        a_exact_t = vmf_mean_resultant_length_diff(k_probe, dim)
+        da_exact = float(torch.autograd.grad(a_exact_t.sum(), k_probe)[0].item())
+        a_exact = float(a_exact_t.detach().item())
+
+        # Empirical moments (no grad)
+        zd = z.detach()[0]  # [M, d]
+        mu0 = mu_base[0]
+        w = zd @ mu0
+        emp_mean_w = float(w.mean().item())
+        emp_var_w = float(w.var(unbiased=False).item())
+        z_perp = zd - w[:, None] * mu0[None, :]
+        emp_tan_energy = float(z_perp.square().sum(dim=-1).mean().item())
+        exact_tan_energy = ((dim - 1.0) / float(kv)) * a_exact
+        emp_tan_mean_norm = float(z_perp.mean(dim=0).norm().item())
+        half = n_samples // 2
+        emp_pair_cos = float((zd[:half] * zd[half:2 * half]).sum(dim=-1).mean().item())
+
+        # Strict pathwise gradient relative errors
+        w_mean = (z * mu_base.unsqueeze(1)).sum(dim=-1).mean()
+        c_proj = (z * c_perp.unsqueeze(1)).sum(dim=-1).mean()
+        gk = float(torch.autograd.grad(w_mean, k_t, retain_graph=True)[0].item())
+        gm = torch.autograd.grad(c_proj, mu_t)[0].squeeze(0)
+        gm_exact = a_exact * c_perp.squeeze(0)
+
+        rel_mean_w = abs(emp_mean_w - a_exact) / max(abs(a_exact), 1e-12)
+        rel_var_w = abs(emp_var_w - da_exact) / max(abs(da_exact), 1e-12)
+        rel_tan_e = abs(emp_tan_energy - exact_tan_energy) / max(abs(exact_tan_energy), 1e-12)
+        abs_pair_err = abs(emp_pair_cos - a_exact * a_exact)
+        rel_dk = abs(gk - da_exact) / max(abs(da_exact), 1e-12)
+        rel_dmu = float((gm - gm_exact).norm().item() / max(float(gm_exact.norm().item()), 1e-12))
+
+        assert rel_mean_w < 0.025, f'k={kv} mean_w rel_err={rel_mean_w:.4f}'
+        assert rel_var_w < 0.08, f'k={kv} var_w rel_err={rel_var_w:.4f}'
+        assert rel_tan_e < 0.03, f'k={kv} tan_energy rel_err={rel_tan_e:.4f}'
+        assert emp_tan_mean_norm < 0.02, f'k={kv} tan_mean_norm={emp_tan_mean_norm:.4f}'
+        assert abs_pair_err < 0.015, f'k={kv} pair_cos abs_err={abs_pair_err:.4f}'
+        assert rel_dk < rel_tol_grad, f'k={kv} d/dkappa rel_err={rel_dk:.4f} (got={gk:.6f}, exact={da_exact:.6f})'
+        assert rel_dmu < rel_tol_grad, f'k={kv} d/dmu rel_err={rel_dmu:.4f}'
+
+        if abs(kv - 40.0) < 1e-6:
+            k40_zero_grad_demo = {
+                'exact_A64_prime': round(da_exact, 6),
+                'zero_grad_old_abs_err_lt_0015_passes': bool(abs(0.0 - da_exact) < 0.015),
+                'zero_grad_new_rel_err_rejected': bool(abs(0.0 - da_exact) / da_exact >= rel_tol_grad),
+            }
+
+        rows.append({
+            'kappa': float(kv),
+            'exact_A': round(a_exact, 5),
+            'emp_E_mu_z': round(emp_mean_w, 5),
+            'exact_pair_cos_A2': round(a_exact * a_exact, 5),
+            'emp_E_z1_z2': round(emp_pair_cos, 5),
+            'exact_A_prime': round(da_exact, 6),
+            'emp_Var_w': round(emp_var_w, 6),
+            'grad_dk': round(gk, 6),
+            'rel_err_dk': round(rel_dk, 4),
+            'rel_err_dmu': round(rel_dmu, 4),
+            'exact_tan_energy': round(exact_tan_energy, 5),
+            'emp_tan_energy': round(emp_tan_energy, 5),
+            'emp_tan_mean_norm': round(emp_tan_mean_norm, 5),
+        })
+
+    stats = get_vmf_sampler_stats()
+    assert stats['fallback_count'] == 0, f'Unexpected rejection sampling fallback: {stats}'
+    return {
+        'device': str(dev),
+        'dim': int(dim),
+        'n_samples_per_kappa': int(n_samples),
+        'rel_tol_grad': float(rel_tol_grad),
+        'sampler_stats': stats,
+        'k40_old_tolerance_flaw_demo': k40_zero_grad_demo,
+        'results': rows,
     }
