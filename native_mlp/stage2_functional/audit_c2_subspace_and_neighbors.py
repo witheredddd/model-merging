@@ -416,11 +416,16 @@ def audit_subspace_svd(
     }
 
     for obs_name, obs in observers.items():
-        obs_cpu = copy.deepcopy(obs).to(data.device).eval()
-        u_hidden = obs_cpu.net(z_samp * math.sqrt(64.0)).detach().double().cpu()
+        # Run BOTH net and final 768x256 linear head in true FP64 so FP32 roundoff
+        # never inflates centered empirical output rank above 256.
+        obs_64 = copy.deepcopy(obs).to(data.device).double().eval()
+        z_samp64 = z_samp.double()
+        u_hidden = obs_64.net(z_samp64 * math.sqrt(64.0)).detach().cpu()
         _, su, _ = torch.linalg.svd(u_hidden - u_hidden.mean(dim=0, keepdim=True), full_matrices=False)
-        r_out, _b_out, w_out = obs_cpu.params_from_z(z_samp)
-        emp_outputs = {"w": w_out.detach().double().cpu(), "r": r_out.detach().double().cpu()}
+        r_out = ((u_hidden @ obs_64.r.weight.detach().double().cpu().T) + obs_64.r.bias.detach().double().cpu()) * float(obs_64.head_scale)
+        w_out = ((u_hidden @ obs_64.w.weight.detach().double().cpu().T) + obs_64.w.bias.detach().double().cpu()) * float(obs_64.head_scale)
+        emp_outputs = {"w": w_out, "r": r_out}
+        obs_cpu = obs_64
 
         rec = {"hidden_u_centered_spectrum": _spectrum_stats(su), "heads": {}}
         for role in ("w", "r"):

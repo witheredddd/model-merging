@@ -1,0 +1,40 @@
+{
+  "physical_forward_ablation": [
+    {
+      "environment": "cars",
+      "atom_id": 619,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 7.62939453125e-06,
+      "active_max_relative_squared_error": 3.635993950368288e-09
+    },
+    {
+      "environment": "cars",
+      "atom_id": 1191,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 7.62939453125e-06,
+      "active_max_relative_squared_error": 2.878020666230441e-08
+    },
+    {
+      "environment": "mnist",
+      "atom_id": 619,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 1.1444091796875e-05,
+      "active_max_relative_squared_error": 6.7631087397046485e-09
+    },
+    {
+      "environment": "mnist",
+      "atom_id": 5178,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 7.62939453125e-06,
+      "active_max_relative_squared_error": 1.533724924840385e-09
+    }
+  ]
+}

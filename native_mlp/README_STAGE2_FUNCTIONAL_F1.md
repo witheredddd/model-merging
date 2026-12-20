@@ -79,3 +79,22 @@ Bit-exact reproduction of `B2_calibrated` (`0.3201`), `C2_frozen` (`0.3173`), an
 ## Scientific Boundaries
 - `C2` demonstrates stable primitive discrimination, seen-primitive functional prediction (`VAL_IMG rel ≈ 0.317, cos ≈ 0.794`), and improved write/delta pairwise Spearman correlation over untrained initialization across 96 atoms (`+0.169 → +0.343`), **not** verified unseen-primitive prediction (`cos ≈ 0.04`) or verified functional donor substitutability (`pool_best_rel > 1.0`).
 - If exploring a direct conditional functional decoder (Experiment D), feed **only** $(H_q, z_k)$ into the trainable decoder ($\widehat{E}_k(x_q) = G_\psi(H_q, z_k)$) and keep $B_{k,q}^-$ strictly outside inside the frozen exact LayerNorm observation interface.
+
+## F2 Mainline Update: `direct_functional.py` (`seed=1042`, 1,280 B10 Primitives) & FP64 SVD Fix
+
+- **FP64 SVD bug fixed** in `audit_c2_subspace_and_neighbors.py` (`L418-L429`): both `net` and final linear heads now execute in `float64` before SVD (`fp64_native_observer_centered_rank = 256` verified in `direct_functional.py selftest`). Note: prior JSON `empirical_output_rank = 768` in `stage2_f1_c2_subspace_and_neighbors_seed42_report.json` came from the old FP32→FP64 cast and should **not** be used.
+- **Added `direct_functional.py`**:
+  - Clean `DirectFunctionEncoder` (removed `log_rms` stats, removed `orthogonal skip_proj + zero-init`, restored `consistency=0.05`, zero `BatchNorm`, zero RW/ID/Task inputs).
+  - Decoupled full-rank `768D` `ConditionalEffectPredictor` $\widehat{E}_k(x_q) = G_\psi(H_q, z_k)$ (never reads $B^-_{k,q}$), followed externally by frozen exact `ln_effect`.
+  - Fresh `seed=1042`, `1,280` real B10 primitives (`train=960 / val=160 / blind unseen=160`), `120` equal-visit epochs.
+  - Raw text artifacts saved in `native_mlp/outputs/native_mlp/reports/stage2_f2_direct_seed1042_{report.json,history.jsonl,oracle.json,splits.json,per_atom_evaluation.json}` and `stage2_f2_direct_seed1042.log`.
+  - Full checkpoints (`best.pt`, `untrained_step0_encoder.pt`), coordinates (`.pt`), and `[N,N]` matrices (`.npz`) are persisted on the remote GPU run directory (git-ignored).
+- **Summary of `direct_f2_seed1042`** (`best_epoch=55`, `best_val_score_rel=1.0885`):
+  - `test.seen (96)`: `rel=0.9962`, `cos=0.2514`, `swapped_rel=2.8767`, `z_med=0.5029` (note: `val_seen` continued improving to `0.8054, cos=0.4353, z_med=0.292` at `ep 120`).
+  - `test.unseen (160)`: `rel=1.1335`, `cos=0.0744`, `swapped_rel=1.6699`, `z_med=0.5619` (unseen `rel` still `> 1.0`).
+  - Neighborhood Spearman (`trained` vs `untrained_step0`):
+    - `seen.all_pairs (4,560)`: `gate: +0.0301→+0.3296`, `r_cos: +0.0157→+0.2499`, `cp_delta: +0.0850→+0.1359`, `win_prob vs random: 0.5440→0.7147`.
+    - `seen.cross_private (1,024)`: `gate: +0.0861→+0.2747`, `r_cos: +0.0184→+0.1912`, `cp_delta: +0.0394→+0.1360`, `win_prob vs random: 0.4199→0.7412`.
+    - `unseen.all_pairs (12,720)`: `gate: -0.0238→+0.0344`, `r_cos: +0.0221→+0.1484`, `cp_delta: +0.1035→+0.1096`, `win_prob vs random: 0.6167→0.6437`.
+    - `unseen.cross_private (4,096)`: `gate: -0.0241→+0.0279`, `r_cos: +0.0044→+0.1079`, `cp_delta: +0.0873→+0.1101`, `win_prob vs random: 0.6328→0.6504`.
+  - **Known invalid subsection in this run**: `_distill_pair_batch` used unscaled `lr=1e-2` without a duplicate-pair positive control, collapsing all schemes (including `oracle_common_delta_ref` and `native_w_cos_ref`) to `pool_total_rel_err ≈ 0.996–1.044`. Do **not** draw conclusions from `joint_rw_distillation_on_blind_unseen` in `stage2_f2_direct_seed1042_report.json` until re-run with calibrated optimization and a positive control.

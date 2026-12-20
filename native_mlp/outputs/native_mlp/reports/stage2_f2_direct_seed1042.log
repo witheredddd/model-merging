@@ -1,0 +1,47 @@
+[capture] Stage-1 checkpoint: /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_cars_mnist.pt
+[capture] cars / train: 320 physical pictures
+[capture] cars / val_ctx: 128 physical pictures
+[capture] cars / val_qry: 128 physical pictures
+[capture] cars / test_ctx: 128 physical pictures
+[capture] cars / test_qry: 128 physical pictures
+[capture] mnist / train: 320 physical pictures
+[capture] mnist / val_ctx: 128 physical pictures
+[capture] mnist / val_qry: 128 physical pictures
+[capture] mnist / test_ctx: 128 physical pictures
+[capture] mnist / test_qry: 128 physical pictures
+[screen] exact native activation: train
+[screen] exact native activation: val_ctx
+[screen] exact native activation: val_qry
+[data] ready in 39.3s | splits={k: len(v) for k, v in splits.items()} -> train=960 val=160 unseen=160
+[gpu_cache] train/val_ctx/val_qry = 1329.8 MiB on cuda
+[model] DirectFunctionEncoder=0.83M | ConditionalEffectPredictor=11.07M
+[F2] ep   1/120 ( 47.0s) | tr=203.4926 same=0.9921 gn=2847.28 | seen rel=2.3020 cos=0.0006 z=0.997 | unseen rel=2.2035 cos=-0.0004 z=0.996 | best=2.2528
+[F2] ep   5/120 ( 75.5s) | tr=3.0309 same=1.0000 gn=63.82 | seen rel=2.0235 cos=0.0068 z=0.999 | unseen rel=1.9581 cos=0.0020 z=0.999 | best=1.9908
+[F2] ep  10/120 (111.2s) | tr=2.6644 same=0.9999 gn=28.30 | seen rel=1.5074 cos=0.0316 z=0.995 | unseen rel=1.4805 cos=0.0108 z=0.996 | best=1.4940
+[F2] ep  15/120 (146.9s) | tr=2.4199 same=0.9990 gn=11.90 | seen rel=1.1768 cos=0.0606 z=0.981 | unseen rel=1.2342 cos=0.0299 z=0.989 | best=1.2055
+[F2] ep  20/120 (183.3s) | tr=2.3076 same=0.9981 gn=8.43 | seen rel=1.1426 cos=0.0866 z=0.958 | unseen rel=1.1956 cos=0.0469 z=0.976 | best=1.1691
+[F2] ep  25/120 (219.7s) | tr=2.2288 same=0.9970 gn=5.29 | seen rel=1.1552 cos=0.1127 z=0.907 | unseen rel=1.2539 cos=0.0600 z=0.939 | best=1.1691
+[F2] ep  30/120 (255.6s) | tr=2.1839 same=0.9969 gn=4.38 | seen rel=1.1527 cos=0.1310 z=0.815 | unseen rel=1.2968 cos=0.0689 z=0.888 | best=1.1691
+[F2] ep  35/120 (291.5s) | tr=2.1512 same=0.9958 gn=3.70 | seen rel=1.0954 cos=0.1409 z=0.787 | unseen rel=1.2189 cos=0.0702 z=0.859 | best=1.1572
+[F2] ep  40/120 (327.8s) | tr=2.0896 same=0.9944 gn=2.99 | seen rel=1.0945 cos=0.1685 z=0.608 | unseen rel=1.2282 cos=0.0747 z=0.717 | best=1.1572
+[F2] ep  45/120 (364.1s) | tr=2.0487 same=0.9963 gn=2.56 | seen rel=1.0167 cos=0.1887 z=0.578 | unseen rel=1.1607 cos=0.0769 z=0.693 | best=1.0887
+[F2] ep  50/120 (400.5s) | tr=1.9745 same=0.9965 gn=2.35 | seen rel=1.0059 cos=0.2201 z=0.521 | unseen rel=1.2217 cos=0.0738 z=0.613 | best=1.0887
+[F2] ep  55/120 (436.4s) | tr=1.9091 same=0.9962 gn=2.33 | seen rel=0.9737 cos=0.2506 z=0.469 | unseen rel=1.2033 cos=0.0747 z=0.578 | best=1.0885
+[F2] ep  60/120 (472.4s) | tr=1.8080 same=0.9971 gn=2.00 | seen rel=0.9622 cos=0.2896 z=0.425 | unseen rel=1.2800 cos=0.0737 z=0.521 | best=1.0885
+[F2] ep  65/120 (508.5s) | tr=1.7517 same=0.9959 gn=1.86 | seen rel=0.9256 cos=0.3206 z=0.400 | unseen rel=1.3417 cos=0.0747 z=0.479 | best=1.0885
+[F2] ep  70/120 (544.9s) | tr=1.6957 same=0.9952 gn=1.97 | seen rel=0.8927 cos=0.3453 z=0.375 | unseen rel=1.3116 cos=0.0747 z=0.459 | best=1.0885
+[F2] ep  75/120 (580.9s) | tr=1.6463 same=0.9973 gn=1.88 | seen rel=0.8733 cos=0.3654 z=0.355 | unseen rel=1.3778 cos=0.0746 z=0.432 | best=1.0885
+[F2] ep  80/120 (616.7s) | tr=1.5922 same=0.9963 gn=1.80 | seen rel=0.8681 cos=0.3809 z=0.333 | unseen rel=1.4105 cos=0.0754 z=0.408 | best=1.0885
+[F2] ep  85/120 (652.6s) | tr=1.5651 same=0.9972 gn=1.83 | seen rel=0.8764 cos=0.3924 z=0.326 | unseen rel=1.5036 cos=0.0749 z=0.391 | best=1.0885
+[F2] ep  90/120 (688.7s) | tr=1.5335 same=0.9978 gn=1.85 | seen rel=0.8326 cos=0.4047 z=0.319 | unseen rel=1.4535 cos=0.0749 z=0.380 | best=1.0885
+[F2] ep  95/120 (725.0s) | tr=1.5223 same=0.9977 gn=1.73 | seen rel=0.8389 cos=0.4152 z=0.307 | unseen rel=1.4909 cos=0.0754 z=0.368 | best=1.0885
+[F2] ep 100/120 (761.0s) | tr=1.4896 same=0.9982 gn=1.65 | seen rel=0.8388 cos=0.4219 z=0.302 | unseen rel=1.6129 cos=0.0757 z=0.357 | best=1.0885
+[F2] ep 105/120 (796.9s) | tr=1.4699 same=0.9972 gn=1.70 | seen rel=0.8102 cos=0.4263 z=0.303 | unseen rel=1.5263 cos=0.0755 z=0.361 | best=1.0885
+[F2] ep 110/120 (832.8s) | tr=1.4629 same=0.9981 gn=1.63 | seen rel=0.8115 cos=0.4300 z=0.294 | unseen rel=1.5542 cos=0.0762 z=0.347 | best=1.0885
+[F2] ep 115/120 (868.9s) | tr=1.4566 same=0.9984 gn=1.55 | seen rel=0.8103 cos=0.4333 z=0.289 | unseen rel=1.6370 cos=0.0759 z=0.341 | best=1.0885
+[F2] ep 120/120 (905.3s) | tr=1.4580 same=0.9984 gn=1.66 | seen rel=0.8054 cos=0.4353 z=0.292 | unseen rel=1.5865 cos=0.0761 z=0.345 | best=1.0885
+[best] reloaded epoch 55 (val_score_rel=1.0885); now screening held-out test sets...
+[distill intra_cars_2to1] trained_z=0.9992(cos=-0.0677) | untrained_z0=1.0000(cos=-0.0701) | random=0.9984(cos=-0.0761) | oracle_common_delta_ref=0.9973(cos=-0.0375)
+[distill intra_mnist_2to1] trained_z=0.9974(cos=-0.0766) | untrained_z0=0.9969(cos=-0.0636) | random=0.9983(cos=-0.0206) | oracle_common_delta_ref=1.0437(cos=-0.0196)
+[distill cross_private_unmasked_shared] trained_z=0.9962(cos=-0.0469) | untrained_z0=0.9984(cos=-0.0534) | random=1.0000(cos=-0.0784) | native_w_cos_ref=1.0089(cos=-0.0564) | oracle_common_delta_ref=1.0000(cos=-0.0785)
+Saved direct_functional artifacts to /root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/direct_f2_seed1042 in 1010.98s
