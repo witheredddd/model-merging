@@ -1,0 +1,60 @@
+[stage1-cap] matched F5 train/val physical_image_records (640 unique train_ds images)
+[stage1-cap] cars / train: 384 images (all 12 layers, 1 pass)
+[stage1-cap] cars / val_ctx: 128 images (all 12 layers, 1 pass)
+[stage1-cap] cars / val_qry: 128 images (all 12 layers, 1 pass)
+[stage1-cap] mnist / train: 384 images (all 12 layers, 1 pass)
+[stage1-cap] mnist / val_ctx: 128 images (all 12 layers, 1 pass)
+[stage1-cap] mnist / val_qry: 128 images (all 12 layers, 1 pass)
+[stage1-cap] DONE all 12 layers + 12 physical oracles in 23.2s (test_ds untouched!)
+[stage1] B01: resumed cached sphere (layer_B01_sphere.pt, PR=59.329)
+[stage1] B02: resumed cached sphere (layer_B02_sphere.pt, PR=55.38)
+[stage1] B03: resumed cached sphere (layer_B03_sphere.pt, PR=60.083)
+[stage1] B04: resumed cached sphere (layer_B04_sphere.pt, PR=58.625)
+[stage1] B05: resumed cached sphere (layer_B05_sphere.pt, PR=60.459)
+[stage1] B06: resumed cached sphere (layer_B06_sphere.pt, PR=60.547)
+[stage1] B07: resumed cached sphere (layer_B07_sphere.pt, PR=61.38)
+[stage1] B08: resumed cached sphere (layer_B08_sphere.pt, PR=61.696)
+[stage1] B09: resumed cached sphere (layer_B09_sphere.pt, PR=62.114)
+[stage1] B10: resumed cached sphere (layer_B10_sphere.pt, PR=61.661)
+[stage1] B11: resumed cached sphere (layer_B11_sphere.pt, PR=61.551)
+[stage1] B12: resumed cached sphere (layer_B12_sphere.pt, PR=58.846)
+[seed] built S0_Sphere_Bal (pre=sphere, alpha=0.50, K=2560) in 23.5s
+[seed] built S1_Hybrid_Bal (pre=param_ref, alpha=0.50, K=2560) in 13.8s
+[seed] built S2_Cars_Prio (pre=sphere, alpha=0.80, K=2560) in 23.0s
+[seed] built S3_MNIST_Prio (pre=sphere, alpha=0.20, K=2560) in 22.5s
+[budget] 324.8 ms/step, VRAM=12365.3 MiB | val_loss 0->20: Cars 0.9766->0.3507, MNIST 0.6488->0.0974
+[ref:K3072_hom_fast] val Cars loss=0.1930 acc=0.8242 | MNIST loss=0.2446 acc=0.9941
+[seed:q10] S0_Sphere_Bal   | L_0=(0.9766,0.6488) -> L_10=(0.4346,0.1688) acc_10=(0.7559,0.9863)
+[seed:q10] S1_Hybrid_Bal   | L_0=(0.9050,0.6316) -> L_10=(0.4033,0.1529) acc_10=(0.7539,0.9883)
+[seed:q10] S2_Cars_Prio    | L_0=(0.9497,0.6108) -> L_10=(0.4334,0.1673) acc_10=(0.7441,0.9883)
+[seed:q10] S3_MNIST_Prio   | L_0=(0.9518,0.6100) -> L_10=(0.4364,0.1704) acc_10=(0.7500,0.9863)
+[EC gen 1/4] G1_C09 (gen1_mut) pred=(0.398517, 0.148798) -> REAL L_10=(0.4028,0.1524) acc_10=(0.7578,0.9883)
+[EC gen 1/4] G1_C15 (gen1_mut) pred=(0.402167, 0.150952) -> REAL L_10=(0.4058,0.1530) acc_10=(0.7500,0.9883)
+[EC gen 2/4] G2_C01 (gen2_mut) pred=(0.401887, 0.150304) -> REAL L_10=(0.4064,0.1546) acc_10=(0.7578,0.9883)
+[EC gen 2/4] G2_C05 (gen2_xover_mut) pred=(0.401981, 0.150895) -> REAL L_10=(0.4040,0.1525) acc_10=(0.7559,0.9883)
+[EC gen 3/4] G3_C15 (gen3_mut) pred=(0.401256, 0.150801) -> REAL L_10=(0.4044,0.1529) acc_10=(0.7559,0.9883)
+[EC gen 3/4] G3_C00 (gen3_mut) pred=(0.404245, 0.151808) -> REAL L_10=(0.4075,0.1539) acc_10=(0.7520,0.9883)
+[EC gen 4/4] G4_C09 (gen4_xover_mut) pred=(0.400911, 0.150584) -> REAL L_10=(0.4035,0.1532) acc_10=(0.7539,0.9883)
+[EC gen 4/4] G4_C06 (gen4_mut) pred=(0.404924, 0.151763) -> REAL L_10=(0.4079,0.1548) acc_10=(0.7578,0.9883)
+[final-KD] continuing 1 representatives from step 10 -> 1000: [('pareto_single', 'G1_C09')]
+  [KD:pareto_single:G1_C09] step  100/1000 lr=1.18e-05 tr=0.0726 (25.1s)
+  [KD:pareto_single:G1_C09] step  200/1000 lr=1.11e-05 tr=0.0405 val_L=(0.2227,0.0152) acc=(0.7812,0.9902) (53.1s)
+  [KD:pareto_single:G1_C09] step  300/1000 lr=1.00e-05 tr=0.0318 (82.8s)
+  [KD:pareto_single:G1_C09] step  400/1000 lr=8.65e-06 tr=0.0238 val_L=(0.2137,0.0103) acc=(0.8027,0.9961) (110.9s)
+  [KD:pareto_single:G1_C09] step  500/1000 lr=7.10e-06 tr=0.0183 (140.7s)
+  [KD:pareto_single:G1_C09] step  600/1000 lr=5.53e-06 tr=0.0141 val_L=(0.2074,0.0084) acc=(0.7988,0.9941) (168.8s)
+  [KD:pareto_single:G1_C09] step  700/1000 lr=4.11e-06 tr=0.0106 (198.6s)
+  [KD:pareto_single:G1_C09] step  800/1000 lr=2.98e-06 tr=0.0088 val_L=(0.2010,0.0078) acc=(0.7949,0.9941) (226.7s)
+  [KD:pareto_single:G1_C09] step  900/1000 lr=2.25e-06 tr=0.0076 (256.5s)
+  [KD:pareto_single:G1_C09] step 1000/1000 lr=2.00e-06 tr=0.0076 val_L=(0.2003,0.0074) acc=(0.7930,0.9941) (284.6s)
+[test] evaluating teachers, baselines & final K=2560 models on UNTOUCHED official test_ds...
+
+=== OFFICIAL UNTOUCHED test_ds RESULTS (NO TASK ID, SHARED BIAS) ===
+  teacher_cars                : acc=0.80836
+  teacher_mnist               : acc=0.99720
+  base_clip_3072              : Cars=0.64656 (KL=0.7167, agr=0.6682) | MNIST=0.51790 (KL=1.7595, agr=0.5179)
+  weight_avg_3072             : Cars=0.76023 (KL=0.3478, agr=0.8179) | MNIST=0.99250 (KL=0.0356, agr=0.9944)
+  k3072_hom_fast_0step        : Cars=0.80500 (KL=0.0960, agr=0.9127) | MNIST=0.99300 (KL=0.0198, agr=0.9954)
+  k2560_seed_s1_0step         : Cars=0.55192 (KL=1.3765, agr=0.5673) | MNIST=0.99050 (KL=0.0551, agr=0.9924)
+  final_pareto_single_k2560   : Cars=0.79754 (KL=0.2897, agr=0.8540) | MNIST=0.99480 (KL=0.0071, agr=0.9971)
+[DONE:all] total elapsed=982.2s -> /root/autodl-tmp/native_mlp/outputs/native_mlp/stage3_ot_ec_k2560_seed4042/stage3_ot_ec_report.json

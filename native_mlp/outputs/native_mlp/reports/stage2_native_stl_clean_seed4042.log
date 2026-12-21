@@ -1,0 +1,54 @@
+[capture] Stage-1 checkpoint: /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_cars_mnist.pt
+[capture] cars / train: 384 physical pictures
+[capture] cars / val_ctx: 128 physical pictures
+[capture] cars / val_qry: 128 physical pictures
+[capture] cars / test_ctx: 128 physical pictures
+[capture] cars / test_qry: 128 physical pictures
+[capture] mnist / train: 384 physical pictures
+[capture] mnist / val_ctx: 128 physical pictures
+[capture] mnist / val_qry: 128 physical pictures
+[capture] mnist / test_ctx: 128 physical pictures
+[capture] mnist / test_qry: 128 physical pictures
+[screen] exact native activation: train
+[screen] exact native activation: val_ctx
+[screen] exact native activation: val_qry
+[STL] {'epoch': 1, 'loss': -0.058381914660761446, 'steps': 192, 'elapsed_s': 4.950211048126221}
+[STL] {'epoch': 2, 'loss': -0.395884370082058, 'steps': 384, 'elapsed_s': 9.247430801391602}
+[STL] {'epoch': 3, 'loss': -0.7363807118187348, 'steps': 576, 'elapsed_s': 12.872626543045044}
+[STL] {'epoch': 4, 'loss': -0.8583517465740442, 'steps': 768, 'elapsed_s': 17.5197434425354}
+[STL] {'epoch': 5, 'loss': -0.8918105016152064, 'steps': 960, 'elapsed_s': 22.34352684020996}
+[STL] {'epoch': 6, 'loss': -0.9151738382255038, 'steps': 1152, 'elapsed_s': 27.161534070968628}
+[STL] {'epoch': 7, 'loss': -0.922950920338432, 'steps': 1344, 'elapsed_s': 31.97347593307495}
+[STL] {'epoch': 8, 'loss': -0.9266037655373415, 'steps': 1536, 'elapsed_s': 36.891618728637695}
+[STL] {'epoch': 9, 'loss': -0.9387093664457401, 'steps': 1728, 'elapsed_s': 41.7232232093811}
+[STL] {'epoch': 10, 'loss': -0.9395306572938958, 'steps': 1920, 'elapsed_s': 46.60685467720032}
+[STL] {'epoch': 11, 'loss': -0.9430056400597095, 'steps': 2112, 'elapsed_s': 51.481419801712036}
+[STL] {'epoch': 12, 'loss': -0.9413640297328433, 'steps': 2304, 'elapsed_s': 56.21470093727112}
+[STL] {'epoch': 13, 'loss': -0.9438827270641923, 'steps': 2496, 'elapsed_s': 61.05305004119873}
+[STL] {'epoch': 14, 'loss': -0.9488867648566762, 'steps': 2688, 'elapsed_s': 65.88416361808777}
+[STL] {'epoch': 15, 'loss': -0.9428132756923636, 'steps': 2880, 'elapsed_s': 70.7185423374176}
+[STL] {'epoch': 16, 'loss': -0.9442074835921327, 'steps': 3072, 'elapsed_s': 75.58667802810669}
+[STL] {'epoch': 17, 'loss': -0.9490190856158733, 'steps': 3264, 'elapsed_s': 80.42125391960144}
+[STL] {'epoch': 18, 'loss': -0.9473922879745563, 'steps': 3456, 'elapsed_s': 85.23851490020752}
+[STL] {'epoch': 19, 'loss': -0.9506179929400483, 'steps': 3648, 'elapsed_s': 89.98753762245178}
+[STL] {'epoch': 20, 'loss': -0.9517043714101115, 'steps': 3840, 'elapsed_s': 94.76994061470032}
+[STL] {'epoch': 21, 'loss': -0.9506780511389176, 'steps': 4032, 'elapsed_s': 99.58947944641113}
+[STL] {'epoch': 22, 'loss': -0.9467002159605423, 'steps': 4224, 'elapsed_s': 104.49542903900146}
+[STL] {'epoch': 23, 'loss': -0.9470211286097765, 'steps': 4416, 'elapsed_s': 109.39956665039062}
+[STL] {'epoch': 24, 'loss': -0.9455566940208276, 'steps': 4608, 'elapsed_s': 113.4730429649353}
+[STL] {'epoch': 25, 'loss': -0.9432249795645475, 'steps': 4800, 'elapsed_s': 118.23833298683167}
+[STL] {'epoch': 26, 'loss': -0.9448841776077946, 'steps': 4992, 'elapsed_s': 122.76778411865234}
+[STL] {'epoch': 27, 'loss': -0.9370946384345492, 'steps': 5184, 'elapsed_s': 127.55343866348267}
+[STL] {'epoch': 28, 'loss': -0.9368256206313769, 'steps': 5376, 'elapsed_s': 132.34414219856262}
+[STL] {'epoch': 29, 'loss': -0.9367418161903819, 'steps': 5568, 'elapsed_s': 137.11540961265564}
+[STL] {'epoch': 30, 'loss': -0.9375726838285724, 'steps': 5760, 'elapsed_s': 141.82997274398804}
+[STL] {'epoch': 31, 'loss': -0.9352264363939563, 'steps': 5952, 'elapsed_s': 146.53934860229492}
+[STL] {'epoch': 32, 'loss': -0.9384430712088943, 'steps': 6144, 'elapsed_s': 150.9422962665558}
+[STL] {'epoch': 33, 'loss': -0.9403384936352571, 'steps': 6336, 'elapsed_s': 154.5505256652832}
+[STL] {'epoch': 34, 'loss': -0.942092077806592, 'steps': 6528, 'elapsed_s': 159.18134570121765}
+[STL] {'epoch': 35, 'loss': -0.9426526135454575, 'steps': 6720, 'elapsed_s': 163.914409160614}
+[STL] {'epoch': 36, 'loss': -0.9425682000194987, 'steps': 6912, 'elapsed_s': 168.8415448665619}
+[STL] {'epoch': 37, 'loss': -0.9419887162124118, 'steps': 7104, 'elapsed_s': 173.5287628173828}
+[STL] {'epoch': 38, 'loss': -0.9446825919051965, 'steps': 7296, 'elapsed_s': 178.28412461280823}
+[STL] {'epoch': 39, 'loss': -0.9417416950066885, 'steps': 7488, 'elapsed_s': 182.91150331497192}
+[STL] {'epoch': 40, 'loss': -0.9440083770702282, 'steps': 7680, 'elapsed_s': 187.4742465019226}

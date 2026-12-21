@@ -1,0 +1,43 @@
+[stage1-cap] matched F5 train/val physical_image_records (640 unique train_ds images)
+[stage1-cap] cars / train: 384 images (all 12 layers, 1 pass)
+[stage1-cap] cars / val_ctx: 128 images (all 12 layers, 1 pass)
+[stage1-cap] cars / val_qry: 128 images (all 12 layers, 1 pass)
+[stage1-cap] mnist / train: 384 images (all 12 layers, 1 pass)
+[stage1-cap] mnist / val_ctx: 128 images (all 12 layers, 1 pass)
+[stage1-cap] mnist / val_qry: 128 images (all 12 layers, 1 pass)
+[stage1-cap] DONE all 12 layers + 12 physical oracles in 22.7s (test_ds untouched!)
+[stage1] B01: ep=40/40 val_loss=0.4895->0.3637 sp=+0.098->+0.154 PR=59.3 twin_1nn=0.7435 (162.4s)
+[stage1] B02: ep=40/40 val_loss=0.4462->0.3464 sp=+0.167->+0.227 PR=55.4 twin_1nn=0.9812 (106.7s)
+[stage1] B03: ep=40/40 val_loss=0.4246->0.3364 sp=+0.114->+0.168 PR=60.1 twin_1nn=0.971 (142.2s)
+[stage1] B04: ep=40/40 val_loss=0.4770->0.3925 sp=+0.115->+0.134 PR=58.6 twin_1nn=0.9653 (127.2s)
+[stage1] B05: ep=40/40 val_loss=0.3780->0.2704 sp=+0.131->+0.176 PR=60.5 twin_1nn=0.9814 (148.6s)
+[stage1] B06: ep=40/40 val_loss=0.3268->0.2290 sp=+0.111->+0.158 PR=60.5 twin_1nn=0.975 (152.6s)
+[stage1] B07: ep=40/40 val_loss=0.4833->0.3835 sp=+0.114->+0.188 PR=61.4 twin_1nn=0.9647 (169.9s)
+[stage1] B08: ep=40/40 val_loss=0.4217->0.3582 sp=+0.136->+0.188 PR=61.7 twin_1nn=0.9439 (170.9s)
+[stage1] B09: ep=40/40 val_loss=0.6036->0.4666 sp=+0.132->+0.242 PR=62.1 twin_1nn=0.9597 (179.8s)
+[stage1] B10: REUSED frozen B10 F5 | PR=61.661 twin_1nn=0.9507 (88.6s)
+[stage1] B11: ep=40/40 val_loss=0.6662->0.5332 sp=+0.116->+0.193 PR=61.6 twin_1nn=0.9441 (188.3s)
+[stage1] B12: ep=40/40 val_loss=0.4861->0.3307 sp=+0.184->+0.385 PR=58.8 twin_1nn=0.9518 (181.1s)
+[seed] built S0_Sphere_Bal (pre=sphere, alpha=0.50, K=2560) in 23.5s
+[seed] built S1_Hybrid_Bal (pre=param_ref, alpha=0.50, K=2560) in 13.8s
+[seed] built S2_Cars_Prio (pre=sphere, alpha=0.80, K=2560) in 22.0s
+[seed] built S3_MNIST_Prio (pre=sphere, alpha=0.20, K=2560) in 22.4s
+[budget] 275.8 ms/step, VRAM=12365.8 MiB | val_loss 0->20: Cars 0.9766->0.9746, MNIST 0.6488->0.1528
+[ref:K3072_hom_fast] val Cars loss=0.1930 acc=0.8242 | MNIST loss=0.2446 acc=0.9941
+[seed:q10] S0_Sphere_Bal   | L_0=(0.9766,0.6488) -> L_10=(1.2771,0.4507) acc_10=(0.1035,0.8711)
+[seed:q10] S1_Hybrid_Bal   | L_0=(0.9050,0.6316) -> L_10=(1.2896,0.2847) acc_10=(0.0918,0.9668)
+[seed:q10] S2_Cars_Prio    | L_0=(0.9497,0.6108) -> L_10=(1.2035,0.3717) acc_10=(0.1484,0.9082)
+[seed:q10] S3_MNIST_Prio   | L_0=(0.9518,0.6100) -> L_10=(1.2507,0.3473) acc_10=(0.1231,0.9082)
+[EC gen 1/4] G1_C05 (gen1_mut) pred=(1.255224, 0.363607) -> REAL L_10=(1.2516,0.5048) acc_10=(0.1543,0.8574)
+[EC gen 1/4] G1_C06 (gen1_mut) pred=(1.255224, 0.363607) -> REAL L_10=(1.1872,0.2807) acc_10=(0.1660,0.9629)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/run_pipeline.py", line 222, in <module>
+    main()
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/run_pipeline.py", line 210, in main
+    run_ec_and_final_distill(
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/ec_and_distill.py", line 637, in run_ec_and_final_distill
+    "real_evaluated": real_evals,
+                      ^^^^^^^^^^
+NameError: name 'real_evals' is not defined. Did you mean: 'gen_evals'?
