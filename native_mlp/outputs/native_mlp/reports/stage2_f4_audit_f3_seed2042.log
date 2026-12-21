@@ -1,0 +1,28 @@
+
+[capture] Stage-1 checkpoint: /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_cars_mnist.pt
+[capture] cars / train: 384 physical pictures
+[capture] cars / val_ctx: 128 physical pictures
+[capture] cars / val_qry: 128 physical pictures
+[capture] cars / test_ctx: 128 physical pictures
+[capture] cars / test_qry: 128 physical pictures
+[capture] mnist / train: 384 physical pictures
+[capture] mnist / val_ctx: 128 physical pictures
+[capture] mnist / val_qry: 128 physical pictures
+[capture] mnist / test_ctx: 128 physical pictures
+[capture] mnist / test_qry: 128 physical pictures
+[screen] exact native activation: train
+[screen] exact native activation: val_ctx
+[screen] exact native activation: val_qry
+[finalize] exact splits.json match verified for train/val/unseen (1536/256/256)
+[best] reloaded epoch 50 (val_score_rel_loss=0.5018); now screening blind test sets...
+[F4 micro pool 0] trained_z: macro=0.8700531972465659 cross=7
+[F4 micro pool 0] untrained_z0: macro=0.23355459387528718 cross=9
+[F4 micro pool 0] random: macro=0.4615958637069145 cross=9
+[F4 micro pool 0] reference_dfunc_ctx: macro=0.36897479120585785 cross=5
+[F4 micro pool 0] reference_native_rank1_floor: macro=0.22213279963259183 cross=0
+[F4 micro pool 1] trained_z: macro=0.7060051445193903 cross=7
+[F4 micro pool 1] untrained_z0: macro=0.5993180714063229 cross=7
+[F4 micro pool 1] random: macro=0.3133096248388316 cross=9
+[F4 micro pool 1] reference_dfunc_ctx: macro=0.16848314302922512 cross=7
+[F4 micro pool 1] reference_native_rank1_floor: macro=0.1761009718405026 cross=0
+Saved Encoder-only artifacts to /root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/f4_audit_f3_seed2042 in 466.21s

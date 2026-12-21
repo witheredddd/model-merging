@@ -1,0 +1,49 @@
+
+[pos_ctrl] all distillation positive controls passed (< 0.01)
+[capture] Stage-1 checkpoint: /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_cars_mnist.pt
+[capture] cars / train: 384 physical pictures
+[capture] cars / val_ctx: 128 physical pictures
+[capture] cars / val_qry: 128 physical pictures
+[capture] cars / test_ctx: 128 physical pictures
+[capture] cars / test_qry: 128 physical pictures
+[capture] mnist / train: 384 physical pictures
+[capture] mnist / val_ctx: 128 physical pictures
+[capture] mnist / val_qry: 128 physical pictures
+[capture] mnist / test_ctx: 128 physical pictures
+[capture] mnist / test_qry: 128 physical pictures
+[screen] exact native activation: train
+[screen] exact native activation: val_ctx
+[screen] exact native activation: val_qry
+[data] ready in 54.8s | train=1536 val=256 unseen=256 | cov={'0': {'candidate': 384, 'eligible_train': 384}, '1': {'candidate': 832, 'eligible_train': 832}, '2': {'candidate': 832, 'eligible_train': 832}}
+[gpu_cache] train_ctx/train_qry/val_ctx/val_qry = 1477.5 MiB on cuda
+  [D_func train_qry] 256/1536 anchors (0.7s)
+  [D_func train_qry] 512/1536 anchors (1.4s)
+  [D_func train_qry] 768/1536 anchors (2.1s)
+  [D_func train_qry] 1024/1536 anchors (2.7s)
+  [D_func train_qry] 1280/1536 anchors (3.4s)
+  [D_func train_qry] 1536/1536 anchors (4.1s)
+  [D_func train_qry] 256/1536 anchors (0.7s)
+  [D_func train_qry] 512/1536 anchors (1.3s)
+  [D_func train_qry] 768/1536 anchors (2.0s)
+  [D_func train_qry] 1024/1536 anchors (2.6s)
+  [D_func train_qry] 1280/1536 anchors (3.3s)
+  [D_func train_qry] 1536/1536 anchors (3.9s)
+[D_func train] done in 8.17s | evidenced=0.999 cross_priv_ev=0.999 anchors_with_triplet=1267/1536
+[model] ENCODER-ONLY DirectFunctionEncoder params=2.80M (0 Decoder params!)
+[train] 1536/1536 train anchors have repeatably evidenced pairs
+[F4] ep   1/40 ( 74.0s) | tr=0.0787 same=0.850 | seen loss=0.0681 sp=+0.109 xp=+0.158 | unseen loss=0.0637 sp=+0.101 xp=+0.107 z=0.041 | best=0.0326
+[F4] ep   5/40 (102.8s) | tr=0.0517 same=0.860 | seen loss=0.0428 sp=+0.172 xp=+0.183 | unseen loss=0.0423 sp=+0.122 xp=+0.126 z=0.034 | best=0.0326
+[F4] ep  10/40 (140.2s) | tr=0.0417 same=0.893 | seen loss=0.0354 sp=+0.171 xp=+0.197 | unseen loss=0.0356 sp=+0.131 xp=+0.143 z=0.028 | best=0.0326
+[F4] stop: 3 validation checks without improvement
+[best] reloaded epoch 0 (val_score_rel_loss=0.0326); now screening blind test sets...
+[F4 micro pool 0] trained_z: macro=0.3868802325685891 cross=8
+[F4 micro pool 0] untrained_z0: macro=0.3868802325685891 cross=8
+[F4 micro pool 0] random: macro=0.74658625213833 cross=8
+[F4 micro pool 0] reference_dfunc_ctx: macro=0.38565088873837355 cross=11
+[F4 micro pool 0] reference_native_rank1_floor: macro=0.26613211419038063 cross=0
+[F4 micro pool 1] trained_z: macro=0.7316006695781895 cross=11
+[F4 micro pool 1] untrained_z0: macro=0.7316006695781895 cross=11
+[F4 micro pool 1] random: macro=0.534374934784226 cross=8
+[F4 micro pool 1] reference_dfunc_ctx: macro=0.7134255877469312 cross=10
+[F4 micro pool 1] reference_native_rank1_floor: macro=0.2515385347719834 cross=0
+Saved Encoder-only artifacts to /root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/f4_continuous_seed3042 in 554.49s

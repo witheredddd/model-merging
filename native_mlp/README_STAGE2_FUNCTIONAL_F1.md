@@ -129,3 +129,47 @@ Bit-exact reproduction of `B2_calibrated` (`0.3201`), `C2_frozen` (`0.3173`), an
   2. `margin=0.05` targets only extreme tails (`90%` of `D_func` lies in `[0.987, 1.013]`); on full `256×256` `test.unseen`, `step0` achieves higher triplet accuracy than `trained` (`0.7729` vs `0.7075` at `0.05`, `0.5808` vs `0.5652` at `0.01`).
   3. `_eval_relation_metrics` subsamples `n > 64 -> 64` (`L636–638`), evaluating only `69 / 13,873` triplets on `test.unseen`.
   4. Distillation uses `w_init = 0.5*(w_a + w_b)`, `lr=1e-3` (while positive controls used `lr=1e-2`), `32` random images, and one fixed 48-atom slice (`top-3` teachers hold `31.3%` of `intra_cars` eval energy; `cross_private` `ic[:24] x im[:24]` has `min D_func = 0.9676` and excludes all 4 unseen homologous twins `D_func = 0.0034..0.0131`, which both `trained` and `step0` rank `#1/104`).
+
+## F4 Repair & Diagnostic Audit (`direct_functional_f4.py`, `audit_f3_matrices.py`, `seed=3042`)
+
+- **Added `audit_f3_matrices.py`** and **`direct_functional_f4.py`** (continuous similarity MSE repair with `np.int64` JSON serialization fix via `_json_default`). Existing F1/F2/F3 source files were left untouched.
+- **Artifacts** (in `native_mlp/outputs/native_mlp/reports/`):
+  - `stage2_f3_encoder_only_seed2042_matrix_audit.json` (quantifies F3 low-rank collapse: `participation_rank: 27.87 -> 5.54`, `top6_energy: 35.18% -> 99.99%`, `33/37` false cross-private neighbors with `cos>0.9 & D_func>0.95`).
+  - `stage2_f4_audit_f3_seed2042.{log}` / `_{oracle,report}.json` (`48->32` mixed distillation audit of F3).
+  - `stage2_f4_continuous_seed3042.{log}` / `_{config.json,history.jsonl,oracle.json,per_atom_evaluation.json,report.json,splits.json,step0_validation.json,teacher_relation_precheck.json,matrix_audit.json,neighbor_matrices_test_seen.npz,neighbor_matrices_test_unseen.npz}` (continuous MSE at `lr=3e-4` spiked at Ep 1 and early-stopped back to Ep 0; motivated F5's scale-invariant relation alignment loss).
+
+## F5 Mainline Update: Functional Relation Alignment + Marginal-Cost Native RW Fusion (`direct_functional_f5.py`, `seed=4042`)
+
+- **Key changes vs F3/F4**:
+  - Kept the exact `2,799,744`-parameter `DirectFunctionEncoder` (`decoder_params=0`, `Delta==0 => z==0`, no Gaussian/vMF, no orthogonality/uniformity penalty).
+  - Replaced triplet margin / absolute MSE with **Functional Relation Alignment Loss** over all evidenced pairs in each batch subgraph (`batch_anchors=24`, `lr=3e-5`, 40 epochs, no early stopping, separate `untrained_step0_encoder.pt` and `best_trained.pt`).
+  - Added exact **candidate-proposed marginal-cost fusion** ($\Delta C_{ij} = C_{ij} - C_i - C_j$) solved by capacity-constrained HiGHS MILP under strictly equal candidate edge budgets (`B=120` on `48->32`, `B=480` on `192->128`), with minimal-matching feasibility seeding + symmetric degree-capped expansion (fixing hub-star edge monopolization on near-zero-energy teachers) and per-group gradient norm clipping (`chunk_size_invariance_param_diff=5.96e-8`).
+- **Commands**:
+  ```bash
+  python -u -m native_mlp.stage2_functional.direct_functional_f5 selftest
+  python -u -m native_mlp.stage2_functional.direct_functional_f5 train \
+    --work-dir /root/autodl-tmp/native_mlp/outputs/native_mlp \
+    --output /root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/f5_rel_align_seed4042 \
+    --device cuda --seed 4042
+  python -u -m native_mlp.stage2_functional.direct_functional_f5 fusion-only \
+    --output /root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/f5_rel_align_seed4042 \
+    --device cuda
+  python native_mlp/stage2_functional/audit_f3_matrices.py \
+    native_mlp/outputs/native_mlp/reports/stage2_f5_rel_align_seed4042_neighbor_matrices_test_seen.npz \
+    native_mlp/outputs/native_mlp/reports/stage2_f5_rel_align_seed4042_neighbor_matrices_test_unseen.npz \
+    --output /tmp/f5_matrix_audit.json
+  ```
+- **Artifacts** (in `native_mlp/outputs/native_mlp/reports/`): `stage2_f5_rel_align_seed4042.{log}`, `stage2_f5_rel_align_seed4042_fusion_only.log`, and `stage2_f5_rel_align_seed4042_{config.json,history.jsonl,oracle.json,per_atom_evaluation.json,report.json,splits.json,step0_validation.json,teacher_relation_precheck.json,matrix_audit.json,neighbor_matrices_test_seen.npz,neighbor_matrices_test_unseen.npz}`. (Large `.pt` checkpoints are git-ignored.)
+- **Verified Summary (`f5_rel_align_seed4042`, `best_trained_epoch=40`)**:
+  - **Checks**: `selftest PASS` (`hub_star_trap_feasibility=PASS`, `chunk_size_invariance_param_diff=5.96e-8`, `fast_rank1_opt_loss_diff=2.40e-8`, 5/5 distillation positive controls), `train retest_spearman=+0.9782`, CLIP ViT-B/16 tail parity (`Cars 5.72e-6`, `MNIST 3.81e-6`).
+  - **Q1 — Unseen functional relation & geometry (`val_unseen` / blind `test.unseen`, `N=256`)**:
+    - `val_unseen relation_loss`: `0.4868 -> 0.3594` (`beat_step0=True`).
+    - Blind `test.unseen` (`trained` vs `step0`): `relation_loss 0.6338 -> 0.5133`, `align_omega +0.3662 -> +0.4867`, `align_uniform +0.1205 -> +0.1872`, `all_pairs Spearman +0.1363 -> +0.2200`, `cross_private Spearman +0.1423 -> +0.2449`, `triplet_acc 0.7696 -> 0.8499` (`n=11,862`), `participation_rank 27.44 -> 49.78` (`top6_energy 35.80% -> 19.58%`), `pair_calibration_mse 0.03228 -> 0.01581`, false cross-private neighbors (`cos>0.9 & D_func>0.95`): `0 / 2` (2 true homologous pairs matched, 0 false positives), full `104x104` bipartite `mean_dfunc 0.97817 -> 0.96606` (ref `0.95183`).
+    - Caveat: `D_func` remains tightly concentrated near `1.0` (`5%-95%` quantiles `[0.9876, 1.0122]`, only 3 cross-private pairs `<0.9`, `min=0.00286`).
+  - **Q2 — Equal-budget marginal-cost fusion (`2x 48->32 B=120` + `macro 192->128 B=480`)**:
+    - Marginal-cost MILP dominates non-marginal `rank1`: 3-pool mean `macro` drops from `0.2218` (`naive_rank1_no_marginal`) to `0.1514` (`rank1_only`).
+    - Across the 3 pools (`mean_macro / mean_dCsum`): `rank1_plus_step0_z 0.1406 / 0.0625`, `rank1_plus_trained_z 0.1425 / 0.0603` (lowest `val_qry` `dCsum`), `trained_z_only 0.1430 / 0.0631` (best `macro_192to128` at `0.1273 / 0.0499`), `rank1_plus_random 0.1440 / 0.0654`, `step0_z_only 0.1444 / 0.0670`, `rank1_only 0.1514 / 0.0713`.
+    - Honest finding: `trained_z` clearly beats `rank1_only` and achieves the lowest `dCsum`, but its blind `test_qry` margin over `step0_z`/`random` diversification is small (`~0.002`) and pool-dependent.
+  - **Q3 — Per-task retention & CLIP ViT-B/16 Top-1**:
+    - `rank1_plus_trained_z` 3-pool mean functional retention (`1 - joint_rel_err`): `Cars 83.63%`, `MNIST 87.88%` (`macro_192to128`: `trained_z_only` reaches `Cars 86.65%`, `MNIST 87.90%`).
+    - Zero Top-1 drop across all marginal-cost arms on 64 `test_qry` images/task (`Cars 0.8281-0.8438` vs teacher `0.8281`, `MNIST 1.0000` vs teacher `1.0000`); note that even `zeroed_pool_baseline` preserves Top-1 on these small B10 slices (`0.9%-3.5%` of 5,504 atoms), so `joint_rel_err` and `kl_to_teacher` (`Cars 0.01087 -> 0.00079`, `13.8x` lower) carry the discriminative signal.

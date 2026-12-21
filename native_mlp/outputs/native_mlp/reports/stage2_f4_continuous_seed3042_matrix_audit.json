@@ -1,0 +1,143 @@
+
+{
+  "neighbor_matrices_test_seen.npz": {
+    "n": 96,
+    "functional_distance_quantiles": [
+      0.9871969968080521,
+      1.0000007152557373,
+      1.0119864344596863
+    ],
+    "z_step0_sim": {
+      "off_diagonal_cos_mean": 0.030977637050691235,
+      "off_diagonal_cos_std": 0.1735031163696419,
+      "participation_rank": 24.297770733968488,
+      "top6_energy": 0.39328775097067786,
+      "top10_energy": 0.5536990864802931,
+      "frac_abs_cos_gt_0_5": 0.002631578947368421,
+      "pair_calibration_mse": 0.03086616041917384,
+      "cross_cos_gt_0_9": 0,
+      "cross_cos_gt_0_9_and_dfunc_gt_0_95": 0
+    },
+    "z_trained_sim": {
+      "off_diagonal_cos_mean": 0.030977637050691235,
+      "off_diagonal_cos_std": 0.1735031163696419,
+      "participation_rank": 24.297770733968488,
+      "top6_energy": 0.39328775097067786,
+      "top10_energy": 0.5536990864802931,
+      "frac_abs_cos_gt_0_5": 0.002631578947368421,
+      "pair_calibration_mse": 0.03086616041917384,
+      "cross_cos_gt_0_9": 0,
+      "cross_cos_gt_0_9_and_dfunc_gt_0_95": 0
+    },
+    "forced_bipartite_diagnostic": {
+      "original_first24": {
+        "min_dfunc": 0.9662556052207947,
+        "n_pairs_dfunc_lt_0_9": 0,
+        "z_step0_sim": {
+          "n_assigned": 24,
+          "n_evidenced": 24,
+          "mean_dfunc": 0.9987567067146301
+        },
+        "z_trained_sim": {
+          "n_assigned": 24,
+          "n_evidenced": 24,
+          "mean_dfunc": 0.9987567067146301
+        },
+        "dfunc_reference": {
+          "n_assigned": 24,
+          "n_evidenced": 24,
+          "mean_dfunc": 0.9861347675323486
+        }
+      },
+      "full_private": {
+        "min_dfunc": 0.9560177326202393,
+        "n_pairs_dfunc_lt_0_9": 0,
+        "z_step0_sim": {
+          "n_assigned": 32,
+          "n_evidenced": 32,
+          "mean_dfunc": 0.9989025592803955
+        },
+        "z_trained_sim": {
+          "n_assigned": 32,
+          "n_evidenced": 32,
+          "mean_dfunc": 0.9989025592803955
+        },
+        "dfunc_reference": {
+          "n_assigned": 32,
+          "n_evidenced": 32,
+          "mean_dfunc": 0.984913170337677
+        }
+      }
+    }
+  },
+  "neighbor_matrices_test_unseen.npz": {
+    "n": 256,
+    "functional_distance_quantiles": [
+      0.9876755833625793,
+      0.9999799728393555,
+      1.0118109107017517
+    ],
+    "z_step0_sim": {
+      "off_diagonal_cos_mean": 0.02995168791809085,
+      "off_diagonal_cos_std": 0.1708823624586224,
+      "participation_rank": 29.510222806951408,
+      "top6_energy": 0.32847842910660496,
+      "top10_energy": 0.48775473917647894,
+      "frac_abs_cos_gt_0_5": 0.0018995098039215686,
+      "pair_calibration_mse": 0.029785104350625976,
+      "cross_cos_gt_0_9": 3,
+      "cross_cos_gt_0_9_and_dfunc_gt_0_95": 0
+    },
+    "z_trained_sim": {
+      "off_diagonal_cos_mean": 0.02995168791809085,
+      "off_diagonal_cos_std": 0.1708823624586224,
+      "participation_rank": 29.510222806951408,
+      "top6_energy": 0.32847842910660496,
+      "top10_energy": 0.48775473917647894,
+      "frac_abs_cos_gt_0_5": 0.0018995098039215686,
+      "pair_calibration_mse": 0.029785104350625976,
+      "cross_cos_gt_0_9": 3,
+      "cross_cos_gt_0_9_and_dfunc_gt_0_95": 0
+    },
+    "forced_bipartite_diagnostic": {
+      "original_first24": {
+        "min_dfunc": 0.04976315051317215,
+        "n_pairs_dfunc_lt_0_9": 1,
+        "z_step0_sim": {
+          "n_assigned": 24,
+          "n_evidenced": 24,
+          "mean_dfunc": 0.9564769268035889
+        },
+        "z_trained_sim": {
+          "n_assigned": 24,
+          "n_evidenced": 24,
+          "mean_dfunc": 0.9564769268035889
+        },
+        "dfunc_reference": {
+          "n_assigned": 24,
+          "n_evidenced": 24,
+          "mean_dfunc": 0.947636067867279
+        }
+      },
+      "full_private": {
+        "min_dfunc": 0.0077788629569113255,
+        "n_pairs_dfunc_lt_0_9": 6,
+        "z_step0_sim": {
+          "n_assigned": 104,
+          "n_evidenced": 104,
+          "mean_dfunc": 0.9610949158668518
+        },
+        "z_trained_sim": {
+          "n_assigned": 104,
+          "n_evidenced": 104,
+          "mean_dfunc": 0.9610949158668518
+        },
+        "dfunc_reference": {
+          "n_assigned": 104,
+          "n_evidenced": 104,
+          "mean_dfunc": 0.9249133467674255
+        }
+      }
+    }
+  }
+}

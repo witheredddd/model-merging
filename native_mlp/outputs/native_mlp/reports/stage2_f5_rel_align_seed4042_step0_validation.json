@@ -1,0 +1,7 @@
+{
+  "step0_val_seen_rel_loss": 0.751906,
+  "step0_val_seen_align_omega": 0.248094,
+  "step0_val_unseen_rel_loss": 0.486817,
+  "step0_val_unseen_align_omega": 0.513183,
+  "step0_val_unseen_align_uniform": 0.123898
+}

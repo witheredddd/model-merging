@@ -1,0 +1,94 @@
+{
+  "physical_forward_ablation": [
+    {
+      "environment": "cars",
+      "atom_id": 127,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 7.62939453125e-06,
+      "active_max_relative_squared_error": 2.7054329887477024e-09
+    },
+    {
+      "environment": "cars",
+      "atom_id": 2039,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 5.7220458984375e-06,
+      "active_max_relative_squared_error": 4.686834476075319e-09
+    },
+    {
+      "environment": "mnist",
+      "atom_id": 127,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 7.62939453125e-06,
+      "active_max_relative_squared_error": 5.0041366606023985e-09
+    },
+    {
+      "environment": "mnist",
+      "atom_id": 5441,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 5.7220458984375e-06,
+      "active_max_relative_squared_error": 9.574602222173212e-10
+    }
+  ],
+  "clip_tail_logit_parity": [
+    {
+      "task": "cars",
+      "n_images": 4,
+      "max_logit_abs_diff": 5.7220458984375e-06
+    },
+    {
+      "task": "mnist",
+      "n_images": 4,
+      "max_logit_abs_diff": 3.814697265625e-06
+    }
+  ],
+  "distill_pos_controls": {
+    "pc1_intra_dup": {
+      "val_cost": 0.0,
+      "loss_start": 0.0,
+      "loss_last": 0.0
+    },
+    "pc2_cross_homologous_masked": {
+      "val_cost": 0.0,
+      "loss_start": 0.0,
+      "loss_last": 0.0
+    },
+    "pc3_same_read_orth_write": {
+      "val_cost": 0.0,
+      "loss_start": 0.0,
+      "loss_last": 0.0
+    },
+    "pc4_noisy_optimizer_recovery": {
+      "val_cost": 0.000188,
+      "loss_start": 0.450033,
+      "loss_last": 6.1e-05
+    },
+    "pc5_marginal_cost_cross_twin": {
+      "c0": 0.1956,
+      "c1": 0.2019,
+      "c01": 0.0,
+      "delta_c01": -0.3975,
+      "chosen": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          3
+        ]
+      ]
+    }
+  }
+}

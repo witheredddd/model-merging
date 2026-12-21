@@ -1,0 +1,1901 @@
+{
+  "method": "F5: Functional Relation Alignment Loss + Candidate-Proposed Marginal-Cost Native RW Fusion",
+  "config": {
+    "command": "train",
+    "work_dir": "/root/autodl-tmp/native_mlp/outputs/native_mlp",
+    "dictionary_ckpt": null,
+    "output": "/root/autodl-tmp/native_mlp/outputs/native_mlp/functional_f1/f5_rel_align_seed4042",
+    "device": "cuda",
+    "layer": 10,
+    "seed": 4042,
+    "max_shared": 384,
+    "max_private": 832,
+    "train_images": 192,
+    "val_images": 64,
+    "test_images": 64,
+    "active_threshold": 0.15,
+    "context": 4,
+    "dfunc_q": 8,
+    "margin": 0.05,
+    "batch_anchors": 24,
+    "epochs": 40,
+    "warmup_epochs": 1,
+    "lr": 3e-05,
+    "weight_decay": 0.0001,
+    "consistency": 0.05,
+    "key_dim": 128,
+    "n_queries": 8,
+    "set_width": 256,
+    "delta_gain": 32.0,
+    "capture_batch": 1,
+    "screen_images": 4,
+    "screen_atoms": 32,
+    "eval_every": 2
+  },
+  "encoder_params": 2799744,
+  "decoder_params": 0,
+  "physical_forward_ablation": [
+    {
+      "environment": "cars",
+      "atom_id": 127,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 7.62939453125e-06,
+      "active_max_relative_squared_error": 2.7054329887477024e-09
+    },
+    {
+      "environment": "cars",
+      "atom_id": 2039,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 5.7220458984375e-06,
+      "active_max_relative_squared_error": 4.686834476075319e-09
+    },
+    {
+      "environment": "mnist",
+      "atom_id": 127,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 7.62939453125e-06,
+      "active_max_relative_squared_error": 5.0041366606023985e-09
+    },
+    {
+      "environment": "mnist",
+      "atom_id": 5441,
+      "n_images": 4,
+      "active_count": 4,
+      "input_max_abs_error": 0.0,
+      "delta_max_abs_error": 5.7220458984375e-06,
+      "active_max_relative_squared_error": 9.574602222173212e-10
+    }
+  ],
+  "clip_tail_logit_parity": [
+    {
+      "task": "cars",
+      "n_images": 4,
+      "max_logit_abs_diff": 5.7220458984375e-06
+    },
+    {
+      "task": "mnist",
+      "n_images": 4,
+      "max_logit_abs_diff": 3.814697265625e-06
+    }
+  ],
+  "distill_positive_controls": {
+    "pc1_intra_dup": {
+      "val_cost": 0.0,
+      "loss_start": 0.0,
+      "loss_last": 0.0
+    },
+    "pc2_cross_homologous_masked": {
+      "val_cost": 0.0,
+      "loss_start": 0.0,
+      "loss_last": 0.0
+    },
+    "pc3_same_read_orth_write": {
+      "val_cost": 0.0,
+      "loss_start": 0.0,
+      "loss_last": 0.0
+    },
+    "pc4_noisy_optimizer_recovery": {
+      "val_cost": 0.000188,
+      "loss_start": 0.450033,
+      "loss_last": 6.1e-05
+    },
+    "pc5_marginal_cost_cross_twin": {
+      "c0": 0.1952,
+      "c1": 0.2013,
+      "c01": 0.0,
+      "delta_c01": -0.3965,
+      "chosen": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          3
+        ]
+      ]
+    }
+  },
+  "teacher_relation_precheck": {
+    "full_train_retest_spearman": 0.9781712697298719,
+    "full_train_retest_distance_mse": 5.2808300097240135e-06,
+    "retest_common_evidenced_directed_pairs": 2357050,
+    "n_train_atoms": 1536
+  },
+  "train_dfunc_summary": {
+    "n_atoms": 1536,
+    "n_anchors_with_valid_triplet": 1241,
+    "all_pairs": {
+      "n_pairs": 1178880,
+      "n_evidenced": 1178525,
+      "evidenced_frac": 0.9997,
+      "mean": 0.9998,
+      "std": 0.0132,
+      "q01_05_10_25_50_75_90_95": [
+        0.979,
+        0.9881,
+        0.9918,
+        0.9967,
+        1.0,
+        1.0033,
+        1.008,
+        1.0116
+      ],
+      "frac_lt_0_5": 0.0001,
+      "frac_lt_0_8": 0.0001,
+      "frac_lt_0_9": 0.0001
+    },
+    "shared_internal": {
+      "n_pairs": 41328,
+      "n_evidenced": 41298,
+      "evidenced_frac": 0.9993,
+      "mean": 0.9999,
+      "std": 0.0066,
+      "q01_05_10_25_50_75_90_95": [
+        0.9814,
+        0.9892,
+        0.9925,
+        0.9969,
+        1.0,
+        1.0029,
+        1.0073,
+        1.0106
+      ],
+      "frac_lt_0_5": 0.0,
+      "frac_lt_0_8": 0.0,
+      "frac_lt_0_9": 0.0
+    },
+    "cars_priv_internal": {
+      "n_pairs": 194376,
+      "n_evidenced": 194376,
+      "evidenced_frac": 1.0,
+      "mean": 0.9999,
+      "std": 0.0075,
+      "q01_05_10_25_50_75_90_95": [
+        0.9786,
+        0.9878,
+        0.9916,
+        0.9965,
+        1.0,
+        1.0034,
+        1.0082,
+        1.0119
+      ],
+      "frac_lt_0_5": 0.0,
+      "frac_lt_0_8": 0.0,
+      "frac_lt_0_9": 0.0
+    },
+    "mnist_priv_internal": {
+      "n_pairs": 194376,
+      "n_evidenced": 194274,
+      "evidenced_frac": 0.9995,
+      "mean": 0.9999,
+      "std": 0.0077,
+      "q01_05_10_25_50_75_90_95": [
+        0.9781,
+        0.9875,
+        0.9915,
+        0.9966,
+        1.0,
+        1.0034,
+        1.0084,
+        1.0123
+      ],
+      "frac_lt_0_5": 0.0,
+      "frac_lt_0_8": 0.0,
+      "frac_lt_0_9": 0.0
+    },
+    "cross_private_cars_x_mnist": {
+      "n_pairs": 389376,
+      "n_evidenced": 389342,
+      "evidenced_frac": 0.9999,
+      "mean": 0.9995,
+      "std": 0.0206,
+      "q01_05_10_25_50_75_90_95": [
+        0.9783,
+        0.9877,
+        0.9916,
+        0.9965,
+        1.0,
+        1.0034,
+        1.0083,
+        1.012
+      ],
+      "frac_lt_0_5": 0.0004,
+      "frac_lt_0_8": 0.0004,
+      "frac_lt_0_9": 0.0004
+    }
+  },
+  "step0_validation": {
+    "step0_val_seen_rel_loss": 0.751906,
+    "step0_val_seen_align_omega": 0.248094,
+    "step0_val_unseen_rel_loss": 0.486817,
+    "step0_val_unseen_align_omega": 0.513183,
+    "step0_val_unseen_align_uniform": 0.123898
+  },
+  "best_trained_epoch": 40,
+  "best_trained_val_score_rel_loss": 0.359395,
+  "beat_step0_on_val_unseen": true,
+  "test": {
+    "seen": {
+      "requested": 96,
+      "evaluated": 96,
+      "dfunc_summary": {
+        "n_atoms": 96,
+        "n_anchors_with_valid_triplet": 25,
+        "all_pairs": {
+          "n_pairs": 4560,
+          "n_evidenced": 4559,
+          "evidenced_frac": 0.9998,
+          "mean": 0.9999,
+          "std": 0.0072,
+          "q01_05_10_25_50_75_90_95": [
+            0.9795,
+            0.9884,
+            0.992,
+            0.9966,
+            0.9999,
+            1.0033,
+            1.0079,
+            1.0111
+          ],
+          "frac_lt_0_5": 0.0,
+          "frac_lt_0_8": 0.0,
+          "frac_lt_0_9": 0.0
+        },
+        "shared_internal": {
+          "n_pairs": 496,
+          "n_evidenced": 496,
+          "evidenced_frac": 1.0,
+          "mean": 0.9997,
+          "std": 0.0063,
+          "q01_05_10_25_50_75_90_95": [
+            0.9826,
+            0.9888,
+            0.9921,
+            0.9964,
+            0.9998,
+            1.003,
+            1.0069,
+            1.0097
+          ],
+          "frac_lt_0_5": 0.0,
+          "frac_lt_0_8": 0.0,
+          "frac_lt_0_9": 0.0
+        },
+        "cars_priv_internal": {
+          "n_pairs": 496,
+          "n_evidenced": 496,
+          "evidenced_frac": 1.0,
+          "mean": 1.0003,
+          "std": 0.0064,
+          "q01_05_10_25_50_75_90_95": [
+            0.9822,
+            0.99,
+            0.9929,
+            0.9973,
+            1.0003,
+            1.0031,
+            1.0083,
+            1.0106
+          ],
+          "frac_lt_0_5": 0.0,
+          "frac_lt_0_8": 0.0,
+          "frac_lt_0_9": 0.0
+        },
+        "mnist_priv_internal": {
+          "n_pairs": 496,
+          "n_evidenced": 496,
+          "evidenced_frac": 1.0,
+          "mean": 0.9999,
+          "std": 0.009,
+          "q01_05_10_25_50_75_90_95": [
+            0.9744,
+            0.9849,
+            0.9899,
+            0.9953,
+            0.9996,
+            1.005,
+            1.0107,
+            1.0139
+          ],
+          "frac_lt_0_5": 0.0,
+          "frac_lt_0_8": 0.0,
+          "frac_lt_0_9": 0.0
+        },
+        "cross_private_cars_x_mnist": {
+          "n_pairs": 1024,
+          "n_evidenced": 1023,
+          "evidenced_frac": 0.999,
+          "mean": 0.9998,
+          "std": 0.0079,
+          "q01_05_10_25_50_75_90_95": [
+            0.9777,
+            0.9873,
+            0.9912,
+            0.9961,
+            0.9998,
+            1.0036,
+            1.0086,
+            1.0118
+          ],
+          "frac_lt_0_5": 0.0,
+          "frac_lt_0_8": 0.0,
+          "frac_lt_0_9": 0.0
+        }
+      },
+      "trained": {
+        "n_atoms": 96,
+        "relation_loss": 0.5192549152969932,
+        "align_omega": 0.4807450847030068,
+        "align_uniform": 0.34521564616431116,
+        "pair_mse": 0.015099501268904423,
+        "positive_weighted_mse": 0.015687717430490525,
+        "n_evidenced_directed_pairs": 9118,
+        "spectrum": {
+          "participation_rank": 38.58254378215232,
+          "top6_energy": 0.2547458060786356,
+          "top16_energy": 0.5435434299943356
+        },
+        "cross_cos_gt_0_9": 0,
+        "cross_cos_gt_0_9_and_dfunc_gt_0_95": 0,
+        "triplet_acc": 0.9863,
+        "n_triplets_eval": 364,
+        "context_cos": 0.91263,
+        "coord_cos": {
+          "mean": 0.00983,
+          "std": 0.12479,
+          "q10": -0.15086,
+          "median": 0.01323,
+          "q90": 0.1683
+        },
+        "all_pairs": {
+          "n_evidenced": 4559,
+          "spearman_neg_dfunc": 0.3285,
+          "win_prob_vs_random": 0.6723,
+          "nn1_mean_dfunc": 0.9935,
+          "pool_mean_dfunc": 0.9999
+        },
+        "cars_priv_internal": {
+          "n_evidenced": 496,
+          "spearman_neg_dfunc": 0.3527,
+          "win_prob_vs_random": 0.6593,
+          "nn1_mean_dfunc": 0.9963,
+          "pool_mean_dfunc": 1.0003
+        },
+        "mnist_priv_internal": {
+          "n_evidenced": 496,
+          "spearman_neg_dfunc": 0.464,
+          "win_prob_vs_random": 0.7167,
+          "nn1_mean_dfunc": 0.9919,
+          "pool_mean_dfunc": 0.9999
+        },
+        "cross_private_cars_x_mnist": {
+          "n_evidenced": 1023,
+          "spearman_neg_dfunc": 0.3081,
+          "win_prob_vs_random": 0.5955,
+          "nn1_mean_dfunc": 0.9963,
+          "pool_mean_dfunc": 0.9998
+        }
+      },
+      "untrained_step0": {
+        "n_atoms": 96,
+        "relation_loss": 0.7813020003787879,
+        "align_omega": 0.21869799962121203,
+        "align_uniform": 0.13576237716135706,
+        "pair_mse": 0.03568786091978512,
+        "positive_weighted_mse": 0.03686584837503734,
+        "n_evidenced_directed_pairs": 9118,
+        "spectrum": {
+          "participation_rank": 21.71996499804027,
+          "top6_energy": 0.43252314653498175,
+          "top16_energy": 0.74374764121708
+        },
+        "cross_cos_gt_0_9": 0,
+        "cross_cos_gt_0_9_and_dfunc_gt_0_95": 0,
+        "triplet_acc": 0.6538,
+        "n_triplets_eval": 364,
+        "context_cos": 0.86454,
+        "coord_cos": {
+          "mean": 0.02492,
+          "std": 0.18811,
+          "q10": -0.22047,
+          "median": 0.02403,
+          "q90": 0.26892
+        },
+        "all_pairs": {
+          "n_evidenced": 4559,
+          "spearman_neg_dfunc": 0.1308,
+          "win_prob_vs_random": 0.5845,
+          "nn1_mean_dfunc": 0.9983,
+          "pool_mean_dfunc": 0.9999
+        },
+        "cars_priv_internal": {
+          "n_evidenced": 496,
+          "spearman_neg_dfunc": 0.0968,
+          "win_prob_vs_random": 0.6038,
+          "nn1_mean_dfunc": 0.9981,
+          "pool_mean_dfunc": 1.0003
+        },
+        "mnist_priv_internal": {
+          "n_evidenced": 496,
+          "spearman_neg_dfunc": 0.1026,
+          "win_prob_vs_random": 0.5635,
+          "nn1_mean_dfunc": 0.9984,
+          "pool_mean_dfunc": 0.9999
+        },
+        "cross_private_cars_x_mnist": {
+          "n_evidenced": 1023,
+          "spearman_neg_dfunc": 0.1652,
+          "win_prob_vs_random": 0.5544,
+          "nn1_mean_dfunc": 0.9991,
+          "pool_mean_dfunc": 0.9998
+        }
+      }
+    },
+    "unseen": {
+      "requested": 256,
+      "evaluated": 256,
+      "dfunc_summary": {
+        "n_atoms": 256,
+        "n_anchors_with_valid_triplet": 148,
+        "all_pairs": {
+          "n_pairs": 32640,
+          "n_evidenced": 32635,
+          "evidenced_frac": 0.9998,
+          "mean": 0.9998,
+          "std": 0.0122,
+          "q01_05_10_25_50_75_90_95": [
+            0.9777,
+            0.9876,
+            0.9917,
+            0.9968,
+            1.0,
+            1.0032,
+            1.0081,
+            1.0122
+          ],
+          "frac_lt_0_5": 0.0001,
+          "frac_lt_0_8": 0.0001,
+          "frac_lt_0_9": 0.0001
+        },
+        "shared_internal": {
+          "n_pairs": 1128,
+          "n_evidenced": 1127,
+          "evidenced_frac": 0.9991,
+          "mean": 1.0,
+          "std": 0.0067,
+          "q01_05_10_25_50_75_90_95": [
+            0.9822,
+            0.9889,
+            0.9919,
+            0.9965,
+            1.0001,
+            1.0037,
+            1.0079,
+            1.0107
+          ],
+          "frac_lt_0_5": 0.0,
+          "frac_lt_0_8": 0.0,
+          "frac_lt_0_9": 0.0
+        },
+        "cars_priv_internal": {
+          "n_pairs": 5356,
+          "n_evidenced": 5354,
+          "evidenced_frac": 0.9996,
+          "mean": 1.0001,
+          "std": 0.0075,
+          "q01_05_10_25_50_75_90_95": [
+            0.9787,
+            0.9882,
+            0.992,
+            0.9969,
+            1.0,
+            1.0033,
+            1.0081,
+            1.0121
+          ],
+          "frac_lt_0_5": 0.0,
+          "frac_lt_0_8": 0.0,
+          "frac_lt_0_9": 0.0
+        },
+        "mnist_priv_internal": {
+          "n_pairs": 5356,
+          "n_evidenced": 5356,
+          "evidenced_frac": 1.0,
+          "mean": 0.9999,
+          "std": 0.008,
+          "q01_05_10_25_50_75_90_95": [
+            0.9753,
+            0.9873,
+            0.9917,
+            0.9969,
+            1.0,
+            1.0029,
+            1.0087,
+            1.013
+          ],
+          "frac_lt_0_5": 0.0,
+          "frac_lt_0_8": 0.0,
+          "frac_lt_0_9": 0.0
+        },
+        "cross_private_cars_x_mnist": {
+          "n_pairs": 10816,
+          "n_evidenced": 10814,
+          "evidenced_frac": 0.9998,
+          "mean": 0.9996,
+          "std": 0.0183,
+          "q01_05_10_25_50_75_90_95": [
+            0.9767,
+            0.9866,
+            0.9913,
+            0.9967,
+            1.0,
+            1.0031,
+            1.0083,
+            1.0127
+          ],
+          "frac_lt_0_5": 0.0003,
+          "frac_lt_0_8": 0.0003,
+          "frac_lt_0_9": 0.0003
+        }
+      },
+      "trained": {
+        "n_atoms": 256,
+        "relation_loss": 0.5133048976945935,
+        "align_omega": 0.4866951023054064,
+        "align_uniform": 0.18715124256339685,
+        "pair_mse": 0.01580960078291481,
+        "positive_weighted_mse": 0.01899942018108524,
+        "n_evidenced_directed_pairs": 65270,
+        "spectrum": {
+          "participation_rank": 49.784351572831724,
+          "top6_energy": 0.19580309970448706,
+          "top16_energy": 0.4390593198735553
+        },
+        "cross_cos_gt_0_9": 2,
+        "cross_cos_gt_0_9_and_dfunc_gt_0_95": 0,
+        "triplet_acc": 0.8499,
+        "n_triplets_eval": 11862,
+        "context_cos": 0.81873,
+        "coord_cos": {
+          "mean": 0.01792,
+          "std": 0.12619,
+          "q10": -0.14491,
+          "median": 0.01788,
+          "q90": 0.18106
+        },
+        "all_pairs": {
+          "n_evidenced": 32635,
+          "spearman_neg_dfunc": 0.22,
+          "win_prob_vs_random": 0.6904,
+          "nn1_mean_dfunc": 0.9782,
+          "pool_mean_dfunc": 0.9998
+        },
+        "cars_priv_internal": {
+          "n_evidenced": 5354,
+          "spearman_neg_dfunc": 0.2303,
+          "win_prob_vs_random": 0.6526,
+          "nn1_mean_dfunc": 0.994,
+          "pool_mean_dfunc": 1.0001
+        },
+        "mnist_priv_internal": {
+          "n_evidenced": 5356,
+          "spearman_neg_dfunc": 0.2101,
+          "win_prob_vs_random": 0.6586,
+          "nn1_mean_dfunc": 0.9946,
+          "pool_mean_dfunc": 0.9999
+        },
+        "cross_private_cars_x_mnist": {
+          "n_evidenced": 10814,
+          "spearman_neg_dfunc": 0.2449,
+          "win_prob_vs_random": 0.674,
+          "nn1_mean_dfunc": 0.9652,
+          "pool_mean_dfunc": 0.9996
+        }
+      },
+      "untrained_step0": {
+        "n_atoms": 256,
+        "relation_loss": 0.6337581571032563,
+        "align_omega": 0.36624184289674366,
+        "align_uniform": 0.12047928439393166,
+        "pair_mse": 0.03228523858666882,
+        "positive_weighted_mse": 0.035678289719020956,
+        "n_evidenced_directed_pairs": 65270,
+        "spectrum": {
+          "participation_rank": 27.435288034774803,
+          "top6_energy": 0.3579660307384321,
+          "top16_energy": 0.6724371472683245
+        },
+        "cross_cos_gt_0_9": 2,
+        "cross_cos_gt_0_9_and_dfunc_gt_0_95": 0,
+        "triplet_acc": 0.7696,
+        "n_triplets_eval": 11862,
+        "context_cos": 0.81252,
+        "coord_cos": {
+          "mean": 0.0373,
+          "std": 0.17686,
+          "q10": -0.1944,
+          "median": 0.03869,
+          "q90": 0.26513
+        },
+        "all_pairs": {
+          "n_evidenced": 32635,
+          "spearman_neg_dfunc": 0.1363,
+          "win_prob_vs_random": 0.6355,
+          "nn1_mean_dfunc": 0.9808,
+          "pool_mean_dfunc": 0.9998
+        },
+        "cars_priv_internal": {
+          "n_evidenced": 5354,
+          "spearman_neg_dfunc": 0.131,
+          "win_prob_vs_random": 0.584,
+          "nn1_mean_dfunc": 0.9983,
+          "pool_mean_dfunc": 1.0001
+        },
+        "mnist_priv_internal": {
+          "n_evidenced": 5356,
+          "spearman_neg_dfunc": 0.1304,
+          "win_prob_vs_random": 0.644,
+          "nn1_mean_dfunc": 0.9958,
+          "pool_mean_dfunc": 0.9999
+        },
+        "cross_private_cars_x_mnist": {
+          "n_evidenced": 10814,
+          "spearman_neg_dfunc": 0.1423,
+          "win_prob_vs_random": 0.6317,
+          "nn1_mean_dfunc": 0.9775,
+          "pool_mean_dfunc": 0.9996
+        }
+      }
+    }
+  },
+  "marginal_cost_fusion": {
+    "mixed_pool_0_48to32": {
+      "n_teachers": 48,
+      "n_students": 32,
+      "budget_per_arm": 120,
+      "n_unique_candidate_pairs_fitted": 387,
+      "val_singleton_cost_summary": {
+        "mean": 0.00146,
+        "median": 0.00074,
+        "max": 0.008952,
+        "sum": 0.070099
+      },
+      "val_fixed_single_denominators": {
+        "0": 32806.0703125,
+        "1": 9999.85009765625
+      },
+      "zeroed_pool_baseline": {
+        "pool_joint_macro_env_rel_err": 1.0,
+        "worst_task_rel_err": 1.0,
+        "mean_acc_drop_vs_teacher": 0.0,
+        "by_environment": {
+          "0": {
+            "task": "cars",
+            "joint_rel_err": 1.0,
+            "functional_retention": 0.0,
+            "joint_cos": 0.0,
+            "teacher_energy": 57760.0078,
+            "top1_acc": 0.828125,
+            "teacher_top1_acc": 0.828125,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 1.0,
+            "kl_to_teacher": 0.0016
+          },
+          "1": {
+            "task": "mnist",
+            "joint_rel_err": 1.0,
+            "functional_retention": 0.0,
+            "joint_cos": 0.0,
+            "teacher_energy": 21345.4668,
+            "top1_acc": 1.0,
+            "teacher_top1_acc": 1.0,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 1.0,
+            "kl_to_teacher": 3e-06
+          }
+        }
+      },
+      "uncompressed_unmasked_singletons": {
+        "pool_joint_macro_env_rel_err": 0.068312,
+        "worst_task_rel_err": 0.104565,
+        "mean_acc_drop_vs_teacher": 0.0,
+        "by_environment": {
+          "0": {
+            "task": "cars",
+            "joint_rel_err": 0.104565,
+            "functional_retention": 0.895435,
+            "joint_cos": 0.94629,
+            "teacher_energy": 57760.0078,
+            "top1_acc": 0.828125,
+            "teacher_top1_acc": 0.828125,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 1.0,
+            "kl_to_teacher": 0.000103
+          },
+          "1": {
+            "task": "mnist",
+            "joint_rel_err": 0.03206,
+            "functional_retention": 0.96794,
+            "joint_cos": 0.983843,
+            "teacher_energy": 21345.4668,
+            "top1_acc": 1.0,
+            "teacher_top1_acc": 1.0,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 1.0,
+            "kl_to_teacher": 0.0
+          }
+        }
+      },
+      "results": {
+        "rank1_only": {
+          "pool_joint_macro_env_rel_err": 0.168687,
+          "worst_task_rel_err": 0.183467,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.183467,
+              "functional_retention": 0.816533,
+              "joint_cos": 0.903674,
+              "teacher_energy": 57760.0078,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.000242
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.153907,
+              "functional_retention": 0.846093,
+              "joint_cos": 0.919839,
+              "teacher_energy": 21345.4668,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 0,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.088326,
+          "marginal_cost_mean": 0.00552,
+          "val_selected_cost_sum": 0.158425,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.000945
+        },
+        "rank1_plus_trained_z": {
+          "pool_joint_macro_env_rel_err": 0.150686,
+          "worst_task_rel_err": 0.206836,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.206836,
+              "functional_retention": 0.793164,
+              "joint_cos": 0.8906,
+              "teacher_energy": 57760.0078,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.000543
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.094536,
+              "functional_retention": 0.905464,
+              "joint_cos": 0.951564,
+              "teacher_energy": 21345.4668,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 3,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.072697,
+          "marginal_cost_mean": 0.004544,
+          "val_selected_cost_sum": 0.142796,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.001228
+        },
+        "rank1_plus_step0_z": {
+          "pool_joint_macro_env_rel_err": 0.153479,
+          "worst_task_rel_err": 0.182184,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.182184,
+              "functional_retention": 0.817816,
+              "joint_cos": 0.904344,
+              "teacher_energy": 57760.0078,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.000458
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.124774,
+              "functional_retention": 0.875226,
+              "joint_cos": 0.935574,
+              "teacher_energy": 21345.4668,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 3,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.075962,
+          "marginal_cost_mean": 0.004748,
+          "val_selected_cost_sum": 0.146061,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.001254
+        },
+        "rank1_plus_random": {
+          "pool_joint_macro_env_rel_err": 0.159049,
+          "worst_task_rel_err": 0.203064,
+          "mean_acc_drop_vs_teacher": 0.007812,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.203064,
+              "functional_retention": 0.796936,
+              "joint_cos": 0.892756,
+              "teacher_energy": 57760.0078,
+              "top1_acc": 0.84375,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.015625,
+              "teacher_top1_agreement": 0.96875,
+              "kl_to_teacher": 0.000516
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.115034,
+              "functional_retention": 0.884966,
+              "joint_cos": 0.940771,
+              "teacher_energy": 21345.4668,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 1e-06
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 3,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.081995,
+          "marginal_cost_mean": 0.005125,
+          "val_selected_cost_sum": 0.152094,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.001122
+        },
+        "trained_z_only": {
+          "pool_joint_macro_env_rel_err": 0.151872,
+          "worst_task_rel_err": 0.206803,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.206803,
+              "functional_retention": 0.793197,
+              "joint_cos": 0.890616,
+              "teacher_energy": 57760.0078,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.000575
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.096941,
+              "functional_retention": 0.903059,
+              "joint_cos": 0.950296,
+              "teacher_energy": 21345.4668,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 4,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.073539,
+          "marginal_cost_mean": 0.004596,
+          "val_selected_cost_sum": 0.143638,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.002455
+        },
+        "step0_z_only": {
+          "pool_joint_macro_env_rel_err": 0.158693,
+          "worst_task_rel_err": 0.197558,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.197558,
+              "functional_retention": 0.802442,
+              "joint_cos": 0.895793,
+              "teacher_energy": 57760.0078,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.000447
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.119828,
+              "functional_retention": 0.880172,
+              "joint_cos": 0.938182,
+              "teacher_energy": 21345.4668,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 6,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.081946,
+          "marginal_cost_mean": 0.005122,
+          "val_selected_cost_sum": 0.152045,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.002395
+        },
+        "rank1_plus_dfunc_ctx_ref": {
+          "pool_joint_macro_env_rel_err": 0.159666,
+          "worst_task_rel_err": 0.211776,
+          "mean_acc_drop_vs_teacher": 0.007812,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.211776,
+              "functional_retention": 0.788224,
+              "joint_cos": 0.88782,
+              "teacher_energy": 57760.0078,
+              "top1_acc": 0.84375,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.015625,
+              "teacher_top1_agreement": 0.96875,
+              "kl_to_teacher": 0.000377
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.107557,
+              "functional_retention": 0.892443,
+              "joint_cos": 0.944692,
+              "teacher_energy": 21345.4668,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 3,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.075304,
+          "marginal_cost_mean": 0.004707,
+          "val_selected_cost_sum": 0.145403,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.001293
+        },
+        "naive_rank1_no_marginal": {
+          "pool_joint_macro_env_rel_err": 0.299095,
+          "worst_task_rel_err": 0.381576,
+          "mean_acc_drop_vs_teacher": 0.007812,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.381576,
+              "functional_retention": 0.618424,
+              "joint_cos": 0.795527,
+              "teacher_energy": 57760.0078,
+              "top1_acc": 0.84375,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.015625,
+              "teacher_top1_agreement": 0.96875,
+              "kl_to_teacher": 0.000774
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.216613,
+              "functional_retention": 0.783387,
+              "joint_cos": 0.886034,
+              "teacher_energy": 21345.4668,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 0,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.226523
+        }
+      },
+      "elapsed_s": 72.6
+    },
+    "mixed_pool_1_48to32": {
+      "n_teachers": 48,
+      "n_students": 32,
+      "budget_per_arm": 120,
+      "n_unique_candidate_pairs_fitted": 389,
+      "val_singleton_cost_summary": {
+        "mean": 0.001017,
+        "median": 0.000778,
+        "max": 0.004274,
+        "sum": 0.048829
+      },
+      "val_fixed_single_denominators": {
+        "0": 30211.8935546875,
+        "1": 33270.5546875
+      },
+      "zeroed_pool_baseline": {
+        "pool_joint_macro_env_rel_err": 1.0,
+        "worst_task_rel_err": 1.0,
+        "mean_acc_drop_vs_teacher": 0.0,
+        "by_environment": {
+          "0": {
+            "task": "cars",
+            "joint_rel_err": 1.0,
+            "functional_retention": 0.0,
+            "joint_cos": 0.0,
+            "teacher_energy": 55835.0352,
+            "top1_acc": 0.828125,
+            "teacher_top1_acc": 0.828125,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 0.984375,
+            "kl_to_teacher": 0.003932
+          },
+          "1": {
+            "task": "mnist",
+            "joint_rel_err": 1.0,
+            "functional_retention": 0.0,
+            "joint_cos": 0.0,
+            "teacher_energy": 50015.0,
+            "top1_acc": 1.0,
+            "teacher_top1_acc": 1.0,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 1.0,
+            "kl_to_teacher": 1e-06
+          }
+        }
+      },
+      "uncompressed_unmasked_singletons": {
+        "pool_joint_macro_env_rel_err": 0.053058,
+        "worst_task_rel_err": 0.072573,
+        "mean_acc_drop_vs_teacher": 0.0,
+        "by_environment": {
+          "0": {
+            "task": "cars",
+            "joint_rel_err": 0.072573,
+            "functional_retention": 0.927427,
+            "joint_cos": 0.96326,
+            "teacher_energy": 55835.0352,
+            "top1_acc": 0.828125,
+            "teacher_top1_acc": 0.828125,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 1.0,
+            "kl_to_teacher": 0.000153
+          },
+          "1": {
+            "task": "mnist",
+            "joint_rel_err": 0.033544,
+            "functional_retention": 0.966456,
+            "joint_cos": 0.983087,
+            "teacher_energy": 50015.0,
+            "top1_acc": 1.0,
+            "teacher_top1_acc": 1.0,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 1.0,
+            "kl_to_teacher": 0.0
+          }
+        }
+      },
+      "results": {
+        "rank1_only": {
+          "pool_joint_macro_env_rel_err": 0.146822,
+          "worst_task_rel_err": 0.160703,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.132941,
+              "functional_retention": 0.867059,
+              "joint_cos": 0.93142,
+              "teacher_energy": 55835.0352,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.000304
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.160703,
+              "functional_retention": 0.839297,
+              "joint_cos": 0.916145,
+              "teacher_energy": 50015.0,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 1,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.064189,
+          "marginal_cost_mean": 0.004012,
+          "val_selected_cost_sum": 0.113018,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.000261
+        },
+        "rank1_plus_trained_z": {
+          "pool_joint_macro_env_rel_err": 0.139316,
+          "worst_task_rel_err": 0.146184,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.132447,
+              "functional_retention": 0.867553,
+              "joint_cos": 0.931751,
+              "teacher_energy": 55835.0352,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.00023
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.146184,
+              "functional_retention": 0.853816,
+              "joint_cos": 0.924022,
+              "teacher_energy": 50015.0,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 5,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.057114,
+          "marginal_cost_mean": 0.00357,
+          "val_selected_cost_sum": 0.105943,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.000423
+        },
+        "rank1_plus_step0_z": {
+          "pool_joint_macro_env_rel_err": 0.139478,
+          "worst_task_rel_err": 0.146211,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.146211,
+              "functional_retention": 0.853789,
+              "joint_cos": 0.924198,
+              "teacher_energy": 55835.0352,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.000305
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.132745,
+              "functional_retention": 0.867255,
+              "joint_cos": 0.931268,
+              "teacher_energy": 50015.0,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 4,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.058966,
+          "marginal_cost_mean": 0.003685,
+          "val_selected_cost_sum": 0.107795,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.000405
+        },
+        "rank1_plus_random": {
+          "pool_joint_macro_env_rel_err": 0.143186,
+          "worst_task_rel_err": 0.154222,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.154222,
+              "functional_retention": 0.845778,
+              "joint_cos": 0.919921,
+              "teacher_energy": 55835.0352,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.000325
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.132151,
+              "functional_retention": 0.867849,
+              "joint_cos": 0.931585,
+              "teacher_energy": 50015.0,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 4,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.062195,
+          "marginal_cost_mean": 0.003887,
+          "val_selected_cost_sum": 0.111024,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.000533
+        },
+        "trained_z_only": {
+          "pool_joint_macro_env_rel_err": 0.149712,
+          "worst_task_rel_err": 0.157874,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.141551,
+              "functional_retention": 0.858449,
+              "joint_cos": 0.926796,
+              "teacher_energy": 55835.0352,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.000223
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.157874,
+              "functional_retention": 0.842126,
+              "joint_cos": 0.917678,
+              "teacher_energy": 50015.0,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 8,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.065686,
+          "marginal_cost_mean": 0.004105,
+          "val_selected_cost_sum": 0.114515,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.001406
+        },
+        "step0_z_only": {
+          "pool_joint_macro_env_rel_err": 0.1444,
+          "worst_task_rel_err": 0.15857,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.130229,
+              "functional_retention": 0.869771,
+              "joint_cos": 0.932852,
+              "teacher_energy": 55835.0352,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.000276
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.15857,
+              "functional_retention": 0.84143,
+              "joint_cos": 0.917295,
+              "teacher_energy": 50015.0,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 11,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.062328,
+          "marginal_cost_mean": 0.003895,
+          "val_selected_cost_sum": 0.111157,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.001842
+        },
+        "rank1_plus_dfunc_ctx_ref": {
+          "pool_joint_macro_env_rel_err": 0.134551,
+          "worst_task_rel_err": 0.146009,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.123094,
+              "functional_retention": 0.876906,
+              "joint_cos": 0.936597,
+              "teacher_energy": 55835.0352,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.000209
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.146009,
+              "functional_retention": 0.853991,
+              "joint_cos": 0.924139,
+              "teacher_energy": 50015.0,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 5,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.054547,
+          "marginal_cost_mean": 0.003409,
+          "val_selected_cost_sum": 0.103376,
+          "candidate_neg_marginal_count": 0,
+          "candidate_best16_marginal_mean": 0.000346
+        },
+        "naive_rank1_no_marginal": {
+          "pool_joint_macro_env_rel_err": 0.189587,
+          "worst_task_rel_err": 0.222171,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.222171,
+              "functional_retention": 0.777829,
+              "joint_cos": 0.882786,
+              "teacher_energy": 55835.0352,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.000406
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.157003,
+              "functional_retention": 0.842997,
+              "joint_cos": 0.918167,
+              "teacher_energy": 50015.0,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 32,
+          "n_merges": 16,
+          "n_singletons": 16,
+          "n_candidates": 120,
+          "n_cross_private_merges": 1,
+          "n_negative_marginal_merges": 0,
+          "marginal_cost_sum": 0.097731
+        }
+      },
+      "elapsed_s": 72.83
+    },
+    "macro_192to128": {
+      "n_teachers": 192,
+      "n_students": 128,
+      "budget_per_arm": 480,
+      "n_unique_candidate_pairs_fitted": 1563,
+      "val_singleton_cost_summary": {
+        "mean": 0.000289,
+        "median": 0.000173,
+        "max": 0.002416,
+        "sum": 0.055499
+      },
+      "val_fixed_single_denominators": {
+        "0": 117202.912109375,
+        "1": 124035.4521484375
+      },
+      "zeroed_pool_baseline": {
+        "pool_joint_macro_env_rel_err": 1.0,
+        "worst_task_rel_err": 1.0,
+        "mean_acc_drop_vs_teacher": 0.0,
+        "by_environment": {
+          "0": {
+            "task": "cars",
+            "joint_rel_err": 1.0,
+            "functional_retention": 0.0,
+            "joint_cos": 0.0,
+            "teacher_energy": 243041.5312,
+            "top1_acc": 0.828125,
+            "teacher_top1_acc": 0.828125,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 0.984375,
+            "kl_to_teacher": 0.010873
+          },
+          "1": {
+            "task": "mnist",
+            "joint_rel_err": 1.0,
+            "functional_retention": 0.0,
+            "joint_cos": 0.0,
+            "teacher_energy": 217655.4062,
+            "top1_acc": 1.0,
+            "teacher_top1_acc": 1.0,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 1.0,
+            "kl_to_teacher": 1e-05
+          }
+        }
+      },
+      "uncompressed_unmasked_singletons": {
+        "pool_joint_macro_env_rel_err": 0.053835,
+        "worst_task_rel_err": 0.075503,
+        "mean_acc_drop_vs_teacher": 0.007812,
+        "by_environment": {
+          "0": {
+            "task": "cars",
+            "joint_rel_err": 0.075503,
+            "functional_retention": 0.924497,
+            "joint_cos": 0.961513,
+            "teacher_energy": 243041.5312,
+            "top1_acc": 0.84375,
+            "teacher_top1_acc": 0.828125,
+            "acc_drop_vs_teacher": 0.015625,
+            "teacher_top1_agreement": 0.984375,
+            "kl_to_teacher": 0.000354
+          },
+          "1": {
+            "task": "mnist",
+            "joint_rel_err": 0.032167,
+            "functional_retention": 0.967833,
+            "joint_cos": 0.983794,
+            "teacher_energy": 217655.4062,
+            "top1_acc": 1.0,
+            "teacher_top1_acc": 1.0,
+            "acc_drop_vs_teacher": 0.0,
+            "teacher_top1_agreement": 1.0,
+            "kl_to_teacher": 0.0
+          }
+        }
+      },
+      "results": {
+        "rank1_only": {
+          "pool_joint_macro_env_rel_err": 0.138823,
+          "worst_task_rel_err": 0.159831,
+          "mean_acc_drop_vs_teacher": 0.0,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.159831,
+              "functional_retention": 0.840169,
+              "joint_cos": 0.916651,
+              "teacher_energy": 243041.5312,
+              "top1_acc": 0.828125,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.000857
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.117814,
+              "functional_retention": 0.882186,
+              "joint_cos": 0.939248,
+              "teacher_energy": 217655.4062,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 2e-06
+            }
+          },
+          "n_students": 128,
+          "n_merges": 64,
+          "n_singletons": 64,
+          "n_candidates": 480,
+          "n_cross_private_merges": 3,
+          "n_negative_marginal_merges": 3,
+          "marginal_cost_sum": 0.061269,
+          "marginal_cost_mean": 0.000957,
+          "val_selected_cost_sum": 0.116768,
+          "candidate_neg_marginal_count": 3,
+          "candidate_best16_marginal_mean": -0.000123
+        },
+        "rank1_plus_trained_z": {
+          "pool_joint_macro_env_rel_err": 0.137419,
+          "worst_task_rel_err": 0.151962,
+          "mean_acc_drop_vs_teacher": 0.007812,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.151962,
+              "functional_retention": 0.848038,
+              "joint_cos": 0.921198,
+              "teacher_energy": 243041.5312,
+              "top1_acc": 0.84375,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.015625,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.000787
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.122876,
+              "functional_retention": 0.877124,
+              "joint_cos": 0.936551,
+              "teacher_energy": 217655.4062,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 1e-06
+            }
+          },
+          "n_students": 128,
+          "n_merges": 64,
+          "n_singletons": 64,
+          "n_candidates": 480,
+          "n_cross_private_merges": 17,
+          "n_negative_marginal_merges": 3,
+          "marginal_cost_sum": 0.051004,
+          "marginal_cost_mean": 0.000797,
+          "val_selected_cost_sum": 0.106503,
+          "candidate_neg_marginal_count": 3,
+          "candidate_best16_marginal_mean": -0.000117
+        },
+        "rank1_plus_step0_z": {
+          "pool_joint_macro_env_rel_err": 0.128735,
+          "worst_task_rel_err": 0.142529,
+          "mean_acc_drop_vs_teacher": 0.007812,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.142529,
+              "functional_retention": 0.857471,
+              "joint_cos": 0.926021,
+              "teacher_energy": 243041.5312,
+              "top1_acc": 0.84375,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.015625,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.000771
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.11494,
+              "functional_retention": 0.88506,
+              "joint_cos": 0.940777,
+              "teacher_energy": 217655.4062,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 1e-06
+            }
+          },
+          "n_students": 128,
+          "n_merges": 64,
+          "n_singletons": 64,
+          "n_candidates": 480,
+          "n_cross_private_merges": 18,
+          "n_negative_marginal_merges": 3,
+          "marginal_cost_sum": 0.052565,
+          "marginal_cost_mean": 0.000821,
+          "val_selected_cost_sum": 0.108064,
+          "candidate_neg_marginal_count": 3,
+          "candidate_best16_marginal_mean": -0.000116
+        },
+        "rank1_plus_random": {
+          "pool_joint_macro_env_rel_err": 0.12969,
+          "worst_task_rel_err": 0.131819,
+          "mean_acc_drop_vs_teacher": 0.007812,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.127561,
+              "functional_retention": 0.872439,
+              "joint_cos": 0.934048,
+              "teacher_energy": 243041.5312,
+              "top1_acc": 0.84375,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.015625,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.000653
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.131819,
+              "functional_retention": 0.868181,
+              "joint_cos": 0.931762,
+              "teacher_energy": 217655.4062,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 2e-06
+            }
+          },
+          "n_students": 128,
+          "n_merges": 64,
+          "n_singletons": 64,
+          "n_candidates": 480,
+          "n_cross_private_merges": 16,
+          "n_negative_marginal_merges": 3,
+          "marginal_cost_sum": 0.052067,
+          "marginal_cost_mean": 0.000814,
+          "val_selected_cost_sum": 0.107566,
+          "candidate_neg_marginal_count": 3,
+          "candidate_best16_marginal_mean": -0.000114
+        },
+        "trained_z_only": {
+          "pool_joint_macro_env_rel_err": 0.127273,
+          "worst_task_rel_err": 0.13355,
+          "mean_acc_drop_vs_teacher": 0.007812,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.13355,
+              "functional_retention": 0.86645,
+              "joint_cos": 0.930843,
+              "teacher_energy": 243041.5312,
+              "top1_acc": 0.84375,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.015625,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.001034
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.120996,
+              "functional_retention": 0.879004,
+              "joint_cos": 0.937559,
+              "teacher_energy": 217655.4062,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 0.0
+            }
+          },
+          "n_students": 128,
+          "n_merges": 64,
+          "n_singletons": 64,
+          "n_candidates": 480,
+          "n_cross_private_merges": 36,
+          "n_negative_marginal_merges": 3,
+          "marginal_cost_sum": 0.049934,
+          "marginal_cost_mean": 0.00078,
+          "val_selected_cost_sum": 0.105433,
+          "candidate_neg_marginal_count": 3,
+          "candidate_best16_marginal_mean": -8.9e-05
+        },
+        "step0_z_only": {
+          "pool_joint_macro_env_rel_err": 0.130112,
+          "worst_task_rel_err": 0.144369,
+          "mean_acc_drop_vs_teacher": 0.007812,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.144369,
+              "functional_retention": 0.855631,
+              "joint_cos": 0.925006,
+              "teacher_energy": 243041.5312,
+              "top1_acc": 0.84375,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.015625,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.000705
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.115856,
+              "functional_retention": 0.884144,
+              "joint_cos": 0.940291,
+              "teacher_energy": 217655.4062,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 2e-06
+            }
+          },
+          "n_students": 128,
+          "n_merges": 64,
+          "n_singletons": 64,
+          "n_candidates": 480,
+          "n_cross_private_merges": 31,
+          "n_negative_marginal_merges": 2,
+          "marginal_cost_sum": 0.056724,
+          "marginal_cost_mean": 0.000886,
+          "val_selected_cost_sum": 0.112223,
+          "candidate_neg_marginal_count": 2,
+          "candidate_best16_marginal_mean": 1.1e-05
+        },
+        "naive_rank1_no_marginal": {
+          "pool_joint_macro_env_rel_err": 0.176812,
+          "worst_task_rel_err": 0.192108,
+          "mean_acc_drop_vs_teacher": 0.007812,
+          "by_environment": {
+            "0": {
+              "task": "cars",
+              "joint_rel_err": 0.192108,
+              "functional_retention": 0.807892,
+              "joint_cos": 0.898988,
+              "teacher_energy": 243041.5312,
+              "top1_acc": 0.84375,
+              "teacher_top1_acc": 0.828125,
+              "acc_drop_vs_teacher": 0.015625,
+              "teacher_top1_agreement": 0.984375,
+              "kl_to_teacher": 0.00117
+            },
+            "1": {
+              "task": "mnist",
+              "joint_rel_err": 0.161515,
+              "functional_retention": 0.838485,
+              "joint_cos": 0.915692,
+              "teacher_energy": 217655.4062,
+              "top1_acc": 1.0,
+              "teacher_top1_acc": 1.0,
+              "acc_drop_vs_teacher": 0.0,
+              "teacher_top1_agreement": 1.0,
+              "kl_to_teacher": 2e-06
+            }
+          },
+          "n_students": 128,
+          "n_merges": 64,
+          "n_singletons": 64,
+          "n_candidates": 480,
+          "n_cross_private_merges": 3,
+          "n_negative_marginal_merges": 3,
+          "marginal_cost_sum": 0.105214
+        }
+      },
+      "elapsed_s": 284.32
+    }
+  },
+  "coordinate_export": {
+    "exported": 2048,
+    "requested": 2048,
+    "z_trained_stats": {
+      "mean": 0.01434,
+      "std": 0.12386,
+      "q10": -0.14482,
+      "median": 0.01477,
+      "q90": 0.17224
+    },
+    "z_step0_stats": {
+      "mean": 0.03362,
+      "std": 0.17617,
+      "q10": -0.19554,
+      "median": 0.03464,
+      "q90": 0.26114
+    }
+  },
+  "elapsed_seconds": 511.28
+}

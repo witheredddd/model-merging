@@ -1,0 +1,73 @@
+[pos_ctrl] all 5 positive controls passed (incl. PC5 marginal cost)
+[capture] Stage-1 checkpoint: /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_cars_mnist.pt
+[capture] cars / train: 384 physical pictures
+[capture] cars / val_ctx: 128 physical pictures
+[capture] cars / val_qry: 128 physical pictures
+[capture] cars / test_ctx: 128 physical pictures
+[capture] cars / test_qry: 128 physical pictures
+[capture] mnist / train: 384 physical pictures
+[capture] mnist / val_ctx: 128 physical pictures
+[capture] mnist / val_qry: 128 physical pictures
+[capture] mnist / test_ctx: 128 physical pictures
+[capture] mnist / test_qry: 128 physical pictures
+[screen] exact native activation: train
+[screen] exact native activation: val_ctx
+[screen] exact native activation: val_qry
+[tail_oracle] verified end-to-end CLIP tail parity: [{'task': 'cars', 'n_images': 4, 'max_logit_abs_diff': 5.7220458984375e-06}, {'task': 'mnist', 'n_images': 4, 'max_logit_abs_diff': 3.814697265625e-06}]
+[data] ready in 63.6s | train=1536 val=256 unseen=256
+  [D_func train_qry] 256/1536 anchors (0.7s)
+  [D_func train_qry] 512/1536 anchors (1.3s)
+  [D_func train_qry] 768/1536 anchors (2.0s)
+  [D_func train_qry] 1024/1536 anchors (2.6s)
+  [D_func train_qry] 1280/1536 anchors (3.3s)
+  [D_func train_qry] 1536/1536 anchors (3.9s)
+  [D_func train_qry] 256/1536 anchors (0.7s)
+  [D_func train_qry] 512/1536 anchors (1.3s)
+  [D_func train_qry] 768/1536 anchors (2.0s)
+  [D_func train_qry] 1024/1536 anchors (2.6s)
+  [D_func train_qry] 1280/1536 anchors (3.3s)
+  [D_func train_qry] 1536/1536 anchors (4.0s)
+[D_func train] retest_sp=+0.9782 mse=5.28e-06 ev=1.000
+[F5] ep   0 (step0) | seen loss=0.7519 al=+0.2481 sp=+0.092 xp=+0.066 | unseen loss=0.4868 al=+0.5132 sp=+0.128 xp=+0.127 rank=27.5
+[F5] ep  1/40 ( 77.8s) | tr_al=+0.530 same=0.855 | seen al=+0.269 sp=+0.118 xp=+0.088 | unseen al=+0.551 u_al=+0.139 sp=+0.143 xp=+0.142 rk=32.9 false=0 | best_tr=0.4487@1
+[F5] ep  2/40 ( 80.7s) | tr_al=+0.563 same=0.848 | seen al=+0.314 sp=+0.152 xp=+0.146 | unseen al=+0.565 u_al=+0.151 sp=+0.163 xp=+0.165 rk=35.1 false=0 | best_tr=0.4349@2
+[F5] ep  4/40 ( 86.7s) | tr_al=+0.602 same=0.859 | seen al=+0.377 sp=+0.181 xp=+0.177 | unseen al=+0.591 u_al=+0.164 sp=+0.179 xp=+0.178 rk=39.6 false=0 | best_tr=0.4091@4
+[F5] ep  6/40 ( 91.7s) | tr_al=+0.633 same=0.863 | seen al=+0.386 sp=+0.197 xp=+0.204 | unseen al=+0.605 u_al=+0.171 sp=+0.189 xp=+0.191 rk=42.3 false=0 | best_tr=0.3949@6
+[F5] ep  8/40 ( 96.7s) | tr_al=+0.691 same=0.860 | seen al=+0.277 sp=+0.205 xp=+0.212 | unseen al=+0.619 u_al=+0.180 sp=+0.199 xp=+0.201 rk=44.8 false=0 | best_tr=0.3813@8
+[F5] ep 10/40 (102.5s) | tr_al=+0.648 same=0.863 | seen al=+0.297 sp=+0.210 xp=+0.222 | unseen al=+0.620 u_al=+0.184 sp=+0.208 xp=+0.213 rk=45.1 false=0 | best_tr=0.3804@10
+[F5] ep 12/40 (108.3s) | tr_al=+0.670 same=0.876 | seen al=+0.380 sp=+0.224 xp=+0.220 | unseen al=+0.626 u_al=+0.185 sp=+0.207 xp=+0.211 rk=46.3 false=0 | best_tr=0.3738@12
+[F5] ep 14/40 (114.3s) | tr_al=+0.632 same=0.880 | seen al=+0.410 sp=+0.222 xp=+0.232 | unseen al=+0.624 u_al=+0.186 sp=+0.210 xp=+0.212 rk=46.0 false=0 | best_tr=0.3738@12
+[F5] ep 16/40 (120.3s) | tr_al=+0.723 same=0.877 | seen al=+0.439 sp=+0.236 xp=+0.244 | unseen al=+0.633 u_al=+0.191 sp=+0.215 xp=+0.218 rk=47.8 false=0 | best_tr=0.3666@16
+[F5] ep 18/40 (126.2s) | tr_al=+0.710 same=0.877 | seen al=+0.396 sp=+0.243 xp=+0.259 | unseen al=+0.638 u_al=+0.194 sp=+0.220 xp=+0.226 rk=48.3 false=0 | best_tr=0.3621@18
+[F5] ep 20/40 (132.1s) | tr_al=+0.681 same=0.879 | seen al=+0.324 sp=+0.242 xp=+0.258 | unseen al=+0.636 u_al=+0.195 sp=+0.223 xp=+0.229 rk=48.0 false=0 | best_tr=0.3621@18
+[F5] ep 22/40 (138.0s) | tr_al=+0.723 same=0.892 | seen al=+0.318 sp=+0.244 xp=+0.257 | unseen al=+0.638 u_al=+0.196 sp=+0.225 xp=+0.229 rk=48.5 false=0 | best_tr=0.3619@22
+[F5] ep 24/40 (144.1s) | tr_al=+0.680 same=0.884 | seen al=+0.343 sp=+0.250 xp=+0.257 | unseen al=+0.638 u_al=+0.197 sp=+0.228 xp=+0.231 rk=48.7 false=0 | best_tr=0.3619@22
+[F5] ep 26/40 (150.0s) | tr_al=+0.694 same=0.888 | seen al=+0.347 sp=+0.252 xp=+0.259 | unseen al=+0.638 u_al=+0.198 sp=+0.228 xp=+0.231 rk=49.0 false=0 | best_tr=0.3615@26
+[F5] ep 28/40 (156.1s) | tr_al=+0.722 same=0.893 | seen al=+0.388 sp=+0.257 xp=+0.261 | unseen al=+0.640 u_al=+0.199 sp=+0.229 xp=+0.232 rk=49.0 false=0 | best_tr=0.3603@28
+[F5] ep 30/40 (162.0s) | tr_al=+0.719 same=0.880 | seen al=+0.382 sp=+0.259 xp=+0.261 | unseen al=+0.639 u_al=+0.199 sp=+0.230 xp=+0.233 rk=49.0 false=0 | best_tr=0.3603@28
+[F5] ep 32/40 (167.8s) | tr_al=+0.688 same=0.888 | seen al=+0.379 sp=+0.264 xp=+0.269 | unseen al=+0.640 u_al=+0.200 sp=+0.230 xp=+0.234 rk=49.2 false=0 | best_tr=0.3600@32
+[F5] ep 34/40 (173.7s) | tr_al=+0.711 same=0.906 | seen al=+0.381 sp=+0.266 xp=+0.270 | unseen al=+0.640 u_al=+0.200 sp=+0.230 xp=+0.234 rk=49.2 false=0 | best_tr=0.3600@34
+[F5] ep 36/40 (179.5s) | tr_al=+0.693 same=0.886 | seen al=+0.381 sp=+0.266 xp=+0.274 | unseen al=+0.640 u_al=+0.200 sp=+0.230 xp=+0.235 rk=49.2 false=0 | best_tr=0.3598@36
+[F5] ep 38/40 (185.3s) | tr_al=+0.721 same=0.893 | seen al=+0.384 sp=+0.268 xp=+0.274 | unseen al=+0.640 u_al=+0.200 sp=+0.231 xp=+0.235 rk=49.3 false=0 | best_tr=0.3595@38
+[F5] ep 40/40 (191.2s) | tr_al=+0.689 same=0.885 | seen al=+0.386 sp=+0.268 xp=+0.275 | unseen al=+0.641 u_al=+0.200 sp=+0.231 xp=+0.236 rk=49.3 false=0 | best_tr=0.3594@40
+[best_trained] epoch 40 val_rel_loss=0.35939 vs step0=0.48682 (beat_step0=True)
+  [pool0_48to32] N=48->K=32 budget=120/arm | union_pairs=392 + 48 singletons = 440 exact fits
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional_f5.py", line 2033, in <module>
+    main()
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional_f5.py", line 2029, in main
+    run_train(args)
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional_f5.py", line 1959, in run_train
+    fusion = run_marginal_cost_fusion_suite(data, gpu_parts, tail, kt_u, sim_tr_u, sim_0_u, df_ctx_u, args.seed + 201)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional_f5.py", line 1471, in run_marginal_cost_fusion_suite
+    suite[f"mixed_pool_{pool}_48to32"] = _run_one_marginal_pool(
+                                         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional_f5.py", line 1340, in _run_one_marginal_pool
+    groups = _capacity_match(delta_c, v_arm, n_students)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/native_mlp/stage2_functional/direct_functional_f5.py", line 1086, in _capacity_match
+    raise RuntimeError(f"budget infeasible or MILP failed: {res.message}")
+RuntimeError: budget infeasible or MILP failed: The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None)
