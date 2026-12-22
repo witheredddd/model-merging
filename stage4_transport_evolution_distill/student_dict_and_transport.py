@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import gc
 import hashlib
+import json
 import math
 from pathlib import Path
 import time
@@ -65,6 +66,45 @@ def transport_plan_signature(plans: Sequence[Tuple[np.ndarray, np.ndarray]]) -> 
         h.update(idx.tobytes())
         h.update(np.round(val, 3).astype(np.float16).tobytes())
     return h.digest()
+
+
+def exact_transport_plan_sha256(
+    plans: Sequence[Tuple[np.ndarray, np.ndarray]],
+    build_meta: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Full-precision SHA-256 fingerprint over exact 12-layer `(alpha_idx, alpha_val)` arrays and build metadata.
+
+    Used to cryptographically bind every cached `step-400` / `step-1000` distillation checkpoint to the exact
+    transport matrix and training recipe that produced it.
+    """
+    h = hashlib.sha256()
+    for idx, val in plans:
+        idx_c = np.ascontiguousarray(idx, dtype=np.int32)
+        val_c = np.ascontiguousarray(val, dtype=np.float32)
+        h.update(str(idx_c.shape).encode("utf-8"))
+        h.update(idx_c.tobytes())
+        h.update(val_c.tobytes())
+    if build_meta is not None:
+        meta_bytes = json.dumps(build_meta, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
+        h.update(b"|meta|")
+        h.update(meta_bytes)
+    return h.hexdigest()
+
+
+def checkpoint_matches_plan_sha256(
+    ckpt_payload: Dict[str, Any],
+    expected_sha256: str,
+    target_step: int,
+) -> bool:
+    """Returns True iff a loaded checkpoint matches the exact expected `plan_sha256` and completed `target_step`."""
+    saved_sha = ckpt_payload.get("plan_sha256")
+    if not isinstance(saved_sha, str) or saved_sha != expected_sha256:
+        return False
+    curve = ckpt_payload.get("curve")
+    if not isinstance(curve, list) or not curve:
+        return False
+    last = curve[-1]
+    return isinstance(last, dict) and int(last.get("step", -1)) == int(target_step) and ("val" in last)
 
 
 # --- 1. Load Shared Teacher Dictionary, Cached S^63 Coordinates & Calibration States ---
@@ -531,6 +571,26 @@ def prepare_projected_student_dictionary(
             print(f"[stage4-proj] Loaded cached frozen-encoder student coordinates from {proj_cache_path}", flush=True)
             return student_dicts, loc_ck["summary"]
 
+    # Safely reuse read-only frozen-encoder medoid projections from the baseline K=3,072 run (never its KD checkpoints)
+    if (not proj_cache_path.exists()) and (not force_reproject) and (not force_rebuild_medoids) and (not version_tag) and k_student == 3072:
+        ro_proj_p = cfg.work_path / "stage3_8task_k3072_sphere_ot_v2_ec400_seed4042" / "d0_layer_local_measured.pt"
+        if ro_proj_p.exists():
+            loc_ck = torch.load(ro_proj_p, map_location="cpu", weights_only=False)
+            layers_ro = loc_ck.get("layers", [])
+            if (
+                len(layers_ro) == len(student_dicts)
+                and all(tuple(lr["z_student_meas"].shape) == (k_student, cfg.spherical_space.sphere_dim) for lr in layers_ro)
+            ):
+                for sd, l_rec in zip(student_dicts, layers_ro):
+                    sd["z_student_meas"] = l_rec["z_student_meas"].float().cpu()
+                    sd["has_meas_coord"] = np.asarray(l_rec["has_meas_coord"], dtype=bool)
+                atomic_torch_save(proj_cache_path, loc_ck)
+                print(
+                    f"[stage4-proj] Reused read-only frozen-encoder medoid projections from {ro_proj_p} -> {proj_cache_path}",
+                    flush=True,
+                )
+                return student_dicts, loc_ck["summary"]
+
     proj_summary = project_student_dictionary_onto_sphere(
         student_dicts,
         calib_pack,
@@ -573,22 +633,51 @@ def canonicalize_and_verify_transport_plan(
     *,
     max_nnz: int = 4,
     mass_tol: float = 1e-5,
+    input_row_sum_tol: float = 1e-3,
 ) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
-    """Coalesces duplicate active slot indices, sorts columns descending, renormalizes rows, and
-    verifies all four transport-matrix constraints:
+    """Strictly validates inputs BEFORE normalization, coalesces duplicate active slot indices,
+    sorts columns descending, polishes row sums in float32, and verifies all four constraints:
       1. Mass conservation : `sum_j P_{l,ij} == m_{l,i}`
-      2. Non-negativity    : `P_{l,ij} >= 0`
+      2. Non-negativity    : `P_{l,ij} >= 0` (rejects negatives immediately; never silently clamps)
       3. Non-empty slots   : `sum_i P_{l,ij} > 0` for all `j in [0, K)`
       4. Row sparsity      : `||P_{l,i:}||_0 <= max_nnz` (`4`)
     """
-    n_l, top_m = alpha_idx.shape
+    raw_idx = np.asarray(alpha_idx)
+    raw_val = np.asarray(alpha_val)
+    m_arr = np.asarray(m_l, dtype=np.float64)
+
+    if raw_idx.ndim != 2 or raw_val.ndim != 2 or raw_idx.shape != raw_val.shape:
+        raise ValueError(f"Expected matching 2D (alpha_idx, alpha_val) shapes, got {raw_idx.shape} vs {raw_val.shape}")
+    if not np.issubdtype(raw_idx.dtype, np.integer):
+        raise ValueError(f"alpha_idx must have integer dtype, got {raw_idx.dtype}")
+    n_l, top_m = raw_idx.shape
+    if n_l < 1 or top_m < 1 or int(k_student) < 1:
+        raise ValueError(f"Invalid dimensions: N_l={n_l}, top_m={top_m}, k_student={k_student}")
     if top_m > max_nnz:
         raise ValueError(f"Transport row width {top_m} exceeds sparsity limit max_nnz={max_nnz}")
-    idx = alpha_idx.astype(np.int32, copy=True)
-    val = np.maximum(alpha_val.astype(np.float32, copy=True), 0.0)
-    m_arr = np.asarray(m_l, dtype=np.float64)
-    if m_arr.shape[0] != n_l:
-        raise ValueError(f"Mass length {m_arr.shape[0]} != N_l={n_l}")
+    if m_arr.ndim != 1 or m_arr.shape[0] != n_l:
+        raise ValueError(f"Mass vector shape {m_arr.shape} != ({n_l},)")
+
+    # Strict pre-normalization checks (NaN / Inf / negative weights / out-of-range indices / unnormalized rows)
+    if not bool(np.isfinite(raw_val).all()):
+        raise ValueError("Transport weights contain NaN or Inf!")
+    if not bool(np.isfinite(m_arr).all()) or bool((m_arr <= 0.0).any()):
+        raise ValueError("Teacher primitive masses m_l must be finite and strictly positive!")
+    min_raw = float(raw_val.min())
+    if not (min_raw >= 0.0):
+        raise ValueError(f"Negative transport weight rejected before normalization: min={min_raw:.3e}")
+    if bool((raw_idx < 0).any()) or bool((raw_idx >= int(k_student)).any()):
+        raise ValueError(f"Student slot index out of range [0, {int(k_student)})!")
+
+    raw_rs = raw_val.astype(np.float64).sum(axis=1)
+    max_in_err = float(np.max(np.abs(raw_rs - 1.0)))
+    if not (max_in_err <= input_row_sum_tol):
+        raise AssertionError(
+            f"Transport row sum deviates from 1.0 before normalization: max_err={max_in_err:.3e} > tol={input_row_sum_tol:.3e}"
+        )
+
+    idx = raw_idx.astype(np.int32, copy=True)
+    val = raw_val.astype(np.float32, copy=True)
 
     # Coalesce duplicate active slot entries within each row
     for c1 in range(top_m):
@@ -599,7 +688,6 @@ def canonicalize_and_verify_transport_plan(
                 val[dup, c2] = 0.0
 
     # Zero-out indices on empty entries cleanly & sort descending by weight per row
-    val[val <= 0.0] = 0.0
     bad = val.sum(axis=1) <= 1e-12
     if np.any(bad):
         raise AssertionError(f"Transport plan has {int(bad.sum())} zero-mass rows!")
@@ -608,17 +696,17 @@ def canonicalize_and_verify_transport_plan(
     rows_ar = np.arange(n_l)[:, None]
     idx = idx[rows_ar, order]
     val = val[rows_ar, order]
-    idx[val <= 0.0] = 0
+    idx[val == 0.0] = 0
 
     rs = val.sum(axis=1, keepdims=True)
     val = (val / np.maximum(rs, 1e-12)).astype(np.float32)
 
-    # Verify all 4 mathematical constraints explicitly
-    if float(val.min()) < 0.0:
-        raise AssertionError(f"Negative transport mass found: min={float(val.min())}")
+    # NaN-safe post-canonicalization verification of all 4 mathematical constraints
+    if not bool(np.isfinite(val).all()) or not (float(val.min()) >= 0.0):
+        raise AssertionError(f"Invalid weights after canonicalization: min={float(val.min())}")
     row_mass_err = np.abs(m_arr * (val.sum(axis=1).astype(np.float64) - 1.0))
     max_mass_err = float(row_mass_err.max())
-    if max_mass_err >= mass_tol:
+    if not (max_mass_err < mass_tol):
         raise AssertionError(f"Mass conservation violated: max_mass_err={max_mass_err:.3e}")
 
     nnz_per_row = (val > 0.0).sum(axis=1)
@@ -634,7 +722,7 @@ def canonicalize_and_verify_transport_plan(
         np.add.at(slot_cnt, idx[pos, c], 1)
 
     empty_slots = int((slot_cnt == 0).sum())
-    if empty_slots > 0 or bool((slot_mass <= 0.0).any()):
+    if empty_slots > 0 or not bool((slot_mass > 0.0).all()):
         raise AssertionError(f"Non-empty slot constraint violated: empty_slots={empty_slots}")
 
     max_load = float(slot_mass.max() * k_student)
@@ -666,10 +754,23 @@ def compute_dynamic_group_medoids(
 
     Computed exactly in float64 with deterministic tie-breaking `(obj, -P_{ij}, atom_id)`.
     """
-    z_u = F.normalize(z_L.detach().float(), dim=-1).cpu().numpy().astype(np.float64)
-    n_l, top_m = alpha_idx.shape
+    if not bool(torch.isfinite(z_L).all().item()):
+        raise ValueError("z_L contains NaN or Inf!")
+    raw_idx = np.asarray(alpha_idx)
+    raw_val = np.asarray(alpha_val)
     m_arr = np.asarray(m_l, dtype=np.float64)
-    p_mat = m_arr[:, None] * np.maximum(alpha_val.astype(np.float64), 0.0)
+    if not np.issubdtype(raw_idx.dtype, np.integer):
+        raise ValueError(f"alpha_idx must have integer dtype, got {raw_idx.dtype}")
+    if not bool(np.isfinite(raw_val).all()) or not (float(raw_val.min()) >= 0.0):
+        raise ValueError("alpha_val must be finite and non-negative!")
+    if not bool(np.isfinite(m_arr).all()) or bool((m_arr <= 0.0).any()):
+        raise ValueError("m_l must be finite and strictly positive!")
+    if bool((raw_idx < 0).any()) or bool((raw_idx >= int(k_student)).any()):
+        raise ValueError(f"Student slot index out of range [0, {int(k_student)})!")
+
+    z_u = F.normalize(z_L.detach().float(), dim=-1).cpu().numpy().astype(np.float64)
+    n_l, top_m = raw_idx.shape
+    p_mat = m_arr[:, None] * raw_val.astype(np.float64)
     pos = p_mat > 0.0
     atom_ids = np.broadcast_to(np.arange(n_l, dtype=np.int64)[:, None], (n_l, top_m))[pos]
     slot_ids = alpha_idx.astype(np.int64)[pos]

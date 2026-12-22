@@ -434,14 +434,15 @@ class ProjectConfig:
         return self.work_path / f"spherical_space_8task_{tag}"
 
     def fusion_output_dir(self, version_tag: Optional[str] = None) -> Path:
-        """Resolves Stage 4 output directory for student dictionary, OT+EC archive, and distilled checkpoints."""
+        """Resolves an isolated Stage 4 output directory for Capacity-Reallocation EC & distilled checkpoints.
+
+        Always stays separate from legacy `stage3_8task_k3072_sphere_ot_v2_ec400_seed4042` checkpoints so old
+        distillation weights can never leak into a new EC run.
+        """
         tag = version_tag if version_tag is not None else self.expert_version
         if not tag:
-            legacy_4090 = self.work_path / "stage3_8task_k3072_sphere_ot_v2_ec400_seed4042"
-            if legacy_4090.exists():
-                return legacy_4090
-            return self.work_path / "stage4_spherical_ot_evolution_8task"
-        return self.work_path / f"stage4_spherical_ot_evolution_8task_{tag}"
+            return self.work_path / "stage4_capacity_reallocation_ec_8task"
+        return self.work_path / f"stage4_capacity_reallocation_ec_8task_{tag}"
 
     def initial_student_medoid_path(
         self,

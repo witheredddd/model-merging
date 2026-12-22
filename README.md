@@ -73,8 +73,11 @@ python -u main.py build-student-dict --version-tag v2_rrc
 # 4B. 进化前快速校验 S00_Bal 的 0 步与 20 步初始化质量（空槽位数、写回误差与验证集准确率）
 python -u main.py verify-ot-init --version-tag v2_rrc
 
-# 4C. 运行 24 初始球面 OT 种子 + 容量重分配 EC（单层精确 Cholesky 96D 代理，动态分组 medoid）+ 1,000 步续训
-python -u main.py evolve-and-distill --version-tag v2_rrc --sphere-explore-eps 0.20 --sphere-temp-tau 0.02
+# 4C. 运行 24 初始球面 OT 种子 + 容量重分配 EC（默认写入独立目录 stage4_capacity_reallocation_ec_8task，
+#     且所有蒸馏检查点均绑定 exact plan_sha256，不会误复用旧实验权重）
+python -u main.py evolve-and-distill --version-tag "" \
+  --output-dir /root/autodl-tmp/native_mlp/outputs/native_mlp/stage4_capacity_reallocation_ec_8task \
+  --sphere-explore-eps 0.20 --sphere-temp-tau 0.02
 
 # 4D. 在全程零接触的官方 90,133 张 test_ds 上一次性评测全部代表学生模型
 python -u main.py evaluate-testset --version-tag v2_rrc

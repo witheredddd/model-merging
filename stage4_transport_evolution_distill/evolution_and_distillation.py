@@ -59,10 +59,12 @@ from .student_dict_and_transport import (
     CalibrationTargetCache,
     canonical_primitive_masses,
     canonicalize_and_verify_transport_plan,
+    checkpoint_matches_plan_sha256,
     compute_dynamic_group_medoids,
     compute_layer_spherical_transport_plan,
     compute_sign_consistent_read_gates,
     enforce_sparse_transport_support_floor,
+    exact_transport_plan_sha256,
     load_teacher_spheres_and_calibration,
     measure_native_mlp_writeback_error,
     prepare_projected_student_dictionary,
@@ -1170,15 +1172,40 @@ def run_evolution_and_distillation(
         mat = np.asarray([[v / max(r, 1e-12) for v, r in zip(x["val_loss_400"], rscale)] for x in arch], dtype=np.float64)
         return mat.min(axis=0) - float(eps)
 
+    def _build_meta(target_step: int) -> Dict[str, Any]:
+        return {
+            "ec_scheme": "capacity_reallocation_v1",
+            "version_tag": eff_version,
+            "k_student": int(fus.student_width),
+            "use_dynamic_group_medoids": True,
+            "cos_power": float(fus.read_gate_cos_power),
+            "eta": float(fus.trust_region_eta),
+            "ridge_lambda": float(fus.cholesky_ridge_lambda),
+            "batch_per_task": int(fus.batch_per_task),
+            "lr_peak": float(fus.lr_peak),
+            "warmup_steps": int(fus.warmup_steps),
+            "total_steps": int(total_steps),
+            "target_step": int(target_step),
+            "seed": int(fus.seed),
+        }
+
+    meta_q = _build_meta(q_steps)
+    meta_full = _build_meta(total_steps)
+
     def _evaluate_individual_real_q(ind: Dict[str, Any], tag_lbl: str) -> None:
+        plan_sha = exact_transport_plan_sha256(ind["plans"], meta_q)
+        ind["plan_sha256"] = plan_sha
         ckpt_p = ck_q_dir / f"{ind['id']}_step{q_steps}.pt"
         if ckpt_p.exists():
             ck = torch.load(ckpt_p, map_location="cpu", weights_only=False)
-            curve = ck["curve"]
-            if int(curve[-1]["step"]) == q_steps and "val" in curve[-1]:
+            if checkpoint_matches_plan_sha256(ck, plan_sha, q_steps):
+                curve = ck["curve"]
                 v0 = curve[0]["val"]
                 v400 = curve[-1]["val"]
                 pure_s = float(curve[-1].get("pure_kd_s", 0.0))
+                if "surr_feat" in ck and "surr_cache" in ck:
+                    ind["surr_feat"] = np.asarray(ck["surr_feat"], dtype=np.float64)
+                    ind["surr_cache"] = ck["surr_cache"]
                 del ck
                 ind["real_evaluated"] = True
                 ind["val_0"] = v0
@@ -1188,11 +1215,16 @@ def run_evolution_and_distillation(
                 ind["curve_400"] = curve
                 ind["ckpt_400_path"] = str(ckpt_p)
                 print(
-                    f"  [resume-{q_steps}:{tag_lbl:14s}] mean_L={np.mean(ind['val_loss_400']):.4f} "
-                    f"mean_acc={np.mean([v400[t]['acc'] for t in tasks]) * 100:.2f}% pure={pure_s:.1f}s (cached)",
+                    f"  [resume-{q_steps}:{tag_lbl:14s}] sha={plan_sha[:10]} mean_L={np.mean(ind['val_loss_400']):.4f} "
+                    f"mean_acc={np.mean([v400[t]['acc'] for t in tasks]) * 100:.2f}% pure={pure_s:.1f}s (verified cache)",
                     flush=True,
                 )
                 return
+            print(
+                f"  [cache-reject:{tag_lbl:14s}] {ckpt_p.name} missing/mismatched plan_sha256 "
+                f"(saved={str(ck.get('plan_sha256'))[:10]} expected={plan_sha[:10]}) -> retraining fresh",
+                flush=True,
+            )
             del ck
 
         l_params = [
@@ -1211,6 +1243,14 @@ def run_evolution_and_distillation(
             for ell in range(len(layer_packs))
         ]
         feat, sc = post_ln_eval.feature_vector(l_params)
+        screen_diff = 0.0
+        if "surr_feat" in ind:
+            screen_diff = float(np.max(np.abs(np.asarray(ind["surr_feat"], dtype=np.float64) - feat)))
+            ind["screen_vs_full12_surr_diff"] = screen_diff
+            if not (screen_diff < 1e-5):
+                raise AssertionError(
+                    f"Screening vs full-12 Build(P) 96D feature mismatch on {tag_lbl}: max_abs_diff={screen_diff:.3e}"
+                )
         ind["surr_feat"] = feat
         ind["surr_cache"] = sc
 
@@ -1224,7 +1264,17 @@ def run_evolution_and_distillation(
         v400 = curve[-1]["val"]
         rw_cpu = extract_student_rw_cpu(student)
         opt_cpu = optimizer_state_to_cpu(opt)
-        atomic_torch_save(ckpt_p, {"rw_params": rw_cpu, "opt_state": opt_cpu, "curve": curve})
+        atomic_torch_save(
+            ckpt_p,
+            {
+                "plan_sha256": plan_sha,
+                "surr_feat": feat,
+                "surr_cache": sc,
+                "rw_params": rw_cpu,
+                "opt_state": opt_cpu,
+                "curve": curve,
+            },
+        )
         del student, opt, rw_cpu, opt_cpu, l_params
         if device.type == "cuda":
             torch.cuda.empty_cache()
@@ -1237,7 +1287,8 @@ def run_evolution_and_distillation(
         ind["curve_400"] = curve
         ind["ckpt_400_path"] = str(ckpt_p)
         print(
-            f"  [real-{q_steps}:{tag_lbl:14s}] mean_L={np.mean(ind['val_loss_400']):.4f} "
+            f"  [real-{q_steps}:{tag_lbl:14s}] sha={plan_sha[:10]} phi_diff={screen_diff:.2e} "
+            f"mean_L={np.mean(ind['val_loss_400']):.4f} "
             f"mean_acc={np.mean([v400[t]['acc'] for t in tasks]) * 100:.2f}% pure={pure_s:.1f}s free={_disk_free_gb(out_dir):.1f}G",
             flush=True,
         )
@@ -1384,10 +1435,11 @@ def run_evolution_and_distillation(
                 seen_sigs.add(sig)
                 if len(chosen) >= n_real_gen:
                     break
+        screen_dt = time.time() - tg
         print(
             f"[stage4-ec gen {gen}/{fus.evolution_generations}] screened {len(cands)} "
-            f"(parents={parent_source_counts}, reallocs={realloc_hist}) in {time.time() - tg:.1f}s "
-            f"-> real {q_steps}-step eval: {[c['id'] for c in chosen]}",
+            f"({1000.0 * screen_dt / max(len(cands), 1):.1f} ms/cand, parents={parent_source_counts}, reallocs={realloc_hist}) "
+            f"in {screen_dt:.1f}s -> real {q_steps}-step eval: {[c['id'] for c in chosen]}",
             flush=True,
         )
 
@@ -1413,6 +1465,8 @@ def run_evolution_and_distillation(
                 "n_reallocations": ch["n_reallocations"],
                 "atoms_moved": ch["atoms_moved"],
                 "max_slot_load_ratio": ch["max_slot_load_ratio"],
+                "plan_sha256": ch.get("plan_sha256"),
+                "screen_vs_full12_surr_diff": ch.get("screen_vs_full12_surr_diff", 0.0),
                 "replaced_dirs": replaced,
                 "pred_400_mean": round(float(np.mean(ch["surr_pred_400"])), 6),
                 "real_400_mean": round(float(np.mean(ch["val_loss_400"])), 6),
@@ -1517,27 +1571,36 @@ def run_evolution_and_distillation(
         if cid in cont_cache:
             print(f"[cont-{total_steps}] {tag_lbl} -> reusing exact continuation of {cid}", flush=True)
             return cont_cache[cid]
+        plan_sha_full = exact_transport_plan_sha256(ind["plans"], meta_full)
         fin_p = fin_dir / f"{cid}_3072_v2_step{total_steps}.pt"
         if fin_p.exists():
             ck_fin = torch.load(fin_p, map_location="cpu", weights_only=False)
-            full_curve = ck_fin["curve"]
-            if int(full_curve[-1]["step"]) == total_steps and "val" in full_curve[-1]:
+            if checkpoint_matches_plan_sha256(ck_fin, plan_sha_full, total_steps):
+                full_curve = ck_fin["curve"]
                 tot_s = float(full_curve[-1].get("pure_kd_s", 0.0))
                 del ck_fin
                 res = {
                     "id": cid,
                     "origin": ind["origin"],
+                    "plan_sha256": plan_sha_full,
                     "pure_kd_s": round(tot_s, 2),
                     "curve": full_curve,
                     "final_val": full_curve[-1]["val"],
                     "ckpt_1000_path": str(fin_p),
                 }
                 cont_cache[cid] = res
-                print(f"[resume-{total_steps}] {cid} loaded cached full continuation", flush=True)
+                print(f"[resume-{total_steps}] {cid} sha={plan_sha_full[:10]} loaded verified continuation", flush=True)
                 return res
+            print(
+                f"[cache-reject-{total_steps}] {fin_p.name} missing/mismatched plan_sha256 -> recomputing from step {q_steps}",
+                flush=True,
+            )
             del ck_fin
 
         ck4 = torch.load(ind["ckpt_400_path"], map_location="cpu", weights_only=False)
+        expected_q_sha = exact_transport_plan_sha256(ind["plans"], meta_q)
+        if not checkpoint_matches_plan_sha256(ck4, expected_q_sha, q_steps):
+            raise RuntimeError(f"Refusing to continue mismatched/legacy checkpoint: {ind['ckpt_400_path']}")
         student = build_student_vision_from_params(base_vision, ck4["rw_params"], device)
         opt = trainer.make_optimizer(student)
         load_optimizer_state_to_device(opt, ck4["opt_state"], device)
@@ -1554,13 +1617,14 @@ def run_evolution_and_distillation(
         )
         full_curve = list(ck4["curve"]) + recs
         rw_fin = extract_student_rw_cpu(student)
-        atomic_torch_save(fin_p, {"rw_params": rw_fin, "curve": full_curve})
+        atomic_torch_save(fin_p, {"plan_sha256": plan_sha_full, "rw_params": rw_fin, "curve": full_curve})
         del student, opt, ck4, rw_fin
         if device.type == "cuda":
             torch.cuda.empty_cache()
         res = {
             "id": cid,
             "origin": ind["origin"],
+            "plan_sha256": plan_sha_full,
             "pure_kd_s": round(tot_s, 2),
             "curve": full_curve,
             "final_val": full_curve[-1]["val"],
@@ -1753,6 +1817,37 @@ def run_stage4_selftest() -> Dict[str, Any]:
     max_r_shift = float((r_after - r_before).abs().max().item())
     assert max_r_shift > 1e-4, f"Expected dynamic read gates to change after capacity reallocation, got {max_r_shift}"
 
+    # 3b. Adversarial strict pre-normalization checks (NaN, Inf, negative weight, OOB index, unnormalized row)
+    bad_cases = []
+    v_nan = val.copy(); v_nan[0, 0] = np.nan
+    bad_cases.append(("nan_weight", idx, v_nan))
+    v_inf = val.copy(); v_inf[0, 0] = np.inf
+    bad_cases.append(("inf_weight", idx, v_inf))
+    v_neg = val.copy(); v_neg[0, 0] = -1e-4; v_neg[0, 1] += 1e-4
+    bad_cases.append(("neg_weight", idx, v_neg))
+    i_neg = idx.copy(); i_neg[0, 0] = -1
+    bad_cases.append(("neg_index", i_neg, val))
+    i_oob = idx.copy(); i_oob[0, 0] = k_s
+    bad_cases.append(("oob_index", i_oob, val))
+    v_unnorm = val.copy(); v_unnorm[0] *= 0.5
+    bad_cases.append(("unnormalized_row", idx, v_unnorm))
+    for cname, b_idx, b_val in bad_cases:
+        raised = False
+        try:
+            canonicalize_and_verify_transport_plan(b_idx, b_val, m_canon, k_s, max_nnz=4)
+        except (ValueError, AssertionError):
+            raised = True
+        assert raised, f"Adversarial case '{cname}' was NOT rejected!"
+
+    # 3c. Exact SHA-256 checkpoint cache-isolation guard
+    sha_orig = exact_transport_plan_sha256([(idx, val)], {"target_step": 400})
+    sha_mut = exact_transport_plan_sha256([(idx_m8, val_m8)], {"target_step": 400})
+    assert sha_orig != sha_mut
+    fake_curve = [{"step": 400, "val": {}}]
+    assert not checkpoint_matches_plan_sha256({"curve": fake_curve}, sha_orig, 400)
+    assert not checkpoint_matches_plan_sha256({"plan_sha256": sha_mut, "curve": fake_curve}, sha_orig, 400)
+    assert checkpoint_matches_plan_sha256({"plan_sha256": sha_orig, "curve": fake_curve}, sha_orig, 400)
+
     # 4. Trust-Region Joint Cholesky determinism + single-block exact surrogate cache parity
     cp_syn = {
         "env": np.repeat(np.arange(n_e), 2),
@@ -1847,6 +1942,8 @@ def run_stage4_selftest() -> Dict[str, Any]:
         "sinkhorn_empty_slots": st["empty_slots"],
         "dynamic_medoid_brute_force_parity": "EXACT",
         "realloc_1_and_8_max_mass_err": max(st_m1["max_mass_err"], st_m8["max_mass_err"]),
+        "adversarial_validation_cases_rejected": len(bad_cases),
+        "checkpoint_sha256_isolation": "PASS",
         "realloc_dynamic_read_gate_shift": round(max_r_shift, 6),
         "cholesky_determinism_diff": det_diff,
         "single_block_surrogate_parity": surr_parity,
