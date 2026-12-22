@@ -47,18 +47,36 @@ class CheckpointRegistryConfig:
         default_factory=lambda: {
             "cars": "tanganke/clip-vit-base-patch16_stanford-cars",
             "mnist": "tanganke/clip-vit-base-patch16_mnist",
+            "dtd": "tanganke/clip-vit-base-patch16_dtd",
+            "eurosat": "tanganke/clip-vit-base-patch16_eurosat",
+            "gtsrb": "tanganke/clip-vit-base-patch16_gtsrb",
+            "resisc45": "tanganke/clip-vit-base-patch16_resisc45",
+            "sun397": "tanganke/clip-vit-base-patch16_sun397",
+            "svhn": "tanganke/clip-vit-base-patch16_svhn",
         }
     )
     hf_dataset_ids: Dict[str, str] = field(
         default_factory=lambda: {
             "cars": "tanganke/stanford_cars",
             "mnist": "ylecun/mnist",
+            "dtd": "tanganke/dtd",
+            "eurosat": "tanganke/eurosat",
+            "gtsrb": "tanganke/gtsrb",
+            "resisc45": "tanganke/resisc45",
+            "sun397": "tanganke/sun397",
+            "svhn": "tanganke/svhn",
         }
     )
     reference_accuracies: Dict[str, Dict[str, float]] = field(
         default_factory=lambda: {
             "cars": {"base": 0.6468, "public": 0.8590},
             "mnist": {"base": 0.5173, "public": 0.9970},
+            "dtd": {"base": 0.4436, "public": 0.7936},
+            "eurosat": {"base": 0.5407, "public": 0.9885},
+            "gtsrb": {"base": 0.3256, "public": 0.9873},
+            "resisc45": {"base": 0.6070, "public": 0.9546},
+            "sun397": {"base": 0.6232, "public": 0.7535},
+            "svhn": {"base": 0.3144, "public": 0.9746},
         }
     )
 

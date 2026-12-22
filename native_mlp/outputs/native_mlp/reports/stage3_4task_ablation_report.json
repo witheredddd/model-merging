@@ -1,0 +1,4861 @@
+{
+  "experiment": "stage3_4task_k2560_seed4042",
+  "tasks": [
+    "cars",
+    "mnist",
+    "dtd",
+    "eurosat"
+  ],
+  "k_slots": 2560,
+  "batch_per_task": 16,
+  "total_batch_size": 64,
+  "no_task_id_routing": true,
+  "shared_output_bias_only": true,
+  "surrogate_excluded_from_archive": true,
+  "total_elapsed_s": 4254.12,
+  "stage1_time_breakdown_s": {
+    "capture_s": 26.91,
+    "encoder_train_sum_s": 3706.95,
+    "raw_including_cpu_diag_sum_s": 3708.01,
+    "vectorized_projected_12layer_s": 1329.41,
+    "seeds_build_s": 73.67,
+    "seeds_q10_wall_s": 40.46,
+    "ot_total_overhead_s": 3847.99,
+    "random_total_overhead_s": 3930.7,
+    "ec_total_overhead_s": 3935.99,
+    "vectorized_projected_ot_overhead_s": 1470.45,
+    "vectorized_projected_ec_overhead_s": 1558.45,
+    "plain_kd_overhead_s": 0.51
+  },
+  "budget_lock": {
+    "tasks": [
+      "cars",
+      "mnist",
+      "dtd",
+      "eurosat"
+    ],
+    "k_slots": 2560,
+    "batch_per_task": 16,
+    "total_batch_size": 64,
+    "lr_peak": 1.2e-05,
+    "cal_20step_s": 5.69,
+    "ms_per_step": 284.3,
+    "peak_vram_mib": 8669.7,
+    "val_step0": {
+      "cars": {
+        "kd_loss": 1.246023,
+        "acc": 0.46289
+      },
+      "mnist": {
+        "kd_loss": 1.407822,
+        "acc": 0.86328
+      },
+      "dtd": {
+        "kd_loss": 1.407724,
+        "acc": 0.37305
+      },
+      "eurosat": {
+        "kd_loss": 1.469842,
+        "acc": 0.39062
+      }
+    },
+    "val_step20": {
+      "cars": {
+        "kd_loss": 0.616998,
+        "acc": 0.66602
+      },
+      "mnist": {
+        "kd_loss": 0.330623,
+        "acc": 0.98242
+      },
+      "dtd": {
+        "kd_loss": 0.736326,
+        "acc": 0.55078
+      },
+      "eurosat": {
+        "kd_loss": 0.352119,
+        "acc": 0.96094
+      }
+    }
+  },
+  "teacher_val_acc": {
+    "cars": 0.8359375,
+    "mnist": 0.998046875,
+    "dtd": 0.853515625,
+    "eurosat": 0.990234375
+  },
+  "ref_loss0_scale": [
+    1.176176,
+    1.363836,
+    1.358655,
+    1.433532
+  ],
+  "k3072_hom_fast_val": {
+    "cars": {
+      "kd_loss": 0.566575,
+      "acc": 0.75977
+    },
+    "mnist": {
+      "kd_loss": 1.022122,
+      "acc": 0.97852
+    },
+    "dtd": {
+      "kd_loss": 0.807379,
+      "acc": 0.58594
+    },
+    "eurosat": {
+      "kd_loss": 0.80859,
+      "acc": 0.91992
+    }
+  },
+  "shared_ot_seeds_q10": [
+    {
+      "id": "S0_Sphere_Bal",
+      "origin": "seed_sphere_0.25,0.25,0.25,0.25",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.246023,
+          "acc": 0.46289
+        },
+        "mnist": {
+          "kd_loss": 1.407822,
+          "acc": 0.86328
+        },
+        "dtd": {
+          "kd_loss": 1.407724,
+          "acc": 0.37305
+        },
+        "eurosat": {
+          "kd_loss": 1.469842,
+          "acc": 0.39062
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.759157,
+          "acc": 0.60547
+        },
+        "mnist": {
+          "kd_loss": 0.536542,
+          "acc": 0.875
+        },
+        "dtd": {
+          "kd_loss": 0.926243,
+          "acc": 0.5
+        },
+        "eurosat": {
+          "kd_loss": 0.606005,
+          "acc": 0.92578
+        }
+      },
+      "J_10": 0.535831,
+      "q10_pure_s": 2.852
+    },
+    {
+      "id": "S1_Hybrid_Bal",
+      "origin": "seed_param_ref_0.25,0.25,0.25,0.25",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.97943,
+          "acc": 0.61719
+        },
+        "mnist": {
+          "kd_loss": 1.223143,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.227341,
+          "acc": 0.46875
+        },
+        "eurosat": {
+          "kd_loss": 1.332892,
+          "acc": 0.54492
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.620168,
+          "acc": 0.66211
+        },
+        "mnist": {
+          "kd_loss": 0.431247,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.789525,
+          "acc": 0.55469
+        },
+        "eurosat": {
+          "kd_loss": 0.472369,
+          "acc": 0.95703
+        }
+      },
+      "J_10": 0.438525,
+      "q10_pure_s": 2.864
+    },
+    {
+      "id": "S2_FineTex_Prio",
+      "origin": "seed_sphere_0.38,0.12,0.38,0.12",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.241731,
+          "acc": 0.44922
+        },
+        "mnist": {
+          "kd_loss": 1.41592,
+          "acc": 0.85547
+        },
+        "dtd": {
+          "kd_loss": 1.387221,
+          "acc": 0.41992
+        },
+        "eurosat": {
+          "kd_loss": 1.474785,
+          "acc": 0.3418
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.763311,
+          "acc": 0.60547
+        },
+        "mnist": {
+          "kd_loss": 0.546792,
+          "acc": 0.85938
+        },
+        "dtd": {
+          "kd_loss": 0.92851,
+          "acc": 0.49805
+        },
+        "eurosat": {
+          "kd_loss": 0.582306,
+          "acc": 0.93945
+        }
+      },
+      "J_10": 0.534877,
+      "q10_pure_s": 2.877
+    },
+    {
+      "id": "S3_DigSat_Prio",
+      "origin": "seed_sphere_0.15,0.25,0.20,0.40",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.23752,
+          "acc": 0.43945
+        },
+        "mnist": {
+          "kd_loss": 1.408461,
+          "acc": 0.86328
+        },
+        "dtd": {
+          "kd_loss": 1.412332,
+          "acc": 0.39062
+        },
+        "eurosat": {
+          "kd_loss": 1.456609,
+          "acc": 0.44727
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.757248,
+          "acc": 0.62695
+        },
+        "mnist": {
+          "kd_loss": 0.538277,
+          "acc": 0.88086
+        },
+        "dtd": {
+          "kd_loss": 0.930346,
+          "acc": 0.49219
+        },
+        "eurosat": {
+          "kd_loss": 0.58558,
+          "acc": 0.92578
+        }
+      },
+      "J_10": 0.532936,
+      "q10_pure_s": 2.874
+    }
+  ],
+  "random_archive_q10": [
+    {
+      "id": "S0_Sphere_Bal",
+      "origin": "seed_sphere_0.25,0.25,0.25,0.25",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.246023,
+          "acc": 0.46289
+        },
+        "mnist": {
+          "kd_loss": 1.407822,
+          "acc": 0.86328
+        },
+        "dtd": {
+          "kd_loss": 1.407724,
+          "acc": 0.37305
+        },
+        "eurosat": {
+          "kd_loss": 1.469842,
+          "acc": 0.39062
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.759157,
+          "acc": 0.60547
+        },
+        "mnist": {
+          "kd_loss": 0.536542,
+          "acc": 0.875
+        },
+        "dtd": {
+          "kd_loss": 0.926243,
+          "acc": 0.5
+        },
+        "eurosat": {
+          "kd_loss": 0.606005,
+          "acc": 0.92578
+        }
+      },
+      "J_10": 0.535831,
+      "q10_pure_s": 2.852
+    },
+    {
+      "id": "S1_Hybrid_Bal",
+      "origin": "seed_param_ref_0.25,0.25,0.25,0.25",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.97943,
+          "acc": 0.61719
+        },
+        "mnist": {
+          "kd_loss": 1.223143,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.227341,
+          "acc": 0.46875
+        },
+        "eurosat": {
+          "kd_loss": 1.332892,
+          "acc": 0.54492
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.620168,
+          "acc": 0.66211
+        },
+        "mnist": {
+          "kd_loss": 0.431247,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.789525,
+          "acc": 0.55469
+        },
+        "eurosat": {
+          "kd_loss": 0.472369,
+          "acc": 0.95703
+        }
+      },
+      "J_10": 0.438525,
+      "q10_pure_s": 2.864
+    },
+    {
+      "id": "S2_FineTex_Prio",
+      "origin": "seed_sphere_0.38,0.12,0.38,0.12",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.241731,
+          "acc": 0.44922
+        },
+        "mnist": {
+          "kd_loss": 1.41592,
+          "acc": 0.85547
+        },
+        "dtd": {
+          "kd_loss": 1.387221,
+          "acc": 0.41992
+        },
+        "eurosat": {
+          "kd_loss": 1.474785,
+          "acc": 0.3418
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.763311,
+          "acc": 0.60547
+        },
+        "mnist": {
+          "kd_loss": 0.546792,
+          "acc": 0.85938
+        },
+        "dtd": {
+          "kd_loss": 0.92851,
+          "acc": 0.49805
+        },
+        "eurosat": {
+          "kd_loss": 0.582306,
+          "acc": 0.93945
+        }
+      },
+      "J_10": 0.534877,
+      "q10_pure_s": 2.877
+    },
+    {
+      "id": "S3_DigSat_Prio",
+      "origin": "seed_sphere_0.15,0.25,0.20,0.40",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.23752,
+          "acc": 0.43945
+        },
+        "mnist": {
+          "kd_loss": 1.408461,
+          "acc": 0.86328
+        },
+        "dtd": {
+          "kd_loss": 1.412332,
+          "acc": 0.39062
+        },
+        "eurosat": {
+          "kd_loss": 1.456609,
+          "acc": 0.44727
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.757248,
+          "acc": 0.62695
+        },
+        "mnist": {
+          "kd_loss": 0.538277,
+          "acc": 0.88086
+        },
+        "dtd": {
+          "kd_loss": 0.930346,
+          "acc": 0.49219
+        },
+        "eurosat": {
+          "kd_loss": 0.58558,
+          "acc": 0.92578
+        }
+      },
+      "J_10": 0.532936,
+      "q10_pure_s": 2.874
+    },
+    {
+      "id": "R01",
+      "origin": "rand_mut",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.24683,
+          "acc": 0.45703
+        },
+        "mnist": {
+          "kd_loss": 1.409669,
+          "acc": 0.86523
+        },
+        "dtd": {
+          "kd_loss": 1.407571,
+          "acc": 0.37109
+        },
+        "eurosat": {
+          "kd_loss": 1.47275,
+          "acc": 0.38672
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.760752,
+          "acc": 0.62109
+        },
+        "mnist": {
+          "kd_loss": 0.542407,
+          "acc": 0.88281
+        },
+        "dtd": {
+          "kd_loss": 0.932495,
+          "acc": 0.49609
+        },
+        "eurosat": {
+          "kd_loss": 0.605254,
+          "acc": 0.92773
+        }
+      },
+      "J_10": 0.538264,
+      "q10_pure_s": 2.888
+    },
+    {
+      "id": "R02",
+      "origin": "rand_xover_mut",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.056634,
+          "acc": 0.5332
+        },
+        "mnist": {
+          "kd_loss": 1.336742,
+          "acc": 0.86133
+        },
+        "dtd": {
+          "kd_loss": 1.303977,
+          "acc": 0.42188
+        },
+        "eurosat": {
+          "kd_loss": 1.386075,
+          "acc": 0.51953
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.659858,
+          "acc": 0.66016
+        },
+        "mnist": {
+          "kd_loss": 0.497648,
+          "acc": 0.90625
+        },
+        "dtd": {
+          "kd_loss": 0.845629,
+          "acc": 0.53516
+        },
+        "eurosat": {
+          "kd_loss": 0.508345,
+          "acc": 0.94336
+        }
+      },
+      "J_10": 0.47573,
+      "q10_pure_s": 2.9
+    },
+    {
+      "id": "R03",
+      "origin": "rand_mut",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.980465,
+          "acc": 0.61719
+        },
+        "mnist": {
+          "kd_loss": 1.231349,
+          "acc": 0.95508
+        },
+        "dtd": {
+          "kd_loss": 1.227859,
+          "acc": 0.47266
+        },
+        "eurosat": {
+          "kd_loss": 1.334836,
+          "acc": 0.53711
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.622403,
+          "acc": 0.65625
+        },
+        "mnist": {
+          "kd_loss": 0.432938,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.794017,
+          "acc": 0.55469
+        },
+        "eurosat": {
+          "kd_loss": 0.47743,
+          "acc": 0.95703
+        }
+      },
+      "J_10": 0.441019,
+      "q10_pure_s": 2.906
+    },
+    {
+      "id": "R04",
+      "origin": "rand_mut",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.986553,
+          "acc": 0.60742
+        },
+        "mnist": {
+          "kd_loss": 1.212625,
+          "acc": 0.95508
+        },
+        "dtd": {
+          "kd_loss": 1.230315,
+          "acc": 0.47266
+        },
+        "eurosat": {
+          "kd_loss": 1.344313,
+          "acc": 0.53125
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.626125,
+          "acc": 0.66406
+        },
+        "mnist": {
+          "kd_loss": 0.432709,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.797509,
+          "acc": 0.56055
+        },
+        "eurosat": {
+          "kd_loss": 0.482539,
+          "acc": 0.95508
+        }
+      },
+      "J_10": 0.443301,
+      "q10_pure_s": 2.91
+    },
+    {
+      "id": "R05",
+      "origin": "rand_mut",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.056936,
+          "acc": 0.52734
+        },
+        "mnist": {
+          "kd_loss": 1.337864,
+          "acc": 0.85938
+        },
+        "dtd": {
+          "kd_loss": 1.30305,
+          "acc": 0.42578
+        },
+        "eurosat": {
+          "kd_loss": 1.38868,
+          "acc": 0.49805
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.659229,
+          "acc": 0.66016
+        },
+        "mnist": {
+          "kd_loss": 0.497436,
+          "acc": 0.90039
+        },
+        "dtd": {
+          "kd_loss": 0.84402,
+          "acc": 0.53516
+        },
+        "eurosat": {
+          "kd_loss": 0.50454,
+          "acc": 0.94922
+        }
+      },
+      "J_10": 0.474598,
+      "q10_pure_s": 2.915
+    },
+    {
+      "id": "R06",
+      "origin": "rand_xover_mut",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.016684,
+          "acc": 0.58398
+        },
+        "mnist": {
+          "kd_loss": 1.220933,
+          "acc": 0.95508
+        },
+        "dtd": {
+          "kd_loss": 1.256898,
+          "acc": 0.4668
+        },
+        "eurosat": {
+          "kd_loss": 1.337565,
+          "acc": 0.54297
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.63064,
+          "acc": 0.67383
+        },
+        "mnist": {
+          "kd_loss": 0.433233,
+          "acc": 0.98047
+        },
+        "dtd": {
+          "kd_loss": 0.808656,
+          "acc": 0.54883
+        },
+        "eurosat": {
+          "kd_loss": 0.470292,
+          "acc": 0.95898
+        }
+      },
+      "J_10": 0.444272,
+      "q10_pure_s": 2.908
+    },
+    {
+      "id": "R07",
+      "origin": "rand_xover_mut",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.983152,
+          "acc": 0.60742
+        },
+        "mnist": {
+          "kd_loss": 1.218467,
+          "acc": 0.95312
+        },
+        "dtd": {
+          "kd_loss": 1.23259,
+          "acc": 0.46875
+        },
+        "eurosat": {
+          "kd_loss": 1.328148,
+          "acc": 0.55078
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.622707,
+          "acc": 0.66406
+        },
+        "mnist": {
+          "kd_loss": 0.431603,
+          "acc": 0.98047
+        },
+        "dtd": {
+          "kd_loss": 0.795777,
+          "acc": 0.55859
+        },
+        "eurosat": {
+          "kd_loss": 0.473906,
+          "acc": 0.95703
+        }
+      },
+      "J_10": 0.440548,
+      "q10_pure_s": 2.929
+    },
+    {
+      "id": "R08",
+      "origin": "rand_xover_mut",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.987975,
+          "acc": 0.61719
+        },
+        "mnist": {
+          "kd_loss": 1.216211,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.231249,
+          "acc": 0.47266
+        },
+        "eurosat": {
+          "kd_loss": 1.307297,
+          "acc": 0.56055
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.625654,
+          "acc": 0.66406
+        },
+        "mnist": {
+          "kd_loss": 0.435201,
+          "acc": 0.98047
+        },
+        "dtd": {
+          "kd_loss": 0.798131,
+          "acc": 0.55664
+        },
+        "eurosat": {
+          "kd_loss": 0.477502,
+          "acc": 0.95898
+        }
+      },
+      "J_10": 0.442894,
+      "q10_pure_s": 2.937
+    }
+  ],
+  "ec_archive_q10": [
+    {
+      "id": "S0_Sphere_Bal",
+      "origin": "seed_sphere_0.25,0.25,0.25,0.25",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.246023,
+          "acc": 0.46289
+        },
+        "mnist": {
+          "kd_loss": 1.407822,
+          "acc": 0.86328
+        },
+        "dtd": {
+          "kd_loss": 1.407724,
+          "acc": 0.37305
+        },
+        "eurosat": {
+          "kd_loss": 1.469842,
+          "acc": 0.39062
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.759157,
+          "acc": 0.60547
+        },
+        "mnist": {
+          "kd_loss": 0.536542,
+          "acc": 0.875
+        },
+        "dtd": {
+          "kd_loss": 0.926243,
+          "acc": 0.5
+        },
+        "eurosat": {
+          "kd_loss": 0.606005,
+          "acc": 0.92578
+        }
+      },
+      "J_10": 0.535831,
+      "q10_pure_s": 2.852
+    },
+    {
+      "id": "S1_Hybrid_Bal",
+      "origin": "seed_param_ref_0.25,0.25,0.25,0.25",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.97943,
+          "acc": 0.61719
+        },
+        "mnist": {
+          "kd_loss": 1.223143,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.227341,
+          "acc": 0.46875
+        },
+        "eurosat": {
+          "kd_loss": 1.332892,
+          "acc": 0.54492
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.620168,
+          "acc": 0.66211
+        },
+        "mnist": {
+          "kd_loss": 0.431247,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.789525,
+          "acc": 0.55469
+        },
+        "eurosat": {
+          "kd_loss": 0.472369,
+          "acc": 0.95703
+        }
+      },
+      "J_10": 0.438525,
+      "q10_pure_s": 2.864
+    },
+    {
+      "id": "S2_FineTex_Prio",
+      "origin": "seed_sphere_0.38,0.12,0.38,0.12",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.241731,
+          "acc": 0.44922
+        },
+        "mnist": {
+          "kd_loss": 1.41592,
+          "acc": 0.85547
+        },
+        "dtd": {
+          "kd_loss": 1.387221,
+          "acc": 0.41992
+        },
+        "eurosat": {
+          "kd_loss": 1.474785,
+          "acc": 0.3418
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.763311,
+          "acc": 0.60547
+        },
+        "mnist": {
+          "kd_loss": 0.546792,
+          "acc": 0.85938
+        },
+        "dtd": {
+          "kd_loss": 0.92851,
+          "acc": 0.49805
+        },
+        "eurosat": {
+          "kd_loss": 0.582306,
+          "acc": 0.93945
+        }
+      },
+      "J_10": 0.534877,
+      "q10_pure_s": 2.877
+    },
+    {
+      "id": "S3_DigSat_Prio",
+      "origin": "seed_sphere_0.15,0.25,0.20,0.40",
+      "real_evaluated": true,
+      "surr_pred": null,
+      "val_0": {
+        "cars": {
+          "kd_loss": 1.23752,
+          "acc": 0.43945
+        },
+        "mnist": {
+          "kd_loss": 1.408461,
+          "acc": 0.86328
+        },
+        "dtd": {
+          "kd_loss": 1.412332,
+          "acc": 0.39062
+        },
+        "eurosat": {
+          "kd_loss": 1.456609,
+          "acc": 0.44727
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.757248,
+          "acc": 0.62695
+        },
+        "mnist": {
+          "kd_loss": 0.538277,
+          "acc": 0.88086
+        },
+        "dtd": {
+          "kd_loss": 0.930346,
+          "acc": 0.49219
+        },
+        "eurosat": {
+          "kd_loss": 0.58558,
+          "acc": 0.92578
+        }
+      },
+      "J_10": 0.532936,
+      "q10_pure_s": 2.874
+    },
+    {
+      "id": "G1_C04",
+      "origin": "gen1_mut",
+      "real_evaluated": true,
+      "surr_pred": [
+        0.559811,
+        0.382718,
+        0.695933,
+        0.413472
+      ],
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.981274,
+          "acc": 0.60938
+        },
+        "mnist": {
+          "kd_loss": 1.219141,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.230065,
+          "acc": 0.4668
+        },
+        "eurosat": {
+          "kd_loss": 1.336996,
+          "acc": 0.5332
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.623314,
+          "acc": 0.6582
+        },
+        "mnist": {
+          "kd_loss": 0.434103,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.792761,
+          "acc": 0.56055
+        },
+        "eurosat": {
+          "kd_loss": 0.481279,
+          "acc": 0.95508
+        }
+      },
+      "J_10": 0.441866,
+      "q10_pure_s": 3.229
+    },
+    {
+      "id": "G1_C09",
+      "origin": "gen1_mut",
+      "real_evaluated": true,
+      "surr_pred": [
+        0.560839,
+        0.383895,
+        0.697989,
+        0.415354
+      ],
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.98545,
+          "acc": 0.61719
+        },
+        "mnist": {
+          "kd_loss": 1.228757,
+          "acc": 0.95508
+        },
+        "dtd": {
+          "kd_loss": 1.230204,
+          "acc": 0.48242
+        },
+        "eurosat": {
+          "kd_loss": 1.325662,
+          "acc": 0.55859
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.625974,
+          "acc": 0.6582
+        },
+        "mnist": {
+          "kd_loss": 0.43403,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.79461,
+          "acc": 0.55469
+        },
+        "eurosat": {
+          "kd_loss": 0.483371,
+          "acc": 0.95508
+        }
+      },
+      "J_10": 0.443123,
+      "q10_pure_s": 2.928
+    },
+    {
+      "id": "G2_C02",
+      "origin": "gen2_mut",
+      "real_evaluated": true,
+      "surr_pred": [
+        0.577301,
+        0.395806,
+        0.721217,
+        0.432207
+      ],
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.980052,
+          "acc": 0.61328
+        },
+        "mnist": {
+          "kd_loss": 1.218609,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.229338,
+          "acc": 0.46875
+        },
+        "eurosat": {
+          "kd_loss": 1.336958,
+          "acc": 0.5332
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.620589,
+          "acc": 0.66016
+        },
+        "mnist": {
+          "kd_loss": 0.429872,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.790763,
+          "acc": 0.56641
+        },
+        "eurosat": {
+          "kd_loss": 0.474276,
+          "acc": 0.95508
+        }
+      },
+      "J_10": 0.438922,
+      "q10_pure_s": 2.901
+    },
+    {
+      "id": "G2_C10",
+      "origin": "gen2_mut",
+      "real_evaluated": true,
+      "surr_pred": [
+        0.576948,
+        0.396093,
+        0.721029,
+        0.433256
+      ],
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.980859,
+          "acc": 0.60938
+        },
+        "mnist": {
+          "kd_loss": 1.227085,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.231541,
+          "acc": 0.47266
+        },
+        "eurosat": {
+          "kd_loss": 1.323472,
+          "acc": 0.54883
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.623255,
+          "acc": 0.66211
+        },
+        "mnist": {
+          "kd_loss": 0.432472,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.796309,
+          "acc": 0.56641
+        },
+        "eurosat": {
+          "kd_loss": 0.473429,
+          "acc": 0.95703
+        }
+      },
+      "J_10": 0.440838,
+      "q10_pure_s": 2.932
+    },
+    {
+      "id": "G3_C05",
+      "origin": "gen3_mut",
+      "real_evaluated": true,
+      "surr_pred": [
+        0.585486,
+        0.402632,
+        0.735247,
+        0.439766
+      ],
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.981404,
+          "acc": 0.60938
+        },
+        "mnist": {
+          "kd_loss": 1.216094,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.230036,
+          "acc": 0.4668
+        },
+        "eurosat": {
+          "kd_loss": 1.33903,
+          "acc": 0.54297
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.621806,
+          "acc": 0.66406
+        },
+        "mnist": {
+          "kd_loss": 0.433202,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.790869,
+          "acc": 0.55664
+        },
+        "eurosat": {
+          "kd_loss": 0.475924,
+          "acc": 0.95508
+        }
+      },
+      "J_10": 0.440098,
+      "q10_pure_s": 2.929
+    },
+    {
+      "id": "G3_C06",
+      "origin": "gen3_mut",
+      "real_evaluated": true,
+      "surr_pred": [
+        0.585451,
+        0.402396,
+        0.734754,
+        0.439942
+      ],
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.983827,
+          "acc": 0.62109
+        },
+        "mnist": {
+          "kd_loss": 1.21853,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.227889,
+          "acc": 0.47266
+        },
+        "eurosat": {
+          "kd_loss": 1.336771,
+          "acc": 0.54688
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.620737,
+          "acc": 0.6582
+        },
+        "mnist": {
+          "kd_loss": 0.432519,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.790608,
+          "acc": 0.55469
+        },
+        "eurosat": {
+          "kd_loss": 0.477144,
+          "acc": 0.95703
+        }
+      },
+      "J_10": 0.439911,
+      "q10_pure_s": 2.922
+    },
+    {
+      "id": "G4_C08",
+      "origin": "gen4_xover_mut",
+      "real_evaluated": true,
+      "surr_pred": [
+        0.590546,
+        0.406867,
+        0.742966,
+        0.444419
+      ],
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.979234,
+          "acc": 0.61133
+        },
+        "mnist": {
+          "kd_loss": 1.22306,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.226835,
+          "acc": 0.4707
+        },
+        "eurosat": {
+          "kd_loss": 1.332139,
+          "acc": 0.54492
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.623326,
+          "acc": 0.65625
+        },
+        "mnist": {
+          "kd_loss": 0.43424,
+          "acc": 0.98047
+        },
+        "dtd": {
+          "kd_loss": 0.792364,
+          "acc": 0.55664
+        },
+        "eurosat": {
+          "kd_loss": 0.480642,
+          "acc": 0.95508
+        }
+      },
+      "J_10": 0.44171,
+      "q10_pure_s": 2.946
+    },
+    {
+      "id": "G4_C14",
+      "origin": "gen4_mut",
+      "real_evaluated": true,
+      "surr_pred": [
+        0.591056,
+        0.406761,
+        0.743577,
+        0.445039
+      ],
+      "val_0": {
+        "cars": {
+          "kd_loss": 0.983798,
+          "acc": 0.60938
+        },
+        "mnist": {
+          "kd_loss": 1.224215,
+          "acc": 0.95703
+        },
+        "dtd": {
+          "kd_loss": 1.228521,
+          "acc": 0.46875
+        },
+        "eurosat": {
+          "kd_loss": 1.333931,
+          "acc": 0.54297
+        }
+      },
+      "val_10": {
+        "cars": {
+          "kd_loss": 0.621829,
+          "acc": 0.67188
+        },
+        "mnist": {
+          "kd_loss": 0.43171,
+          "acc": 0.97852
+        },
+        "dtd": {
+          "kd_loss": 0.79026,
+          "acc": 0.55469
+        },
+        "eurosat": {
+          "kd_loss": 0.472243,
+          "acc": 0.95703
+        }
+      },
+      "J_10": 0.439076,
+      "q10_pure_s": 2.91
+    }
+  ],
+  "ec_real_4d_pareto_front_ids": [
+    "S1_Hybrid_Bal",
+    "G2_C02",
+    "G4_C14"
+  ],
+  "ec_history": [
+    {
+      "generation": 1,
+      "screened": 16,
+      "real_evaluated": [
+        {
+          "id": "G1_C04",
+          "origin": "gen1_mut",
+          "real_evaluated": true,
+          "surr_pred": [
+            0.559811,
+            0.382718,
+            0.695933,
+            0.413472
+          ],
+          "val_0": {
+            "cars": {
+              "kd_loss": 0.981274,
+              "acc": 0.60938
+            },
+            "mnist": {
+              "kd_loss": 1.219141,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.230065,
+              "acc": 0.4668
+            },
+            "eurosat": {
+              "kd_loss": 1.336996,
+              "acc": 0.5332
+            }
+          },
+          "val_10": {
+            "cars": {
+              "kd_loss": 0.623314,
+              "acc": 0.6582
+            },
+            "mnist": {
+              "kd_loss": 0.434103,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.792761,
+              "acc": 0.56055
+            },
+            "eurosat": {
+              "kd_loss": 0.481279,
+              "acc": 0.95508
+            }
+          },
+          "J_10": 0.441866,
+          "q10_pure_s": 3.229
+        },
+        {
+          "id": "G1_C09",
+          "origin": "gen1_mut",
+          "real_evaluated": true,
+          "surr_pred": [
+            0.560839,
+            0.383895,
+            0.697989,
+            0.415354
+          ],
+          "val_0": {
+            "cars": {
+              "kd_loss": 0.98545,
+              "acc": 0.61719
+            },
+            "mnist": {
+              "kd_loss": 1.228757,
+              "acc": 0.95508
+            },
+            "dtd": {
+              "kd_loss": 1.230204,
+              "acc": 0.48242
+            },
+            "eurosat": {
+              "kd_loss": 1.325662,
+              "acc": 0.55859
+            }
+          },
+          "val_10": {
+            "cars": {
+              "kd_loss": 0.625974,
+              "acc": 0.6582
+            },
+            "mnist": {
+              "kd_loss": 0.43403,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.79461,
+              "acc": 0.55469
+            },
+            "eurosat": {
+              "kd_loss": 0.483371,
+              "acc": 0.95508
+            }
+          },
+          "J_10": 0.443123,
+          "q10_pure_s": 2.928
+        }
+      ],
+      "pareto_front_ids": [
+        "S1_Hybrid_Bal"
+      ]
+    },
+    {
+      "generation": 2,
+      "screened": 16,
+      "real_evaluated": [
+        {
+          "id": "G2_C02",
+          "origin": "gen2_mut",
+          "real_evaluated": true,
+          "surr_pred": [
+            0.577301,
+            0.395806,
+            0.721217,
+            0.432207
+          ],
+          "val_0": {
+            "cars": {
+              "kd_loss": 0.980052,
+              "acc": 0.61328
+            },
+            "mnist": {
+              "kd_loss": 1.218609,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.229338,
+              "acc": 0.46875
+            },
+            "eurosat": {
+              "kd_loss": 1.336958,
+              "acc": 0.5332
+            }
+          },
+          "val_10": {
+            "cars": {
+              "kd_loss": 0.620589,
+              "acc": 0.66016
+            },
+            "mnist": {
+              "kd_loss": 0.429872,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.790763,
+              "acc": 0.56641
+            },
+            "eurosat": {
+              "kd_loss": 0.474276,
+              "acc": 0.95508
+            }
+          },
+          "J_10": 0.438922,
+          "q10_pure_s": 2.901
+        },
+        {
+          "id": "G2_C10",
+          "origin": "gen2_mut",
+          "real_evaluated": true,
+          "surr_pred": [
+            0.576948,
+            0.396093,
+            0.721029,
+            0.433256
+          ],
+          "val_0": {
+            "cars": {
+              "kd_loss": 0.980859,
+              "acc": 0.60938
+            },
+            "mnist": {
+              "kd_loss": 1.227085,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.231541,
+              "acc": 0.47266
+            },
+            "eurosat": {
+              "kd_loss": 1.323472,
+              "acc": 0.54883
+            }
+          },
+          "val_10": {
+            "cars": {
+              "kd_loss": 0.623255,
+              "acc": 0.66211
+            },
+            "mnist": {
+              "kd_loss": 0.432472,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.796309,
+              "acc": 0.56641
+            },
+            "eurosat": {
+              "kd_loss": 0.473429,
+              "acc": 0.95703
+            }
+          },
+          "J_10": 0.440838,
+          "q10_pure_s": 2.932
+        }
+      ],
+      "pareto_front_ids": [
+        "S1_Hybrid_Bal",
+        "G2_C02"
+      ]
+    },
+    {
+      "generation": 3,
+      "screened": 16,
+      "real_evaluated": [
+        {
+          "id": "G3_C05",
+          "origin": "gen3_mut",
+          "real_evaluated": true,
+          "surr_pred": [
+            0.585486,
+            0.402632,
+            0.735247,
+            0.439766
+          ],
+          "val_0": {
+            "cars": {
+              "kd_loss": 0.981404,
+              "acc": 0.60938
+            },
+            "mnist": {
+              "kd_loss": 1.216094,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.230036,
+              "acc": 0.4668
+            },
+            "eurosat": {
+              "kd_loss": 1.33903,
+              "acc": 0.54297
+            }
+          },
+          "val_10": {
+            "cars": {
+              "kd_loss": 0.621806,
+              "acc": 0.66406
+            },
+            "mnist": {
+              "kd_loss": 0.433202,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.790869,
+              "acc": 0.55664
+            },
+            "eurosat": {
+              "kd_loss": 0.475924,
+              "acc": 0.95508
+            }
+          },
+          "J_10": 0.440098,
+          "q10_pure_s": 2.929
+        },
+        {
+          "id": "G3_C06",
+          "origin": "gen3_mut",
+          "real_evaluated": true,
+          "surr_pred": [
+            0.585451,
+            0.402396,
+            0.734754,
+            0.439942
+          ],
+          "val_0": {
+            "cars": {
+              "kd_loss": 0.983827,
+              "acc": 0.62109
+            },
+            "mnist": {
+              "kd_loss": 1.21853,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.227889,
+              "acc": 0.47266
+            },
+            "eurosat": {
+              "kd_loss": 1.336771,
+              "acc": 0.54688
+            }
+          },
+          "val_10": {
+            "cars": {
+              "kd_loss": 0.620737,
+              "acc": 0.6582
+            },
+            "mnist": {
+              "kd_loss": 0.432519,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.790608,
+              "acc": 0.55469
+            },
+            "eurosat": {
+              "kd_loss": 0.477144,
+              "acc": 0.95703
+            }
+          },
+          "J_10": 0.439911,
+          "q10_pure_s": 2.922
+        }
+      ],
+      "pareto_front_ids": [
+        "S1_Hybrid_Bal",
+        "G2_C02"
+      ]
+    },
+    {
+      "generation": 4,
+      "screened": 16,
+      "real_evaluated": [
+        {
+          "id": "G4_C08",
+          "origin": "gen4_xover_mut",
+          "real_evaluated": true,
+          "surr_pred": [
+            0.590546,
+            0.406867,
+            0.742966,
+            0.444419
+          ],
+          "val_0": {
+            "cars": {
+              "kd_loss": 0.979234,
+              "acc": 0.61133
+            },
+            "mnist": {
+              "kd_loss": 1.22306,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.226835,
+              "acc": 0.4707
+            },
+            "eurosat": {
+              "kd_loss": 1.332139,
+              "acc": 0.54492
+            }
+          },
+          "val_10": {
+            "cars": {
+              "kd_loss": 0.623326,
+              "acc": 0.65625
+            },
+            "mnist": {
+              "kd_loss": 0.43424,
+              "acc": 0.98047
+            },
+            "dtd": {
+              "kd_loss": 0.792364,
+              "acc": 0.55664
+            },
+            "eurosat": {
+              "kd_loss": 0.480642,
+              "acc": 0.95508
+            }
+          },
+          "J_10": 0.44171,
+          "q10_pure_s": 2.946
+        },
+        {
+          "id": "G4_C14",
+          "origin": "gen4_mut",
+          "real_evaluated": true,
+          "surr_pred": [
+            0.591056,
+            0.406761,
+            0.743577,
+            0.445039
+          ],
+          "val_0": {
+            "cars": {
+              "kd_loss": 0.983798,
+              "acc": 0.60938
+            },
+            "mnist": {
+              "kd_loss": 1.224215,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.228521,
+              "acc": 0.46875
+            },
+            "eurosat": {
+              "kd_loss": 1.333931,
+              "acc": 0.54297
+            }
+          },
+          "val_10": {
+            "cars": {
+              "kd_loss": 0.621829,
+              "acc": 0.67188
+            },
+            "mnist": {
+              "kd_loss": 0.43171,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.79026,
+              "acc": 0.55469
+            },
+            "eurosat": {
+              "kd_loss": 0.472243,
+              "acc": 0.95703
+            }
+          },
+          "J_10": 0.439076,
+          "q10_pure_s": 2.91
+        }
+      ],
+      "pareto_front_ids": [
+        "S1_Hybrid_Bal",
+        "G2_C02",
+        "G4_C14"
+      ]
+    }
+  ],
+  "methods": {
+    "Plain-KD": {
+      "method": "Plain-KD",
+      "individual_id": "weight_avg_top2560",
+      "search_grad_steps": 0,
+      "continuation_grad_steps": 1000,
+      "total_grad_steps": 1000,
+      "overhead_s": 0.51,
+      "pure_kd_s": 297.33,
+      "total_fusion_s": 297.83,
+      "efficiency_targets": {
+        "all_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "all_within_3pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "mean_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        }
+      },
+      "final_val": {
+        "cars": {
+          "kd_loss": 0.39728,
+          "acc": 0.72461
+        },
+        "mnist": {
+          "kd_loss": 0.02369,
+          "acc": 0.99219
+        },
+        "dtd": {
+          "kd_loss": 0.413007,
+          "acc": 0.75586
+        },
+        "eurosat": {
+          "kd_loss": 0.075162,
+          "acc": 0.98242
+        }
+      },
+      "curve": [
+        {
+          "step": 0,
+          "lr": 0.0,
+          "train_loss": null,
+          "pure_kd_s": 0.0,
+          "val": {
+            "cars": {
+              "kd_loss": 1.427042,
+              "acc": 0.29102
+            },
+            "mnist": {
+              "kd_loss": 1.719745,
+              "acc": 0.68164
+            },
+            "dtd": {
+              "kd_loss": 1.391161,
+              "acc": 0.3418
+            },
+            "eurosat": {
+              "kd_loss": 1.53076,
+              "acc": 0.18359
+            }
+          }
+        },
+        {
+          "step": 10,
+          "lr": 1.11e-05,
+          "train_loss": 0.98008,
+          "pure_kd_s": 2.905,
+          "val": {
+            "cars": {
+              "kd_loss": 1.060605,
+              "acc": 0.44922
+            },
+            "mnist": {
+              "kd_loss": 0.793146,
+              "acc": 0.90234
+            },
+            "dtd": {
+              "kd_loss": 1.192582,
+              "acc": 0.41602
+            },
+            "eurosat": {
+              "kd_loss": 0.945329,
+              "acc": 0.64062
+            }
+          }
+        },
+        {
+          "step": 25,
+          "lr": 1.2e-05,
+          "train_loss": 0.668303,
+          "pure_kd_s": 7.269,
+          "val": {
+            "cars": {
+              "kd_loss": 0.832058,
+              "acc": 0.55859
+            },
+            "mnist": {
+              "kd_loss": 0.428852,
+              "acc": 0.95312
+            },
+            "dtd": {
+              "kd_loss": 0.96693,
+              "acc": 0.4668
+            },
+            "eurosat": {
+              "kd_loss": 0.508297,
+              "acc": 0.92383
+            }
+          }
+        },
+        {
+          "step": 50,
+          "lr": 1.196e-05,
+          "train_loss": 0.482276,
+          "pure_kd_s": 14.564,
+          "val": {
+            "cars": {
+              "kd_loss": 0.662146,
+              "acc": 0.61133
+            },
+            "mnist": {
+              "kd_loss": 0.26348,
+              "acc": 0.98047
+            },
+            "dtd": {
+              "kd_loss": 0.790177,
+              "acc": 0.51367
+            },
+            "eurosat": {
+              "kd_loss": 0.310892,
+              "acc": 0.92969
+            }
+          }
+        },
+        {
+          "step": 100,
+          "lr": 1.18e-05,
+          "train_loss": 0.287097,
+          "pure_kd_s": 29.176,
+          "val": {
+            "cars": {
+              "kd_loss": 0.561219,
+              "acc": 0.66016
+            },
+            "mnist": {
+              "kd_loss": 0.131861,
+              "acc": 0.98633
+            },
+            "dtd": {
+              "kd_loss": 0.637389,
+              "acc": 0.61719
+            },
+            "eurosat": {
+              "kd_loss": 0.175464,
+              "acc": 0.97266
+            }
+          }
+        },
+        {
+          "step": 150,
+          "lr": 1.152e-05,
+          "train_loss": 0.249191,
+          "pure_kd_s": 43.809,
+          "val": {
+            "cars": {
+              "kd_loss": 0.502911,
+              "acc": 0.6543
+            },
+            "mnist": {
+              "kd_loss": 0.082765,
+              "acc": 0.98633
+            },
+            "dtd": {
+              "kd_loss": 0.562538,
+              "acc": 0.65039
+            },
+            "eurosat": {
+              "kd_loss": 0.147569,
+              "acc": 0.9707
+            }
+          }
+        },
+        {
+          "step": 200,
+          "lr": 1.113e-05,
+          "train_loss": 0.191727,
+          "pure_kd_s": 58.509,
+          "val": {
+            "cars": {
+              "kd_loss": 0.474054,
+              "acc": 0.69727
+            },
+            "mnist": {
+              "kd_loss": 0.053213,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.517596,
+              "acc": 0.6875
+            },
+            "eurosat": {
+              "kd_loss": 0.118661,
+              "acc": 0.98242
+            }
+          }
+        },
+        {
+          "step": 300,
+          "lr": 1.004e-05,
+          "train_loss": 0.136362,
+          "pure_kd_s": 88.093,
+          "val": {
+            "cars": {
+              "kd_loss": 0.436959,
+              "acc": 0.71094
+            },
+            "mnist": {
+              "kd_loss": 0.040659,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.475494,
+              "acc": 0.72656
+            },
+            "eurosat": {
+              "kd_loss": 0.103347,
+              "acc": 0.97656
+            }
+          }
+        },
+        {
+          "step": 400,
+          "lr": 8.65e-06,
+          "train_loss": 0.108458,
+          "pure_kd_s": 117.735,
+          "val": {
+            "cars": {
+              "kd_loss": 0.424595,
+              "acc": 0.70898
+            },
+            "mnist": {
+              "kd_loss": 0.032848,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.446688,
+              "acc": 0.73047
+            },
+            "eurosat": {
+              "kd_loss": 0.093177,
+              "acc": 0.98242
+            }
+          }
+        },
+        {
+          "step": 500,
+          "lr": 7.1e-06,
+          "train_loss": 0.104351,
+          "pure_kd_s": 147.486,
+          "val": {
+            "cars": {
+              "kd_loss": 0.412955,
+              "acc": 0.71094
+            },
+            "mnist": {
+              "kd_loss": 0.030315,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.431709,
+              "acc": 0.76172
+            },
+            "eurosat": {
+              "kd_loss": 0.08539,
+              "acc": 0.98047
+            }
+          }
+        },
+        {
+          "step": 600,
+          "lr": 5.53e-06,
+          "train_loss": 0.080205,
+          "pure_kd_s": 177.322,
+          "val": {
+            "cars": {
+              "kd_loss": 0.404588,
+              "acc": 0.71875
+            },
+            "mnist": {
+              "kd_loss": 0.025677,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.42456,
+              "acc": 0.76367
+            },
+            "eurosat": {
+              "kd_loss": 0.083528,
+              "acc": 0.98242
+            }
+          }
+        },
+        {
+          "step": 800,
+          "lr": 2.98e-06,
+          "train_loss": 0.065807,
+          "pure_kd_s": 237.219,
+          "val": {
+            "cars": {
+              "kd_loss": 0.398329,
+              "acc": 0.72656
+            },
+            "mnist": {
+              "kd_loss": 0.024944,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.415322,
+              "acc": 0.76562
+            },
+            "eurosat": {
+              "kd_loss": 0.077672,
+              "acc": 0.98438
+            }
+          }
+        },
+        {
+          "step": 1000,
+          "lr": 2e-06,
+          "train_loss": 0.055295,
+          "pure_kd_s": 297.325,
+          "val": {
+            "cars": {
+              "kd_loss": 0.39728,
+              "acc": 0.72461
+            },
+            "mnist": {
+              "kd_loss": 0.02369,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.413007,
+              "acc": 0.75586
+            },
+            "eurosat": {
+              "kd_loss": 0.075162,
+              "acc": 0.98242
+            }
+          }
+        }
+      ]
+    },
+    "OT-KD": {
+      "method": "OT-KD",
+      "individual_id": "S1_Hybrid_Bal",
+      "origin": "seed_param_ref_0.25,0.25,0.25,0.25",
+      "reused_continuation_of": null,
+      "search_grad_steps": 40,
+      "continuation_grad_steps": 990,
+      "total_grad_steps": 1030,
+      "overhead_s": 3847.99,
+      "pure_kd_s": 304.51,
+      "total_fusion_s": 4152.51,
+      "efficiency_targets": {
+        "all_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "all_within_3pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "mean_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        }
+      },
+      "final_val": {
+        "cars": {
+          "kd_loss": 0.222932,
+          "acc": 0.78125
+        },
+        "mnist": {
+          "kd_loss": 0.014656,
+          "acc": 0.99414
+        },
+        "dtd": {
+          "kd_loss": 0.244306,
+          "acc": 0.79492
+        },
+        "eurosat": {
+          "kd_loss": 0.034973,
+          "acc": 0.98828
+        }
+      },
+      "curve": [
+        {
+          "step": 0,
+          "lr": 0.0,
+          "train_loss": null,
+          "pure_kd_s": 0.0,
+          "val": {
+            "cars": {
+              "kd_loss": 0.97943,
+              "acc": 0.61719
+            },
+            "mnist": {
+              "kd_loss": 1.223143,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.227341,
+              "acc": 0.46875
+            },
+            "eurosat": {
+              "kd_loss": 1.332892,
+              "acc": 0.54492
+            }
+          }
+        },
+        {
+          "step": 10,
+          "lr": 1.11e-05,
+          "train_loss": null,
+          "pure_kd_s": 2.864,
+          "val": {
+            "cars": {
+              "kd_loss": 0.620168,
+              "acc": 0.66211
+            },
+            "mnist": {
+              "kd_loss": 0.431247,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.789525,
+              "acc": 0.55469
+            },
+            "eurosat": {
+              "kd_loss": 0.472369,
+              "acc": 0.95703
+            }
+          }
+        },
+        {
+          "step": 25,
+          "lr": 1.2e-05,
+          "train_loss": 0.35343,
+          "pure_kd_s": 7.36,
+          "val": {
+            "cars": {
+              "kd_loss": 0.468393,
+              "acc": 0.67969
+            },
+            "mnist": {
+              "kd_loss": 0.228161,
+              "acc": 0.98633
+            },
+            "dtd": {
+              "kd_loss": 0.568336,
+              "acc": 0.59766
+            },
+            "eurosat": {
+              "kd_loss": 0.229261,
+              "acc": 0.9707
+            }
+          }
+        },
+        {
+          "step": 50,
+          "lr": 1.196e-05,
+          "train_loss": 0.235225,
+          "pure_kd_s": 14.892,
+          "val": {
+            "cars": {
+              "kd_loss": 0.372284,
+              "acc": 0.71289
+            },
+            "mnist": {
+              "kd_loss": 0.131009,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.435607,
+              "acc": 0.66211
+            },
+            "eurosat": {
+              "kd_loss": 0.132609,
+              "acc": 0.98438
+            }
+          }
+        },
+        {
+          "step": 100,
+          "lr": 1.18e-05,
+          "train_loss": 0.13614,
+          "pure_kd_s": 30.002,
+          "val": {
+            "cars": {
+              "kd_loss": 0.302168,
+              "acc": 0.74609
+            },
+            "mnist": {
+              "kd_loss": 0.064324,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.360728,
+              "acc": 0.7207
+            },
+            "eurosat": {
+              "kd_loss": 0.083885,
+              "acc": 0.98438
+            }
+          }
+        },
+        {
+          "step": 150,
+          "lr": 1.152e-05,
+          "train_loss": 0.120096,
+          "pure_kd_s": 45.125,
+          "val": {
+            "cars": {
+              "kd_loss": 0.283981,
+              "acc": 0.75586
+            },
+            "mnist": {
+              "kd_loss": 0.042514,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.322403,
+              "acc": 0.76562
+            },
+            "eurosat": {
+              "kd_loss": 0.074658,
+              "acc": 0.97656
+            }
+          }
+        },
+        {
+          "step": 200,
+          "lr": 1.113e-05,
+          "train_loss": 0.094699,
+          "pure_kd_s": 60.214,
+          "val": {
+            "cars": {
+              "kd_loss": 0.272695,
+              "acc": 0.74805
+            },
+            "mnist": {
+              "kd_loss": 0.031848,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.305701,
+              "acc": 0.76758
+            },
+            "eurosat": {
+              "kd_loss": 0.060631,
+              "acc": 0.98633
+            }
+          }
+        },
+        {
+          "step": 300,
+          "lr": 1.004e-05,
+          "train_loss": 0.072156,
+          "pure_kd_s": 90.715,
+          "val": {
+            "cars": {
+              "kd_loss": 0.252702,
+              "acc": 0.75977
+            },
+            "mnist": {
+              "kd_loss": 0.024274,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.278309,
+              "acc": 0.79688
+            },
+            "eurosat": {
+              "kd_loss": 0.051462,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 400,
+          "lr": 8.65e-06,
+          "train_loss": 0.06173,
+          "pure_kd_s": 121.158,
+          "val": {
+            "cars": {
+              "kd_loss": 0.242899,
+              "acc": 0.76758
+            },
+            "mnist": {
+              "kd_loss": 0.021385,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.269196,
+              "acc": 0.77539
+            },
+            "eurosat": {
+              "kd_loss": 0.046032,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 500,
+          "lr": 7.1e-06,
+          "train_loss": 0.054842,
+          "pure_kd_s": 151.64,
+          "val": {
+            "cars": {
+              "kd_loss": 0.236435,
+              "acc": 0.77539
+            },
+            "mnist": {
+              "kd_loss": 0.023934,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.259313,
+              "acc": 0.79492
+            },
+            "eurosat": {
+              "kd_loss": 0.042505,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 600,
+          "lr": 5.53e-06,
+          "train_loss": 0.035694,
+          "pure_kd_s": 182.201,
+          "val": {
+            "cars": {
+              "kd_loss": 0.231835,
+              "acc": 0.76562
+            },
+            "mnist": {
+              "kd_loss": 0.018021,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.255884,
+              "acc": 0.79102
+            },
+            "eurosat": {
+              "kd_loss": 0.040018,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 800,
+          "lr": 2.98e-06,
+          "train_loss": 0.028546,
+          "pure_kd_s": 243.335,
+          "val": {
+            "cars": {
+              "kd_loss": 0.224344,
+              "acc": 0.7832
+            },
+            "mnist": {
+              "kd_loss": 0.016028,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.247194,
+              "acc": 0.79102
+            },
+            "eurosat": {
+              "kd_loss": 0.036274,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 1000,
+          "lr": 2e-06,
+          "train_loss": 0.022273,
+          "pure_kd_s": 304.514,
+          "val": {
+            "cars": {
+              "kd_loss": 0.222932,
+              "acc": 0.78125
+            },
+            "mnist": {
+              "kd_loss": 0.014656,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.244306,
+              "acc": 0.79492
+            },
+            "eurosat": {
+              "kd_loss": 0.034973,
+              "acc": 0.98828
+            }
+          }
+        }
+      ]
+    },
+    "OT-Random-KD": {
+      "method": "OT-Random-KD",
+      "individual_id": "S1_Hybrid_Bal",
+      "origin": "seed_param_ref_0.25,0.25,0.25,0.25",
+      "reused_continuation_of": "OT-KD",
+      "search_grad_steps": 120,
+      "continuation_grad_steps": 990,
+      "total_grad_steps": 1110,
+      "overhead_s": 3930.7,
+      "pure_kd_s": 304.51,
+      "total_fusion_s": 4235.21,
+      "efficiency_targets": {
+        "all_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "all_within_3pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "mean_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        }
+      },
+      "final_val": {
+        "cars": {
+          "kd_loss": 0.222932,
+          "acc": 0.78125
+        },
+        "mnist": {
+          "kd_loss": 0.014656,
+          "acc": 0.99414
+        },
+        "dtd": {
+          "kd_loss": 0.244306,
+          "acc": 0.79492
+        },
+        "eurosat": {
+          "kd_loss": 0.034973,
+          "acc": 0.98828
+        }
+      },
+      "curve": [
+        {
+          "step": 0,
+          "lr": 0.0,
+          "train_loss": null,
+          "pure_kd_s": 0.0,
+          "val": {
+            "cars": {
+              "kd_loss": 0.97943,
+              "acc": 0.61719
+            },
+            "mnist": {
+              "kd_loss": 1.223143,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.227341,
+              "acc": 0.46875
+            },
+            "eurosat": {
+              "kd_loss": 1.332892,
+              "acc": 0.54492
+            }
+          }
+        },
+        {
+          "step": 10,
+          "lr": 1.11e-05,
+          "train_loss": null,
+          "pure_kd_s": 2.864,
+          "val": {
+            "cars": {
+              "kd_loss": 0.620168,
+              "acc": 0.66211
+            },
+            "mnist": {
+              "kd_loss": 0.431247,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.789525,
+              "acc": 0.55469
+            },
+            "eurosat": {
+              "kd_loss": 0.472369,
+              "acc": 0.95703
+            }
+          }
+        },
+        {
+          "step": 25,
+          "lr": 1.2e-05,
+          "train_loss": 0.35343,
+          "pure_kd_s": 7.36,
+          "val": {
+            "cars": {
+              "kd_loss": 0.468393,
+              "acc": 0.67969
+            },
+            "mnist": {
+              "kd_loss": 0.228161,
+              "acc": 0.98633
+            },
+            "dtd": {
+              "kd_loss": 0.568336,
+              "acc": 0.59766
+            },
+            "eurosat": {
+              "kd_loss": 0.229261,
+              "acc": 0.9707
+            }
+          }
+        },
+        {
+          "step": 50,
+          "lr": 1.196e-05,
+          "train_loss": 0.235225,
+          "pure_kd_s": 14.892,
+          "val": {
+            "cars": {
+              "kd_loss": 0.372284,
+              "acc": 0.71289
+            },
+            "mnist": {
+              "kd_loss": 0.131009,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.435607,
+              "acc": 0.66211
+            },
+            "eurosat": {
+              "kd_loss": 0.132609,
+              "acc": 0.98438
+            }
+          }
+        },
+        {
+          "step": 100,
+          "lr": 1.18e-05,
+          "train_loss": 0.13614,
+          "pure_kd_s": 30.002,
+          "val": {
+            "cars": {
+              "kd_loss": 0.302168,
+              "acc": 0.74609
+            },
+            "mnist": {
+              "kd_loss": 0.064324,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.360728,
+              "acc": 0.7207
+            },
+            "eurosat": {
+              "kd_loss": 0.083885,
+              "acc": 0.98438
+            }
+          }
+        },
+        {
+          "step": 150,
+          "lr": 1.152e-05,
+          "train_loss": 0.120096,
+          "pure_kd_s": 45.125,
+          "val": {
+            "cars": {
+              "kd_loss": 0.283981,
+              "acc": 0.75586
+            },
+            "mnist": {
+              "kd_loss": 0.042514,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.322403,
+              "acc": 0.76562
+            },
+            "eurosat": {
+              "kd_loss": 0.074658,
+              "acc": 0.97656
+            }
+          }
+        },
+        {
+          "step": 200,
+          "lr": 1.113e-05,
+          "train_loss": 0.094699,
+          "pure_kd_s": 60.214,
+          "val": {
+            "cars": {
+              "kd_loss": 0.272695,
+              "acc": 0.74805
+            },
+            "mnist": {
+              "kd_loss": 0.031848,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.305701,
+              "acc": 0.76758
+            },
+            "eurosat": {
+              "kd_loss": 0.060631,
+              "acc": 0.98633
+            }
+          }
+        },
+        {
+          "step": 300,
+          "lr": 1.004e-05,
+          "train_loss": 0.072156,
+          "pure_kd_s": 90.715,
+          "val": {
+            "cars": {
+              "kd_loss": 0.252702,
+              "acc": 0.75977
+            },
+            "mnist": {
+              "kd_loss": 0.024274,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.278309,
+              "acc": 0.79688
+            },
+            "eurosat": {
+              "kd_loss": 0.051462,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 400,
+          "lr": 8.65e-06,
+          "train_loss": 0.06173,
+          "pure_kd_s": 121.158,
+          "val": {
+            "cars": {
+              "kd_loss": 0.242899,
+              "acc": 0.76758
+            },
+            "mnist": {
+              "kd_loss": 0.021385,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.269196,
+              "acc": 0.77539
+            },
+            "eurosat": {
+              "kd_loss": 0.046032,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 500,
+          "lr": 7.1e-06,
+          "train_loss": 0.054842,
+          "pure_kd_s": 151.64,
+          "val": {
+            "cars": {
+              "kd_loss": 0.236435,
+              "acc": 0.77539
+            },
+            "mnist": {
+              "kd_loss": 0.023934,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.259313,
+              "acc": 0.79492
+            },
+            "eurosat": {
+              "kd_loss": 0.042505,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 600,
+          "lr": 5.53e-06,
+          "train_loss": 0.035694,
+          "pure_kd_s": 182.201,
+          "val": {
+            "cars": {
+              "kd_loss": 0.231835,
+              "acc": 0.76562
+            },
+            "mnist": {
+              "kd_loss": 0.018021,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.255884,
+              "acc": 0.79102
+            },
+            "eurosat": {
+              "kd_loss": 0.040018,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 800,
+          "lr": 2.98e-06,
+          "train_loss": 0.028546,
+          "pure_kd_s": 243.335,
+          "val": {
+            "cars": {
+              "kd_loss": 0.224344,
+              "acc": 0.7832
+            },
+            "mnist": {
+              "kd_loss": 0.016028,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.247194,
+              "acc": 0.79102
+            },
+            "eurosat": {
+              "kd_loss": 0.036274,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 1000,
+          "lr": 2e-06,
+          "train_loss": 0.022273,
+          "pure_kd_s": 304.514,
+          "val": {
+            "cars": {
+              "kd_loss": 0.222932,
+              "acc": 0.78125
+            },
+            "mnist": {
+              "kd_loss": 0.014656,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.244306,
+              "acc": 0.79492
+            },
+            "eurosat": {
+              "kd_loss": 0.034973,
+              "acc": 0.98828
+            }
+          }
+        }
+      ]
+    },
+    "OT-EC-KD": {
+      "method": "OT-EC-KD",
+      "individual_id": "S1_Hybrid_Bal",
+      "origin": "seed_param_ref_0.25,0.25,0.25,0.25",
+      "reused_continuation_of": "OT-KD",
+      "search_grad_steps": 120,
+      "continuation_grad_steps": 990,
+      "total_grad_steps": 1110,
+      "overhead_s": 3935.99,
+      "pure_kd_s": 304.51,
+      "total_fusion_s": 4240.5,
+      "efficiency_targets": {
+        "all_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "all_within_3pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "mean_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        }
+      },
+      "final_val": {
+        "cars": {
+          "kd_loss": 0.222932,
+          "acc": 0.78125
+        },
+        "mnist": {
+          "kd_loss": 0.014656,
+          "acc": 0.99414
+        },
+        "dtd": {
+          "kd_loss": 0.244306,
+          "acc": 0.79492
+        },
+        "eurosat": {
+          "kd_loss": 0.034973,
+          "acc": 0.98828
+        }
+      },
+      "curve": [
+        {
+          "step": 0,
+          "lr": 0.0,
+          "train_loss": null,
+          "pure_kd_s": 0.0,
+          "val": {
+            "cars": {
+              "kd_loss": 0.97943,
+              "acc": 0.61719
+            },
+            "mnist": {
+              "kd_loss": 1.223143,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.227341,
+              "acc": 0.46875
+            },
+            "eurosat": {
+              "kd_loss": 1.332892,
+              "acc": 0.54492
+            }
+          }
+        },
+        {
+          "step": 10,
+          "lr": 1.11e-05,
+          "train_loss": null,
+          "pure_kd_s": 2.864,
+          "val": {
+            "cars": {
+              "kd_loss": 0.620168,
+              "acc": 0.66211
+            },
+            "mnist": {
+              "kd_loss": 0.431247,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.789525,
+              "acc": 0.55469
+            },
+            "eurosat": {
+              "kd_loss": 0.472369,
+              "acc": 0.95703
+            }
+          }
+        },
+        {
+          "step": 25,
+          "lr": 1.2e-05,
+          "train_loss": 0.35343,
+          "pure_kd_s": 7.36,
+          "val": {
+            "cars": {
+              "kd_loss": 0.468393,
+              "acc": 0.67969
+            },
+            "mnist": {
+              "kd_loss": 0.228161,
+              "acc": 0.98633
+            },
+            "dtd": {
+              "kd_loss": 0.568336,
+              "acc": 0.59766
+            },
+            "eurosat": {
+              "kd_loss": 0.229261,
+              "acc": 0.9707
+            }
+          }
+        },
+        {
+          "step": 50,
+          "lr": 1.196e-05,
+          "train_loss": 0.235225,
+          "pure_kd_s": 14.892,
+          "val": {
+            "cars": {
+              "kd_loss": 0.372284,
+              "acc": 0.71289
+            },
+            "mnist": {
+              "kd_loss": 0.131009,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.435607,
+              "acc": 0.66211
+            },
+            "eurosat": {
+              "kd_loss": 0.132609,
+              "acc": 0.98438
+            }
+          }
+        },
+        {
+          "step": 100,
+          "lr": 1.18e-05,
+          "train_loss": 0.13614,
+          "pure_kd_s": 30.002,
+          "val": {
+            "cars": {
+              "kd_loss": 0.302168,
+              "acc": 0.74609
+            },
+            "mnist": {
+              "kd_loss": 0.064324,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.360728,
+              "acc": 0.7207
+            },
+            "eurosat": {
+              "kd_loss": 0.083885,
+              "acc": 0.98438
+            }
+          }
+        },
+        {
+          "step": 150,
+          "lr": 1.152e-05,
+          "train_loss": 0.120096,
+          "pure_kd_s": 45.125,
+          "val": {
+            "cars": {
+              "kd_loss": 0.283981,
+              "acc": 0.75586
+            },
+            "mnist": {
+              "kd_loss": 0.042514,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.322403,
+              "acc": 0.76562
+            },
+            "eurosat": {
+              "kd_loss": 0.074658,
+              "acc": 0.97656
+            }
+          }
+        },
+        {
+          "step": 200,
+          "lr": 1.113e-05,
+          "train_loss": 0.094699,
+          "pure_kd_s": 60.214,
+          "val": {
+            "cars": {
+              "kd_loss": 0.272695,
+              "acc": 0.74805
+            },
+            "mnist": {
+              "kd_loss": 0.031848,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.305701,
+              "acc": 0.76758
+            },
+            "eurosat": {
+              "kd_loss": 0.060631,
+              "acc": 0.98633
+            }
+          }
+        },
+        {
+          "step": 300,
+          "lr": 1.004e-05,
+          "train_loss": 0.072156,
+          "pure_kd_s": 90.715,
+          "val": {
+            "cars": {
+              "kd_loss": 0.252702,
+              "acc": 0.75977
+            },
+            "mnist": {
+              "kd_loss": 0.024274,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.278309,
+              "acc": 0.79688
+            },
+            "eurosat": {
+              "kd_loss": 0.051462,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 400,
+          "lr": 8.65e-06,
+          "train_loss": 0.06173,
+          "pure_kd_s": 121.158,
+          "val": {
+            "cars": {
+              "kd_loss": 0.242899,
+              "acc": 0.76758
+            },
+            "mnist": {
+              "kd_loss": 0.021385,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.269196,
+              "acc": 0.77539
+            },
+            "eurosat": {
+              "kd_loss": 0.046032,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 500,
+          "lr": 7.1e-06,
+          "train_loss": 0.054842,
+          "pure_kd_s": 151.64,
+          "val": {
+            "cars": {
+              "kd_loss": 0.236435,
+              "acc": 0.77539
+            },
+            "mnist": {
+              "kd_loss": 0.023934,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.259313,
+              "acc": 0.79492
+            },
+            "eurosat": {
+              "kd_loss": 0.042505,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 600,
+          "lr": 5.53e-06,
+          "train_loss": 0.035694,
+          "pure_kd_s": 182.201,
+          "val": {
+            "cars": {
+              "kd_loss": 0.231835,
+              "acc": 0.76562
+            },
+            "mnist": {
+              "kd_loss": 0.018021,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.255884,
+              "acc": 0.79102
+            },
+            "eurosat": {
+              "kd_loss": 0.040018,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 800,
+          "lr": 2.98e-06,
+          "train_loss": 0.028546,
+          "pure_kd_s": 243.335,
+          "val": {
+            "cars": {
+              "kd_loss": 0.224344,
+              "acc": 0.7832
+            },
+            "mnist": {
+              "kd_loss": 0.016028,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.247194,
+              "acc": 0.79102
+            },
+            "eurosat": {
+              "kd_loss": 0.036274,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 1000,
+          "lr": 2e-06,
+          "train_loss": 0.022273,
+          "pure_kd_s": 304.514,
+          "val": {
+            "cars": {
+              "kd_loss": 0.222932,
+              "acc": 0.78125
+            },
+            "mnist": {
+              "kd_loss": 0.014656,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.244306,
+              "acc": 0.79492
+            },
+            "eurosat": {
+              "kd_loss": 0.034973,
+              "acc": 0.98828
+            }
+          }
+        }
+      ]
+    }
+  },
+  "extra_pareto_extremes": {
+    "pareto_fine_tex": {
+      "method": "EC_pareto_fine_tex",
+      "individual_id": "G2_C02",
+      "origin": "gen2_mut",
+      "reused_continuation_of": null,
+      "search_grad_steps": 120,
+      "continuation_grad_steps": 990,
+      "total_grad_steps": 1110,
+      "overhead_s": 3935.99,
+      "pure_kd_s": 307.09,
+      "total_fusion_s": 4243.08,
+      "efficiency_targets": {
+        "all_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "all_within_3pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "mean_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        }
+      },
+      "final_val": {
+        "cars": {
+          "kd_loss": 0.22389,
+          "acc": 0.78125
+        },
+        "mnist": {
+          "kd_loss": 0.014269,
+          "acc": 0.99414
+        },
+        "dtd": {
+          "kd_loss": 0.244259,
+          "acc": 0.79688
+        },
+        "eurosat": {
+          "kd_loss": 0.035033,
+          "acc": 0.98828
+        }
+      },
+      "curve": [
+        {
+          "step": 0,
+          "lr": 0.0,
+          "train_loss": null,
+          "pure_kd_s": 0.0,
+          "val": {
+            "cars": {
+              "kd_loss": 0.980052,
+              "acc": 0.61328
+            },
+            "mnist": {
+              "kd_loss": 1.218609,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.229338,
+              "acc": 0.46875
+            },
+            "eurosat": {
+              "kd_loss": 1.336958,
+              "acc": 0.5332
+            }
+          }
+        },
+        {
+          "step": 10,
+          "lr": 1.11e-05,
+          "train_loss": null,
+          "pure_kd_s": 2.901,
+          "val": {
+            "cars": {
+              "kd_loss": 0.620589,
+              "acc": 0.66016
+            },
+            "mnist": {
+              "kd_loss": 0.429872,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.790763,
+              "acc": 0.56641
+            },
+            "eurosat": {
+              "kd_loss": 0.474276,
+              "acc": 0.95508
+            }
+          }
+        },
+        {
+          "step": 25,
+          "lr": 1.2e-05,
+          "train_loss": 0.354087,
+          "pure_kd_s": 7.445,
+          "val": {
+            "cars": {
+              "kd_loss": 0.468652,
+              "acc": 0.69531
+            },
+            "mnist": {
+              "kd_loss": 0.227621,
+              "acc": 0.98438
+            },
+            "dtd": {
+              "kd_loss": 0.569836,
+              "acc": 0.5918
+            },
+            "eurosat": {
+              "kd_loss": 0.228612,
+              "acc": 0.9707
+            }
+          }
+        },
+        {
+          "step": 50,
+          "lr": 1.196e-05,
+          "train_loss": 0.23642,
+          "pure_kd_s": 15.072,
+          "val": {
+            "cars": {
+              "kd_loss": 0.372395,
+              "acc": 0.71289
+            },
+            "mnist": {
+              "kd_loss": 0.131135,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.436339,
+              "acc": 0.66992
+            },
+            "eurosat": {
+              "kd_loss": 0.134118,
+              "acc": 0.98047
+            }
+          }
+        },
+        {
+          "step": 100,
+          "lr": 1.18e-05,
+          "train_loss": 0.136995,
+          "pure_kd_s": 30.356,
+          "val": {
+            "cars": {
+              "kd_loss": 0.303644,
+              "acc": 0.73828
+            },
+            "mnist": {
+              "kd_loss": 0.067192,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.35909,
+              "acc": 0.71484
+            },
+            "eurosat": {
+              "kd_loss": 0.083633,
+              "acc": 0.98242
+            }
+          }
+        },
+        {
+          "step": 150,
+          "lr": 1.152e-05,
+          "train_loss": 0.120853,
+          "pure_kd_s": 45.732,
+          "val": {
+            "cars": {
+              "kd_loss": 0.284693,
+              "acc": 0.75586
+            },
+            "mnist": {
+              "kd_loss": 0.042791,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.323104,
+              "acc": 0.76758
+            },
+            "eurosat": {
+              "kd_loss": 0.075381,
+              "acc": 0.98047
+            }
+          }
+        },
+        {
+          "step": 200,
+          "lr": 1.113e-05,
+          "train_loss": 0.093512,
+          "pure_kd_s": 61.087,
+          "val": {
+            "cars": {
+              "kd_loss": 0.273857,
+              "acc": 0.74414
+            },
+            "mnist": {
+              "kd_loss": 0.031804,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.304199,
+              "acc": 0.76562
+            },
+            "eurosat": {
+              "kd_loss": 0.060031,
+              "acc": 0.98633
+            }
+          }
+        },
+        {
+          "step": 300,
+          "lr": 1.004e-05,
+          "train_loss": 0.069797,
+          "pure_kd_s": 91.699,
+          "val": {
+            "cars": {
+              "kd_loss": 0.252391,
+              "acc": 0.76367
+            },
+            "mnist": {
+              "kd_loss": 0.022568,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.280908,
+              "acc": 0.78516
+            },
+            "eurosat": {
+              "kd_loss": 0.051324,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 400,
+          "lr": 8.65e-06,
+          "train_loss": 0.058077,
+          "pure_kd_s": 122.328,
+          "val": {
+            "cars": {
+              "kd_loss": 0.248651,
+              "acc": 0.77148
+            },
+            "mnist": {
+              "kd_loss": 0.019986,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.271013,
+              "acc": 0.78711
+            },
+            "eurosat": {
+              "kd_loss": 0.044479,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 500,
+          "lr": 7.1e-06,
+          "train_loss": 0.054977,
+          "pure_kd_s": 153.057,
+          "val": {
+            "cars": {
+              "kd_loss": 0.237655,
+              "acc": 0.77539
+            },
+            "mnist": {
+              "kd_loss": 0.022921,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.261708,
+              "acc": 0.79492
+            },
+            "eurosat": {
+              "kd_loss": 0.044119,
+              "acc": 0.98633
+            }
+          }
+        },
+        {
+          "step": 600,
+          "lr": 5.53e-06,
+          "train_loss": 0.035617,
+          "pure_kd_s": 183.774,
+          "val": {
+            "cars": {
+              "kd_loss": 0.231597,
+              "acc": 0.77344
+            },
+            "mnist": {
+              "kd_loss": 0.017009,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.255616,
+              "acc": 0.78516
+            },
+            "eurosat": {
+              "kd_loss": 0.040089,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 800,
+          "lr": 2.98e-06,
+          "train_loss": 0.028988,
+          "pure_kd_s": 245.451,
+          "val": {
+            "cars": {
+              "kd_loss": 0.225828,
+              "acc": 0.78906
+            },
+            "mnist": {
+              "kd_loss": 0.015213,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.247607,
+              "acc": 0.79688
+            },
+            "eurosat": {
+              "kd_loss": 0.036834,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 1000,
+          "lr": 2e-06,
+          "train_loss": 0.02214,
+          "pure_kd_s": 307.089,
+          "val": {
+            "cars": {
+              "kd_loss": 0.22389,
+              "acc": 0.78125
+            },
+            "mnist": {
+              "kd_loss": 0.014269,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.244259,
+              "acc": 0.79688
+            },
+            "eurosat": {
+              "kd_loss": 0.035033,
+              "acc": 0.98828
+            }
+          }
+        }
+      ]
+    },
+    "pareto_dig_sat": {
+      "method": "EC_pareto_dig_sat",
+      "individual_id": "G4_C14",
+      "origin": "gen4_mut",
+      "reused_continuation_of": null,
+      "search_grad_steps": 120,
+      "continuation_grad_steps": 990,
+      "total_grad_steps": 1110,
+      "overhead_s": 3935.99,
+      "pure_kd_s": 308.77,
+      "total_fusion_s": 4244.77,
+      "efficiency_targets": {
+        "all_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "all_within_3pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "mean_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        }
+      },
+      "final_val": {
+        "cars": {
+          "kd_loss": 0.223645,
+          "acc": 0.7832
+        },
+        "mnist": {
+          "kd_loss": 0.014307,
+          "acc": 0.99414
+        },
+        "dtd": {
+          "kd_loss": 0.245318,
+          "acc": 0.79492
+        },
+        "eurosat": {
+          "kd_loss": 0.035214,
+          "acc": 0.98828
+        }
+      },
+      "curve": [
+        {
+          "step": 0,
+          "lr": 0.0,
+          "train_loss": null,
+          "pure_kd_s": 0.0,
+          "val": {
+            "cars": {
+              "kd_loss": 0.983798,
+              "acc": 0.60938
+            },
+            "mnist": {
+              "kd_loss": 1.224215,
+              "acc": 0.95703
+            },
+            "dtd": {
+              "kd_loss": 1.228521,
+              "acc": 0.46875
+            },
+            "eurosat": {
+              "kd_loss": 1.333931,
+              "acc": 0.54297
+            }
+          }
+        },
+        {
+          "step": 10,
+          "lr": 1.11e-05,
+          "train_loss": null,
+          "pure_kd_s": 2.91,
+          "val": {
+            "cars": {
+              "kd_loss": 0.621829,
+              "acc": 0.67188
+            },
+            "mnist": {
+              "kd_loss": 0.43171,
+              "acc": 0.97852
+            },
+            "dtd": {
+              "kd_loss": 0.79026,
+              "acc": 0.55469
+            },
+            "eurosat": {
+              "kd_loss": 0.472243,
+              "acc": 0.95703
+            }
+          }
+        },
+        {
+          "step": 25,
+          "lr": 1.2e-05,
+          "train_loss": 0.355249,
+          "pure_kd_s": 7.49,
+          "val": {
+            "cars": {
+              "kd_loss": 0.469219,
+              "acc": 0.67578
+            },
+            "mnist": {
+              "kd_loss": 0.227599,
+              "acc": 0.98438
+            },
+            "dtd": {
+              "kd_loss": 0.568667,
+              "acc": 0.59375
+            },
+            "eurosat": {
+              "kd_loss": 0.229538,
+              "acc": 0.96875
+            }
+          }
+        },
+        {
+          "step": 50,
+          "lr": 1.196e-05,
+          "train_loss": 0.235688,
+          "pure_kd_s": 15.226,
+          "val": {
+            "cars": {
+              "kd_loss": 0.372093,
+              "acc": 0.70508
+            },
+            "mnist": {
+              "kd_loss": 0.130935,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.43562,
+              "acc": 0.67188
+            },
+            "eurosat": {
+              "kd_loss": 0.133351,
+              "acc": 0.98242
+            }
+          }
+        },
+        {
+          "step": 100,
+          "lr": 1.18e-05,
+          "train_loss": 0.13571,
+          "pure_kd_s": 30.646,
+          "val": {
+            "cars": {
+              "kd_loss": 0.304718,
+              "acc": 0.74414
+            },
+            "mnist": {
+              "kd_loss": 0.065729,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.358793,
+              "acc": 0.72266
+            },
+            "eurosat": {
+              "kd_loss": 0.083722,
+              "acc": 0.98242
+            }
+          }
+        },
+        {
+          "step": 150,
+          "lr": 1.152e-05,
+          "train_loss": 0.120715,
+          "pure_kd_s": 46.067,
+          "val": {
+            "cars": {
+              "kd_loss": 0.283868,
+              "acc": 0.74414
+            },
+            "mnist": {
+              "kd_loss": 0.041797,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.322557,
+              "acc": 0.77148
+            },
+            "eurosat": {
+              "kd_loss": 0.073563,
+              "acc": 0.98047
+            }
+          }
+        },
+        {
+          "step": 200,
+          "lr": 1.113e-05,
+          "train_loss": 0.093215,
+          "pure_kd_s": 61.554,
+          "val": {
+            "cars": {
+              "kd_loss": 0.273306,
+              "acc": 0.74609
+            },
+            "mnist": {
+              "kd_loss": 0.031131,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.304322,
+              "acc": 0.77148
+            },
+            "eurosat": {
+              "kd_loss": 0.060176,
+              "acc": 0.98633
+            }
+          }
+        },
+        {
+          "step": 300,
+          "lr": 1.004e-05,
+          "train_loss": 0.069437,
+          "pure_kd_s": 92.437,
+          "val": {
+            "cars": {
+              "kd_loss": 0.256798,
+              "acc": 0.76172
+            },
+            "mnist": {
+              "kd_loss": 0.02467,
+              "acc": 0.99219
+            },
+            "dtd": {
+              "kd_loss": 0.281507,
+              "acc": 0.79883
+            },
+            "eurosat": {
+              "kd_loss": 0.051872,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 400,
+          "lr": 8.65e-06,
+          "train_loss": 0.054336,
+          "pure_kd_s": 123.389,
+          "val": {
+            "cars": {
+              "kd_loss": 0.243557,
+              "acc": 0.77539
+            },
+            "mnist": {
+              "kd_loss": 0.02206,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.269919,
+              "acc": 0.77734
+            },
+            "eurosat": {
+              "kd_loss": 0.046892,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 500,
+          "lr": 7.1e-06,
+          "train_loss": 0.056487,
+          "pure_kd_s": 154.293,
+          "val": {
+            "cars": {
+              "kd_loss": 0.236831,
+              "acc": 0.77539
+            },
+            "mnist": {
+              "kd_loss": 0.02303,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.262404,
+              "acc": 0.79297
+            },
+            "eurosat": {
+              "kd_loss": 0.042799,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 600,
+          "lr": 5.53e-06,
+          "train_loss": 0.037057,
+          "pure_kd_s": 185.217,
+          "val": {
+            "cars": {
+              "kd_loss": 0.232437,
+              "acc": 0.76758
+            },
+            "mnist": {
+              "kd_loss": 0.017074,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.257555,
+              "acc": 0.79102
+            },
+            "eurosat": {
+              "kd_loss": 0.040546,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 800,
+          "lr": 2.98e-06,
+          "train_loss": 0.028619,
+          "pure_kd_s": 247.058,
+          "val": {
+            "cars": {
+              "kd_loss": 0.225472,
+              "acc": 0.7793
+            },
+            "mnist": {
+              "kd_loss": 0.014696,
+              "acc": 0.99609
+            },
+            "dtd": {
+              "kd_loss": 0.247517,
+              "acc": 0.79102
+            },
+            "eurosat": {
+              "kd_loss": 0.036995,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 1000,
+          "lr": 2e-06,
+          "train_loss": 0.022614,
+          "pure_kd_s": 308.774,
+          "val": {
+            "cars": {
+              "kd_loss": 0.223645,
+              "acc": 0.7832
+            },
+            "mnist": {
+              "kd_loss": 0.014307,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.245318,
+              "acc": 0.79492
+            },
+            "eurosat": {
+              "kd_loss": 0.035214,
+              "acc": 0.98828
+            }
+          }
+        }
+      ]
+    },
+    "random_best_mutated_child": {
+      "method": "RAND_best_child",
+      "individual_id": "R07",
+      "origin": "rand_xover_mut",
+      "reused_continuation_of": null,
+      "search_grad_steps": 120,
+      "continuation_grad_steps": 990,
+      "total_grad_steps": 1110,
+      "overhead_s": 3930.7,
+      "pure_kd_s": 309.55,
+      "total_fusion_s": 4240.25,
+      "efficiency_targets": {
+        "all_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "all_within_3pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        },
+        "mean_within_2pt": {
+          "reached": false,
+          "step": null,
+          "pure_kd_s": null,
+          "total_fusion_s": null
+        }
+      },
+      "final_val": {
+        "cars": {
+          "kd_loss": 0.22361,
+          "acc": 0.7793
+        },
+        "mnist": {
+          "kd_loss": 0.014805,
+          "acc": 0.99414
+        },
+        "dtd": {
+          "kd_loss": 0.246606,
+          "acc": 0.80273
+        },
+        "eurosat": {
+          "kd_loss": 0.03504,
+          "acc": 0.98828
+        }
+      },
+      "curve": [
+        {
+          "step": 0,
+          "lr": 0.0,
+          "train_loss": null,
+          "pure_kd_s": 0.0,
+          "val": {
+            "cars": {
+              "kd_loss": 0.983152,
+              "acc": 0.60742
+            },
+            "mnist": {
+              "kd_loss": 1.218467,
+              "acc": 0.95312
+            },
+            "dtd": {
+              "kd_loss": 1.23259,
+              "acc": 0.46875
+            },
+            "eurosat": {
+              "kd_loss": 1.328148,
+              "acc": 0.55078
+            }
+          }
+        },
+        {
+          "step": 10,
+          "lr": 1.11e-05,
+          "train_loss": null,
+          "pure_kd_s": 2.929,
+          "val": {
+            "cars": {
+              "kd_loss": 0.622707,
+              "acc": 0.66406
+            },
+            "mnist": {
+              "kd_loss": 0.431603,
+              "acc": 0.98047
+            },
+            "dtd": {
+              "kd_loss": 0.795777,
+              "acc": 0.55859
+            },
+            "eurosat": {
+              "kd_loss": 0.473906,
+              "acc": 0.95703
+            }
+          }
+        },
+        {
+          "step": 25,
+          "lr": 1.2e-05,
+          "train_loss": 0.354462,
+          "pure_kd_s": 7.542,
+          "val": {
+            "cars": {
+              "kd_loss": 0.468043,
+              "acc": 0.67773
+            },
+            "mnist": {
+              "kd_loss": 0.227893,
+              "acc": 0.98438
+            },
+            "dtd": {
+              "kd_loss": 0.574202,
+              "acc": 0.5918
+            },
+            "eurosat": {
+              "kd_loss": 0.22734,
+              "acc": 0.9707
+            }
+          }
+        },
+        {
+          "step": 50,
+          "lr": 1.196e-05,
+          "train_loss": 0.235567,
+          "pure_kd_s": 15.308,
+          "val": {
+            "cars": {
+              "kd_loss": 0.370637,
+              "acc": 0.71289
+            },
+            "mnist": {
+              "kd_loss": 0.130781,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.437471,
+              "acc": 0.66016
+            },
+            "eurosat": {
+              "kd_loss": 0.133251,
+              "acc": 0.98242
+            }
+          }
+        },
+        {
+          "step": 100,
+          "lr": 1.18e-05,
+          "train_loss": 0.135874,
+          "pure_kd_s": 30.82,
+          "val": {
+            "cars": {
+              "kd_loss": 0.303788,
+              "acc": 0.74414
+            },
+            "mnist": {
+              "kd_loss": 0.064976,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.360961,
+              "acc": 0.7207
+            },
+            "eurosat": {
+              "kd_loss": 0.082362,
+              "acc": 0.98633
+            }
+          }
+        },
+        {
+          "step": 150,
+          "lr": 1.152e-05,
+          "train_loss": 0.121005,
+          "pure_kd_s": 46.359,
+          "val": {
+            "cars": {
+              "kd_loss": 0.285191,
+              "acc": 0.75391
+            },
+            "mnist": {
+              "kd_loss": 0.043801,
+              "acc": 0.98828
+            },
+            "dtd": {
+              "kd_loss": 0.32366,
+              "acc": 0.76758
+            },
+            "eurosat": {
+              "kd_loss": 0.073202,
+              "acc": 0.98242
+            }
+          }
+        },
+        {
+          "step": 200,
+          "lr": 1.113e-05,
+          "train_loss": 0.094279,
+          "pure_kd_s": 61.966,
+          "val": {
+            "cars": {
+              "kd_loss": 0.269991,
+              "acc": 0.75391
+            },
+            "mnist": {
+              "kd_loss": 0.02982,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.306878,
+              "acc": 0.76953
+            },
+            "eurosat": {
+              "kd_loss": 0.061006,
+              "acc": 0.98438
+            }
+          }
+        },
+        {
+          "step": 300,
+          "lr": 1.004e-05,
+          "train_loss": 0.069117,
+          "pure_kd_s": 93.013,
+          "val": {
+            "cars": {
+              "kd_loss": 0.254239,
+              "acc": 0.76367
+            },
+            "mnist": {
+              "kd_loss": 0.025206,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.283717,
+              "acc": 0.80078
+            },
+            "eurosat": {
+              "kd_loss": 0.05363,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 400,
+          "lr": 8.65e-06,
+          "train_loss": 0.057055,
+          "pure_kd_s": 124.095,
+          "val": {
+            "cars": {
+              "kd_loss": 0.24208,
+              "acc": 0.77539
+            },
+            "mnist": {
+              "kd_loss": 0.021469,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.271677,
+              "acc": 0.78906
+            },
+            "eurosat": {
+              "kd_loss": 0.048777,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 500,
+          "lr": 7.1e-06,
+          "train_loss": 0.054171,
+          "pure_kd_s": 154.972,
+          "val": {
+            "cars": {
+              "kd_loss": 0.24012,
+              "acc": 0.76758
+            },
+            "mnist": {
+              "kd_loss": 0.02042,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.262122,
+              "acc": 0.78906
+            },
+            "eurosat": {
+              "kd_loss": 0.042835,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 600,
+          "lr": 5.53e-06,
+          "train_loss": 0.036538,
+          "pure_kd_s": 185.922,
+          "val": {
+            "cars": {
+              "kd_loss": 0.232656,
+              "acc": 0.78516
+            },
+            "mnist": {
+              "kd_loss": 0.01928,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.260039,
+              "acc": 0.79297
+            },
+            "eurosat": {
+              "kd_loss": 0.040121,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 800,
+          "lr": 2.98e-06,
+          "train_loss": 0.028711,
+          "pure_kd_s": 247.759,
+          "val": {
+            "cars": {
+              "kd_loss": 0.225452,
+              "acc": 0.78516
+            },
+            "mnist": {
+              "kd_loss": 0.016813,
+              "acc": 0.99023
+            },
+            "dtd": {
+              "kd_loss": 0.249341,
+              "acc": 0.79688
+            },
+            "eurosat": {
+              "kd_loss": 0.036813,
+              "acc": 0.98828
+            }
+          }
+        },
+        {
+          "step": 1000,
+          "lr": 2e-06,
+          "train_loss": 0.022135,
+          "pure_kd_s": 309.55,
+          "val": {
+            "cars": {
+              "kd_loss": 0.22361,
+              "acc": 0.7793
+            },
+            "mnist": {
+              "kd_loss": 0.014805,
+              "acc": 0.99414
+            },
+            "dtd": {
+              "kd_loss": 0.246606,
+              "acc": 0.80273
+            },
+            "eurosat": {
+              "kd_loss": 0.03504,
+              "acc": 0.98828
+            }
+          }
+        }
+      ]
+    }
+  },
+  "efficiency_plot": "/root/autodl-tmp/native_mlp/outputs/native_mlp/stage3_4task_k2560_seed4042/stage3_4task_ablation_efficiency_curves.png",
+  "official_test_ds": {
+    "teacher_cars": {
+      "num_samples": 8041,
+      "num_correct": 6500,
+      "accuracy": 0.80836,
+      "cross_entropy": 0.70102
+    },
+    "teacher_mnist": {
+      "num_samples": 10000,
+      "num_correct": 9972,
+      "accuracy": 0.9972,
+      "cross_entropy": 0.025248
+    },
+    "teacher_dtd": {
+      "num_samples": 1880,
+      "num_correct": 1489,
+      "accuracy": 0.79202,
+      "cross_entropy": 0.901064
+    },
+    "teacher_eurosat": {
+      "num_samples": 5400,
+      "num_correct": 5340,
+      "accuracy": 0.98889,
+      "cross_entropy": 0.045408
+    },
+    "base_clip_3072": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.716696,
+        "top1_agreement": 0.6682,
+        "embed_cosine_mean": 0.434902,
+        "student_accuracy": 0.64656,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.1618
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 1.759467,
+        "top1_agreement": 0.5179,
+        "embed_cosine_mean": 0.069652,
+        "student_accuracy": 0.5179,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.4793
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 1.608288,
+        "top1_agreement": 0.48404,
+        "embed_cosine_mean": 0.378888,
+        "student_accuracy": 0.45,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.34202
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 1.309941,
+        "top1_agreement": 0.54037,
+        "embed_cosine_mean": 0.376841,
+        "student_accuracy": 0.5363,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.45259
+      }
+    },
+    "weight_avg_3072": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.503592,
+        "top1_agreement": 0.75053,
+        "embed_cosine_mean": 0.647191,
+        "student_accuracy": 0.71048,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.09787
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.382839,
+        "top1_agreement": 0.9668,
+        "embed_cosine_mean": 0.382495,
+        "student_accuracy": 0.9654,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0318
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 1.091261,
+        "top1_agreement": 0.6,
+        "embed_cosine_mean": 0.582518,
+        "student_accuracy": 0.55638,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.23564
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 0.303219,
+        "top1_agreement": 0.91093,
+        "embed_cosine_mean": 0.587108,
+        "student_accuracy": 0.90704,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.08185
+      }
+    },
+    "k3072_hom_fast_0step": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.364132,
+        "top1_agreement": 0.80599,
+        "embed_cosine_mean": 0.714388,
+        "student_accuracy": 0.7458,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.06255
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.22863,
+        "top1_agreement": 0.9742,
+        "embed_cosine_mean": 0.490936,
+        "student_accuracy": 0.9727,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0245
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 0.962167,
+        "top1_agreement": 0.63032,
+        "embed_cosine_mean": 0.607195,
+        "student_accuracy": 0.57713,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.21489
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 0.273515,
+        "top1_agreement": 0.91556,
+        "embed_cosine_mean": 0.596875,
+        "student_accuracy": 0.91111,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.07778
+      }
+    },
+    "plain_kd_k2560_0step": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 2.796769,
+        "top1_agreement": 0.27621,
+        "embed_cosine_mean": 0.284191,
+        "student_accuracy": 0.27148,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.53687
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 1.38485,
+        "top1_agreement": 0.6717,
+        "embed_cosine_mean": 0.137099,
+        "student_accuracy": 0.6714,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.3258
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 2.037601,
+        "top1_agreement": 0.37287,
+        "embed_cosine_mean": 0.301662,
+        "student_accuracy": 0.3484,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.44362
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 2.370639,
+        "top1_agreement": 0.19148,
+        "embed_cosine_mean": 0.234254,
+        "student_accuracy": 0.1913,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.79759
+      }
+    },
+    "ot_seed_s1_k2560_0step": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.965098,
+        "top1_agreement": 0.6294,
+        "embed_cosine_mean": 0.506659,
+        "student_accuracy": 0.61249,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.19587
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.389065,
+        "top1_agreement": 0.9545,
+        "embed_cosine_mean": 0.392082,
+        "student_accuracy": 0.9529,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0443
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 1.430313,
+        "top1_agreement": 0.50798,
+        "embed_cosine_mean": 0.391837,
+        "student_accuracy": 0.48883,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.30319
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 1.293224,
+        "top1_agreement": 0.57167,
+        "embed_cosine_mean": 0.334676,
+        "student_accuracy": 0.56907,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.41981
+      }
+    },
+    "final_Plain-KD_k2560": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.716807,
+        "top1_agreement": 0.75028,
+        "embed_cosine_mean": 0.798831,
+        "student_accuracy": 0.70153,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.10683
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.022602,
+        "top1_agreement": 0.9939,
+        "embed_cosine_mean": 0.987974,
+        "student_accuracy": 0.9918,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0054
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 0.443773,
+        "top1_agreement": 0.83138,
+        "embed_cosine_mean": 0.801377,
+        "student_accuracy": 0.76011,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.03191
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 0.029067,
+        "top1_agreement": 0.98778,
+        "embed_cosine_mean": 0.962881,
+        "student_accuracy": 0.98204,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.00685
+      }
+    },
+    "final_OT-KD_k2560": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.343153,
+        "top1_agreement": 0.83385,
+        "embed_cosine_mean": 0.883387,
+        "student_accuracy": 0.76993,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.03843
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.018398,
+        "top1_agreement": 0.9948,
+        "embed_cosine_mean": 0.991945,
+        "student_accuracy": 0.9928,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0044
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 0.227809,
+        "top1_agreement": 0.88564,
+        "embed_cosine_mean": 0.885839,
+        "student_accuracy": 0.78511,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.00691
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 0.009485,
+        "top1_agreement": 0.99389,
+        "embed_cosine_mean": 0.982638,
+        "student_accuracy": 0.98593,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.00296
+      }
+    },
+    "final_OT-Random-KD_k2560": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.343153,
+        "top1_agreement": 0.83385,
+        "embed_cosine_mean": 0.883387,
+        "student_accuracy": 0.76993,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.03843
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.018398,
+        "top1_agreement": 0.9948,
+        "embed_cosine_mean": 0.991945,
+        "student_accuracy": 0.9928,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0044
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 0.227809,
+        "top1_agreement": 0.88564,
+        "embed_cosine_mean": 0.885839,
+        "student_accuracy": 0.78511,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.00691
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 0.009485,
+        "top1_agreement": 0.99389,
+        "embed_cosine_mean": 0.982638,
+        "student_accuracy": 0.98593,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.00296
+      }
+    },
+    "final_OT-EC-KD_k2560": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.343153,
+        "top1_agreement": 0.83385,
+        "embed_cosine_mean": 0.883387,
+        "student_accuracy": 0.76993,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.03843
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.018398,
+        "top1_agreement": 0.9948,
+        "embed_cosine_mean": 0.991945,
+        "student_accuracy": 0.9928,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0044
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 0.227809,
+        "top1_agreement": 0.88564,
+        "embed_cosine_mean": 0.885839,
+        "student_accuracy": 0.78511,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.00691
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 0.009485,
+        "top1_agreement": 0.99389,
+        "embed_cosine_mean": 0.982638,
+        "student_accuracy": 0.98593,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.00296
+      }
+    },
+    "extra_pareto_fine_tex_k2560": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.343854,
+        "top1_agreement": 0.83435,
+        "embed_cosine_mean": 0.883065,
+        "student_accuracy": 0.77142,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.03694
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.018046,
+        "top1_agreement": 0.9946,
+        "embed_cosine_mean": 0.99205,
+        "student_accuracy": 0.9927,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0045
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 0.226697,
+        "top1_agreement": 0.8867,
+        "embed_cosine_mean": 0.885639,
+        "student_accuracy": 0.78936,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.00266
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 0.009344,
+        "top1_agreement": 0.99389,
+        "embed_cosine_mean": 0.982601,
+        "student_accuracy": 0.9863,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.00259
+      }
+    },
+    "extra_pareto_dig_sat_k2560": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.341953,
+        "top1_agreement": 0.83348,
+        "embed_cosine_mean": 0.883047,
+        "student_accuracy": 0.7703,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.03805
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.018071,
+        "top1_agreement": 0.9949,
+        "embed_cosine_mean": 0.992031,
+        "student_accuracy": 0.9928,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0044
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 0.226098,
+        "top1_agreement": 0.88936,
+        "embed_cosine_mean": 0.885615,
+        "student_accuracy": 0.78777,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.00426
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 0.009514,
+        "top1_agreement": 0.99426,
+        "embed_cosine_mean": 0.982555,
+        "student_accuracy": 0.98593,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.00296
+      }
+    },
+    "extra_random_best_mutated_child_k2560": {
+      "cars": {
+        "num_samples": 8041,
+        "kl_teacher_to_student": 0.343996,
+        "top1_agreement": 0.83273,
+        "embed_cosine_mean": 0.882983,
+        "student_accuracy": 0.76732,
+        "teacher_accuracy": 0.80836,
+        "accuracy_retention_diff": -0.04104
+      },
+      "mnist": {
+        "num_samples": 10000,
+        "kl_teacher_to_student": 0.017687,
+        "top1_agreement": 0.9946,
+        "embed_cosine_mean": 0.992015,
+        "student_accuracy": 0.9925,
+        "teacher_accuracy": 0.9972,
+        "accuracy_retention_diff": -0.0047
+      },
+      "dtd": {
+        "num_samples": 1880,
+        "kl_teacher_to_student": 0.230545,
+        "top1_agreement": 0.88032,
+        "embed_cosine_mean": 0.884919,
+        "student_accuracy": 0.7867,
+        "teacher_accuracy": 0.79202,
+        "accuracy_retention_diff": -0.00532
+      },
+      "eurosat": {
+        "num_samples": 5400,
+        "kl_teacher_to_student": 0.009241,
+        "top1_agreement": 0.99389,
+        "embed_cosine_mean": 0.98258,
+        "student_accuracy": 0.98611,
+        "teacher_accuracy": 0.98889,
+        "accuracy_retention_diff": -0.00278
+      }
+    }
+  }
+}

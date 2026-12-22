@@ -1,0 +1,87 @@
+{
+  "tasks": [
+    "cars",
+    "mnist",
+    "dtd",
+    "eurosat",
+    "gtsrb",
+    "resisc45",
+    "sun397",
+    "svhn"
+  ],
+  "k_slots": 2560,
+  "batch_per_task": 8,
+  "total_batch_size": 64,
+  "lr_peak": 1.2e-05,
+  "cal_20step_s": 5.66,
+  "ms_per_step": 282.9,
+  "peak_vram_mib": 17767.1,
+  "val_step0": {
+    "cars": {
+      "kd_loss": 1.043343,
+      "acc": 0.60156
+    },
+    "mnist": {
+      "kd_loss": 1.312483,
+      "acc": 0.89844
+    },
+    "dtd": {
+      "kd_loss": 1.228846,
+      "acc": 0.4707
+    },
+    "eurosat": {
+      "kd_loss": 1.293601,
+      "acc": 0.59375
+    },
+    "gtsrb": {
+      "kd_loss": 1.502763,
+      "acc": 0.58984
+    },
+    "resisc45": {
+      "kd_loss": 1.117268,
+      "acc": 0.67969
+    },
+    "sun397": {
+      "kd_loss": 0.502038,
+      "acc": 0.62109
+    },
+    "svhn": {
+      "kd_loss": 1.362154,
+      "acc": 0.67578
+    }
+  },
+  "val_step20": {
+    "cars": {
+      "kd_loss": 0.747463,
+      "acc": 0.61523
+    },
+    "mnist": {
+      "kd_loss": 0.427162,
+      "acc": 0.96875
+    },
+    "dtd": {
+      "kd_loss": 0.855573,
+      "acc": 0.50586
+    },
+    "eurosat": {
+      "kd_loss": 0.499626,
+      "acc": 0.91406
+    },
+    "gtsrb": {
+      "kd_loss": 1.006824,
+      "acc": 0.73633
+    },
+    "resisc45": {
+      "kd_loss": 0.647902,
+      "acc": 0.76758
+    },
+    "sun397": {
+      "kd_loss": 0.3811,
+      "acc": 0.61523
+    },
+    "svhn": {
+      "kd_loss": 0.531858,
+      "acc": 0.88086
+    }
+  }
+}

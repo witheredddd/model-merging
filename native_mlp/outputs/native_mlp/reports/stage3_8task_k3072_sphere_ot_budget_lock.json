@@ -1,0 +1,90 @@
+{
+  "tasks": [
+    "cars",
+    "mnist",
+    "dtd",
+    "eurosat",
+    "gtsrb",
+    "resisc45",
+    "sun397",
+    "svhn"
+  ],
+  "k_student": 3072,
+  "tau_cap": 0.05,
+  "ot_eps": 0.02,
+  "ridge_lambda": 0.0001,
+  "batch_per_task": 8,
+  "total_batch_size": 64,
+  "lr_peak": 1.2e-05,
+  "cal_20step_s": 6.45,
+  "ms_per_step": 322.6,
+  "peak_vram_mib": 19484.1,
+  "val_step0": {
+    "cars": {
+      "kd_loss": 1.411746,
+      "acc": 0.36523
+    },
+    "mnist": {
+      "kd_loss": 1.755406,
+      "acc": 0.6543
+    },
+    "dtd": {
+      "kd_loss": 1.422753,
+      "acc": 0.38672
+    },
+    "eurosat": {
+      "kd_loss": 1.520981,
+      "acc": 0.25
+    },
+    "gtsrb": {
+      "kd_loss": 1.732314,
+      "acc": 0.34766
+    },
+    "resisc45": {
+      "kd_loss": 1.582017,
+      "acc": 0.31836
+    },
+    "sun397": {
+      "kd_loss": 0.657859,
+      "acc": 0.55469
+    },
+    "svhn": {
+      "kd_loss": 1.728965,
+      "acc": 0.37109
+    }
+  },
+  "val_step20": {
+    "cars": {
+      "kd_loss": 0.965263,
+      "acc": 0.45898
+    },
+    "mnist": {
+      "kd_loss": 0.679193,
+      "acc": 0.88281
+    },
+    "dtd": {
+      "kd_loss": 1.009838,
+      "acc": 0.46094
+    },
+    "eurosat": {
+      "kd_loss": 0.814659,
+      "acc": 0.81641
+    },
+    "gtsrb": {
+      "kd_loss": 1.213035,
+      "acc": 0.58789
+    },
+    "resisc45": {
+      "kd_loss": 0.939721,
+      "acc": 0.61523
+    },
+    "sun397": {
+      "kd_loss": 0.405447,
+      "acc": 0.60742
+    },
+    "svhn": {
+      "kd_loss": 0.851106,
+      "acc": 0.73438
+    }
+  }
+}

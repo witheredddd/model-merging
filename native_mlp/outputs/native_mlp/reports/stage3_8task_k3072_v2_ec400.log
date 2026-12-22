@@ -1,0 +1,376 @@
+=== START sphere_ot_v2 run-ec Tue Dec 22 03:47:59 UTC 2026 ===
+[sphere3072-load] loaded full D^L (total N=271725) + 128 calib imgs (197 tok/img) + 192 D^{S,0} meas imgs in 8.0s (test_ds untouched!)
+[load-v2] loaded cached layer-local D^{S,0} coords from /root/autodl-tmp/native_mlp/outputs/native_mlp/stage3_8task_k3072_sphere_ot_v2_ec400_seed4042/d0_layer_local_measured.pt
+[prep-8t-cache] loaded fresh cache for 'cars' (val_acc=0.97656)
+[prep-8t-cache] loaded fresh cache for 'mnist' (val_acc=0.99805)
+[prep-8t-cache] loaded fresh cache for 'dtd' (val_acc=0.98047)
+[prep-8t-cache] loaded fresh cache for 'eurosat' (val_acc=0.99805)
+[prep-8t-cache] loaded fresh cache for 'gtsrb' (val_acc=1.00000)
+[prep-8t-cache] loaded fresh cache for 'resisc45' (val_acc=1.00000)
+[prep-8t-cache] loaded fresh cache for 'sun397' (val_acc=0.89062)
+[prep-8t-cache] loaded fresh cache for 'svhn' (val_acc=0.98438)
+[seed24] S00_Bal         empty=0 max_load=14.82x surr_mse=0.01210 (8.1s)
+[seed24] S01_cars        empty=0 max_load=15.44x surr_mse=0.01305 (8.0s)
+[seed24] S08_svhn        empty=0 max_load=14.43x surr_mse=0.01341 (7.8s)
+[seed24] S09_NatHard     empty=0 max_load=14.78x surr_mse=0.01246 (7.8s)
+[seed24] S16_SUNDTDRes   empty=0 max_load=14.16x surr_mse=0.01264 (7.8s)
+[seed24] S23_Dir6        empty=0 max_load=14.82x surr_mse=0.01358 (7.9s)
+[run-ec] selected 20/24 diverse seeds for real 400-step KD: ['S00_Bal', 'S01_cars', 'S02_mnist', 'S03_dtd', 'S04_eurosat', 'S05_gtsrb', 'S06_resisc45', 'S07_sun397', 'S08_svhn', 'S09_NatHard', 'S10_SignDigit', 'S11_Aerial', 'S12_Digits', 'S14_CarsDTD', 'S15_GTSRBSVHN', 'S16_SUNDTDRes', 'S17_Dir0', 'S18_Dir1', 'S19_Dir2', 'S21_Dir4']
+  [KD:S00_Bal] step   25/400 pure=  5.2s tr=0.2766 val_mean_L=0.3085 mean_acc=0.8721
+  [KD:S00_Bal] step   50/400 pure= 10.4s tr=0.2002 val_mean_L=0.2468 mean_acc=0.8813
+  [KD:S00_Bal] step  100/400 pure= 20.9s tr=0.1582 val_mean_L=0.2013 mean_acc=0.8911
+  [KD:S00_Bal] step  200/400 pure= 41.9s tr=0.1110 val_mean_L=0.1584 mean_acc=0.9106
+  [KD:S00_Bal] step  300/400 pure= 62.9s tr=0.1089 val_mean_L=0.1385 mean_acc=0.9160
+  [KD:S00_Bal] step  400/400 pure= 83.9s tr=0.0676 val_mean_L=0.1271 mean_acc=0.9177
+  [real-400:S00_Bal       ] mean_L=0.1271 mean_acc=91.77% pure=83.9s free=46.9G
+  [KD:S01_cars] step   25/400 pure=  5.3s tr=0.2857 val_mean_L=0.3138 mean_acc=0.8760
+  [KD:S01_cars] step   50/400 pure= 10.5s tr=0.2006 val_mean_L=0.2503 mean_acc=0.8896
+  [KD:S01_cars] step  100/400 pure= 21.0s tr=0.1574 val_mean_L=0.2026 mean_acc=0.8984
+  [KD:S01_cars] step  200/400 pure= 42.0s tr=0.1118 val_mean_L=0.1583 mean_acc=0.9150
+  [KD:S01_cars] step  300/400 pure= 63.1s tr=0.1076 val_mean_L=0.1386 mean_acc=0.9214
+  [KD:S01_cars] step  400/400 pure= 84.1s tr=0.0689 val_mean_L=0.1285 mean_acc=0.9204
+  [real-400:S01_cars      ] mean_L=0.1285 mean_acc=92.04% pure=84.1s free=46.3G
+  [KD:S02_mnist] step   25/400 pure=  5.2s tr=0.2954 val_mean_L=0.3258 mean_acc=0.8594
+  [KD:S02_mnist] step   50/400 pure= 10.5s tr=0.2169 val_mean_L=0.2630 mean_acc=0.8767
+  [KD:S02_mnist] step  100/400 pure= 21.0s tr=0.1684 val_mean_L=0.2138 mean_acc=0.8828
+  [KD:S02_mnist] step  200/400 pure= 42.0s tr=0.1185 val_mean_L=0.1678 mean_acc=0.9045
+  [KD:S02_mnist] step  300/400 pure= 63.0s tr=0.1143 val_mean_L=0.1454 mean_acc=0.9114
+  [KD:S02_mnist] step  400/400 pure= 84.1s tr=0.0715 val_mean_L=0.1340 mean_acc=0.9128
+  [real-400:S02_mnist     ] mean_L=0.1340 mean_acc=91.28% pure=84.1s free=45.6G
+  [KD:S03_dtd] step   25/400 pure=  5.2s tr=0.2868 val_mean_L=0.3190 mean_acc=0.8782
+  [KD:S03_dtd] step   50/400 pure= 10.5s tr=0.2038 val_mean_L=0.2547 mean_acc=0.8889
+  [KD:S03_dtd] step  100/400 pure= 21.0s tr=0.1628 val_mean_L=0.2051 mean_acc=0.8948
+  [KD:S03_dtd] step  200/400 pure= 42.1s tr=0.1122 val_mean_L=0.1615 mean_acc=0.9165
+  [KD:S03_dtd] step  300/400 pure= 63.1s tr=0.1032 val_mean_L=0.1391 mean_acc=0.9209
+  [KD:S03_dtd] step  400/400 pure= 84.2s tr=0.0688 val_mean_L=0.1277 mean_acc=0.9246
+  [real-400:S03_dtd       ] mean_L=0.1277 mean_acc=92.46% pure=84.2s free=45.0G
+  [KD:S04_eurosat] step   25/400 pure=  5.3s tr=0.2964 val_mean_L=0.3285 mean_acc=0.8579
+  [KD:S04_eurosat] step   50/400 pure= 10.5s tr=0.2130 val_mean_L=0.2628 mean_acc=0.8752
+  [KD:S04_eurosat] step  100/400 pure= 21.0s tr=0.1688 val_mean_L=0.2129 mean_acc=0.8831
+  [KD:S04_eurosat] step  200/400 pure= 42.1s tr=0.1180 val_mean_L=0.1664 mean_acc=0.9070
+  [KD:S04_eurosat] step  300/400 pure= 63.1s tr=0.1053 val_mean_L=0.1450 mean_acc=0.9092
+  [KD:S04_eurosat] step  400/400 pure= 84.1s tr=0.0710 val_mean_L=0.1331 mean_acc=0.9138
+  [real-400:S04_eurosat   ] mean_L=0.1331 mean_acc=91.38% pure=84.1s free=44.4G
+  [KD:S05_gtsrb] step   25/400 pure=  5.3s tr=0.2772 val_mean_L=0.3020 mean_acc=0.8645
+  [KD:S05_gtsrb] step   50/400 pure= 10.5s tr=0.1969 val_mean_L=0.2430 mean_acc=0.8779
+  [KD:S05_gtsrb] step  100/400 pure= 21.0s tr=0.1546 val_mean_L=0.2011 mean_acc=0.8855
+  [KD:S05_gtsrb] step  200/400 pure= 42.0s tr=0.1133 val_mean_L=0.1609 mean_acc=0.9062
+  [KD:S05_gtsrb] step  300/400 pure= 63.0s tr=0.1046 val_mean_L=0.1421 mean_acc=0.9097
+  [KD:S05_gtsrb] step  400/400 pure= 84.1s tr=0.0710 val_mean_L=0.1328 mean_acc=0.9111
+  [real-400:S05_gtsrb     ] mean_L=0.1328 mean_acc=91.11% pure=84.1s free=43.7G
+  [KD:S06_resisc45] step   25/400 pure=  5.3s tr=0.2810 val_mean_L=0.3170 mean_acc=0.8684
+  [KD:S06_resisc45] step   50/400 pure= 10.5s tr=0.2036 val_mean_L=0.2523 mean_acc=0.8789
+  [KD:S06_resisc45] step  100/400 pure= 21.0s tr=0.1634 val_mean_L=0.2070 mean_acc=0.8857
+  [KD:S06_resisc45] step  200/400 pure= 42.1s tr=0.1133 val_mean_L=0.1613 mean_acc=0.9072
+  [KD:S06_resisc45] step  300/400 pure= 63.1s tr=0.1094 val_mean_L=0.1410 mean_acc=0.9126
+  [KD:S06_resisc45] step  400/400 pure= 84.2s tr=0.0711 val_mean_L=0.1298 mean_acc=0.9158
+  [real-400:S06_resisc45  ] mean_L=0.1298 mean_acc=91.58% pure=84.2s free=43.1G
+  [KD:S07_sun397] step   25/400 pure=  5.3s tr=0.2994 val_mean_L=0.3332 mean_acc=0.8630
+  [KD:S07_sun397] step   50/400 pure= 10.5s tr=0.2181 val_mean_L=0.2658 mean_acc=0.8796
+  [KD:S07_sun397] step  100/400 pure= 21.0s tr=0.1676 val_mean_L=0.2145 mean_acc=0.8904
+  [KD:S07_sun397] step  200/400 pure= 42.1s tr=0.1167 val_mean_L=0.1668 mean_acc=0.9102
+  [KD:S07_sun397] step  300/400 pure= 63.1s tr=0.1077 val_mean_L=0.1445 mean_acc=0.9146
+  [KD:S07_sun397] step  400/400 pure= 84.1s tr=0.0704 val_mean_L=0.1350 mean_acc=0.9128
+  [real-400:S07_sun397    ] mean_L=0.1350 mean_acc=91.28% pure=84.1s free=42.5G
+  [KD:S08_svhn] step   25/400 pure=  5.3s tr=0.2882 val_mean_L=0.3233 mean_acc=0.8606
+  [KD:S08_svhn] step   50/400 pure= 10.5s tr=0.2088 val_mean_L=0.2584 mean_acc=0.8728
+  [KD:S08_svhn] step  100/400 pure= 21.0s tr=0.1647 val_mean_L=0.2079 mean_acc=0.8831
+  [KD:S08_svhn] step  200/400 pure= 42.0s tr=0.1171 val_mean_L=0.1646 mean_acc=0.9048
+  [KD:S08_svhn] step  300/400 pure= 63.1s tr=0.1074 val_mean_L=0.1430 mean_acc=0.9133
+  [KD:S08_svhn] step  400/400 pure= 84.1s tr=0.0718 val_mean_L=0.1320 mean_acc=0.9136
+  [real-400:S08_svhn      ] mean_L=0.1320 mean_acc=91.36% pure=84.1s free=41.8G
+  [KD:S09_NatHard] step   25/400 pure=  5.3s tr=0.2922 val_mean_L=0.3235 mean_acc=0.8755
+  [KD:S09_NatHard] step   50/400 pure= 10.5s tr=0.2060 val_mean_L=0.2571 mean_acc=0.8889
+  [KD:S09_NatHard] step  100/400 pure= 21.0s tr=0.1600 val_mean_L=0.2061 mean_acc=0.8979
+  [KD:S09_NatHard] step  200/400 pure= 42.1s tr=0.1125 val_mean_L=0.1612 mean_acc=0.9185
+  [KD:S09_NatHard] step  300/400 pure= 63.1s tr=0.1017 val_mean_L=0.1390 mean_acc=0.9199
+  [KD:S09_NatHard] step  400/400 pure= 84.1s tr=0.0685 val_mean_L=0.1287 mean_acc=0.9214
+  [real-400:S09_NatHard   ] mean_L=0.1287 mean_acc=92.14% pure=84.1s free=41.2G
+  [KD:S10_SignDigit] step   25/400 pure=  5.2s tr=0.2864 val_mean_L=0.3137 mean_acc=0.8569
+  [KD:S10_SignDigit] step   50/400 pure= 10.5s tr=0.2065 val_mean_L=0.2525 mean_acc=0.8726
+  [KD:S10_SignDigit] step  100/400 pure= 21.0s tr=0.1624 val_mean_L=0.2064 mean_acc=0.8804
+  [KD:S10_SignDigit] step  200/400 pure= 42.0s tr=0.1160 val_mean_L=0.1638 mean_acc=0.9019
+  [KD:S10_SignDigit] step  300/400 pure= 63.0s tr=0.1072 val_mean_L=0.1434 mean_acc=0.9092
+  [KD:S10_SignDigit] step  400/400 pure= 84.1s tr=0.0720 val_mean_L=0.1342 mean_acc=0.9089
+  [real-400:S10_SignDigit ] mean_L=0.1342 mean_acc=90.89% pure=84.1s free=40.6G
+  [KD:S11_Aerial] step   25/400 pure=  5.2s tr=0.2900 val_mean_L=0.3250 mean_acc=0.8586
+  [KD:S11_Aerial] step   50/400 pure= 10.5s tr=0.2092 val_mean_L=0.2601 mean_acc=0.8767
+  [KD:S11_Aerial] step  100/400 pure= 21.0s tr=0.1673 val_mean_L=0.2111 mean_acc=0.8816
+  [KD:S11_Aerial] step  200/400 pure= 42.0s tr=0.1149 val_mean_L=0.1652 mean_acc=0.9063
+  [KD:S11_Aerial] step  300/400 pure= 63.0s tr=0.1109 val_mean_L=0.1443 mean_acc=0.9087
+  [KD:S11_Aerial] step  400/400 pure= 84.0s tr=0.0710 val_mean_L=0.1332 mean_acc=0.9131
+  [real-400:S11_Aerial    ] mean_L=0.1332 mean_acc=91.31% pure=84.0s free=39.9G
+  [KD:S12_Digits] step   25/400 pure=  5.3s tr=0.2998 val_mean_L=0.3323 mean_acc=0.8542
+  [KD:S12_Digits] step   50/400 pure= 10.5s tr=0.2193 val_mean_L=0.2673 mean_acc=0.8672
+  [KD:S12_Digits] step  100/400 pure= 21.0s tr=0.1714 val_mean_L=0.2168 mean_acc=0.8792
+  [KD:S12_Digits] step  200/400 pure= 42.0s tr=0.1214 val_mean_L=0.1703 mean_acc=0.9001
+  [KD:S12_Digits] step  300/400 pure= 63.0s tr=0.1085 val_mean_L=0.1471 mean_acc=0.9097
+  [KD:S12_Digits] step  400/400 pure= 84.1s tr=0.0740 val_mean_L=0.1369 mean_acc=0.9094
+  [real-400:S12_Digits    ] mean_L=0.1369 mean_acc=90.94% pure=84.1s free=39.3G
+  [KD:S14_CarsDTD] step   25/400 pure=  5.3s tr=0.2891 val_mean_L=0.3182 mean_acc=0.8826
+  [KD:S14_CarsDTD] step   50/400 pure= 10.5s tr=0.2010 val_mean_L=0.2534 mean_acc=0.8943
+  [KD:S14_CarsDTD] step  100/400 pure= 21.0s tr=0.1581 val_mean_L=0.2033 mean_acc=0.9019
+  [KD:S14_CarsDTD] step  200/400 pure= 42.1s tr=0.1110 val_mean_L=0.1586 mean_acc=0.9189
+  [KD:S14_CarsDTD] step  300/400 pure= 63.1s tr=0.1048 val_mean_L=0.1375 mean_acc=0.9260
+  [KD:S14_CarsDTD] step  400/400 pure= 84.1s tr=0.0697 val_mean_L=0.1256 mean_acc=0.9258
+  [real-400:S14_CarsDTD   ] mean_L=0.1256 mean_acc=92.58% pure=84.1s free=38.7G
+  [KD:S15_GTSRBSVHN] step   25/400 pure=  5.3s tr=0.2839 val_mean_L=0.3098 mean_acc=0.8572
+  [KD:S15_GTSRBSVHN] step   50/400 pure= 10.5s tr=0.2037 val_mean_L=0.2475 mean_acc=0.8738
+  [KD:S15_GTSRBSVHN] step  100/400 pure= 21.1s tr=0.1593 val_mean_L=0.2022 mean_acc=0.8804
+  [KD:S15_GTSRBSVHN] step  200/400 pure= 42.1s tr=0.1158 val_mean_L=0.1632 mean_acc=0.9026
+  [KD:S15_GTSRBSVHN] step  300/400 pure= 63.1s tr=0.1033 val_mean_L=0.1430 mean_acc=0.9075
+  [KD:S15_GTSRBSVHN] step  400/400 pure= 84.1s tr=0.0721 val_mean_L=0.1340 mean_acc=0.9084
+  [real-400:S15_GTSRBSVHN ] mean_L=0.1340 mean_acc=90.84% pure=84.1s free=38.0G
+  [KD:S16_SUNDTDRes] step   25/400 pure=  5.3s tr=0.2891 val_mean_L=0.3258 mean_acc=0.8726
+  [KD:S16_SUNDTDRes] step   50/400 pure= 10.5s tr=0.2081 val_mean_L=0.2582 mean_acc=0.8853
+  [KD:S16_SUNDTDRes] step  100/400 pure= 21.1s tr=0.1648 val_mean_L=0.2078 mean_acc=0.8904
+  [KD:S16_SUNDTDRes] step  200/400 pure= 42.1s tr=0.1115 val_mean_L=0.1629 mean_acc=0.9128
+  [KD:S16_SUNDTDRes] step  300/400 pure= 63.2s tr=0.1023 val_mean_L=0.1410 mean_acc=0.9165
+  [KD:S16_SUNDTDRes] step  400/400 pure= 84.2s tr=0.0691 val_mean_L=0.1304 mean_acc=0.9170
+  [real-400:S16_SUNDTDRes ] mean_L=0.1304 mean_acc=91.70% pure=84.2s free=37.4G
+  [KD:S17_Dir0] step   25/400 pure=  5.3s tr=0.2880 val_mean_L=0.3234 mean_acc=0.8669
+  [KD:S17_Dir0] step   50/400 pure= 10.5s tr=0.2083 val_mean_L=0.2567 mean_acc=0.8809
+  [KD:S17_Dir0] step  100/400 pure= 21.0s tr=0.1622 val_mean_L=0.2077 mean_acc=0.8909
+  [KD:S17_Dir0] step  200/400 pure= 42.1s tr=0.1138 val_mean_L=0.1614 mean_acc=0.9138
+  [KD:S17_Dir0] step  300/400 pure= 63.1s tr=0.1090 val_mean_L=0.1402 mean_acc=0.9189
+  [KD:S17_Dir0] step  400/400 pure= 84.2s tr=0.0694 val_mean_L=0.1303 mean_acc=0.9172
+  [real-400:S17_Dir0      ] mean_L=0.1303 mean_acc=91.72% pure=84.2s free=36.8G
+  [KD:S18_Dir1] step   25/400 pure=  5.2s tr=0.2856 val_mean_L=0.3192 mean_acc=0.8716
+  [KD:S18_Dir1] step   50/400 pure= 10.5s tr=0.2066 val_mean_L=0.2542 mean_acc=0.8855
+  [KD:S18_Dir1] step  100/400 pure= 21.0s tr=0.1599 val_mean_L=0.2059 mean_acc=0.8931
+  [KD:S18_Dir1] step  200/400 pure= 42.1s tr=0.1130 val_mean_L=0.1612 mean_acc=0.9128
+  [KD:S18_Dir1] step  300/400 pure= 63.2s tr=0.1081 val_mean_L=0.1410 mean_acc=0.9187
+  [KD:S18_Dir1] step  400/400 pure= 84.2s tr=0.0684 val_mean_L=0.1310 mean_acc=0.9163
+  [real-400:S18_Dir1      ] mean_L=0.1310 mean_acc=91.63% pure=84.2s free=36.1G
+  [KD:S19_Dir2] step   25/400 pure=  5.3s tr=0.3085 val_mean_L=0.3432 mean_acc=0.8591
+  [KD:S19_Dir2] step   50/400 pure= 10.5s tr=0.2249 val_mean_L=0.2732 mean_acc=0.8792
+  [KD:S19_Dir2] step  100/400 pure= 21.0s tr=0.1697 val_mean_L=0.2185 mean_acc=0.8879
+  [KD:S19_Dir2] step  200/400 pure= 42.1s tr=0.1189 val_mean_L=0.1718 mean_acc=0.9121
+  [KD:S19_Dir2] step  300/400 pure= 63.2s tr=0.1046 val_mean_L=0.1466 mean_acc=0.9167
+  [KD:S19_Dir2] step  400/400 pure= 84.2s tr=0.0705 val_mean_L=0.1359 mean_acc=0.9160
+  [real-400:S19_Dir2      ] mean_L=0.1359 mean_acc=91.60% pure=84.2s free=35.5G
+  [KD:S21_Dir4] step   25/400 pure=  5.3s tr=0.2841 val_mean_L=0.3214 mean_acc=0.8757
+  [KD:S21_Dir4] step   50/400 pure= 10.5s tr=0.2028 val_mean_L=0.2545 mean_acc=0.8860
+  [KD:S21_Dir4] step  100/400 pure= 21.0s tr=0.1617 val_mean_L=0.2048 mean_acc=0.8892
+  [KD:S21_Dir4] step  200/400 pure= 42.1s tr=0.1112 val_mean_L=0.1606 mean_acc=0.9138
+  [KD:S21_Dir4] step  300/400 pure= 63.1s tr=0.1064 val_mean_L=0.1400 mean_acc=0.9165
+  [KD:S21_Dir4] step  400/400 pure= 84.1s tr=0.0695 val_mean_L=0.1308 mean_acc=0.9150
+  [real-400:S21_Dir4      ] mean_L=0.1308 mean_acc=91.50% pure=84.1s free=34.9G
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/sphere_ot_v2_400step_ec.py", line 1967, in <module>
+    main()
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/sphere_ot_v2_400step_ec.py", line 1961, in main
+    run_ec(args)
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/sphere_ot_v2_400step_ec.py", line 1425, in run_ec
+    ideal = compute_ideal_point(seeds_20, ref_scale, eps=1e-4)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/eight_task_experiment.py", line 96, in compute_ideal_point
+    mat = np.asarray([[v / max(r, 1e-12) for v, r in zip(ind["val_loss_10"], ref_scale)] for ind in archive], dtype=np.float64)
+                                                         ~~~^^^^^^^^^^^^^^^
+KeyError: 'val_loss_10'
+--- PART2 ---
+=== START sphere_ot_v2 run-ec Tue Dec 22 04:44:28 UTC 2026 ===
+[sphere3072-load] loaded full D^L (total N=271725) + 128 calib imgs (197 tok/img) + 192 D^{S,0} meas imgs in 7.9s (test_ds untouched!)
+[load-v2] loaded cached layer-local D^{S,0} coords from /root/autodl-tmp/native_mlp/outputs/native_mlp/stage3_8task_k3072_sphere_ot_v2_ec400_seed4042/d0_layer_local_measured.pt
+[prep-8t-cache] loaded fresh cache for 'cars' (val_acc=0.97656)
+[prep-8t-cache] loaded fresh cache for 'mnist' (val_acc=0.99805)
+[prep-8t-cache] loaded fresh cache for 'dtd' (val_acc=0.98047)
+[prep-8t-cache] loaded fresh cache for 'eurosat' (val_acc=0.99805)
+[prep-8t-cache] loaded fresh cache for 'gtsrb' (val_acc=1.00000)
+[prep-8t-cache] loaded fresh cache for 'resisc45' (val_acc=1.00000)
+[prep-8t-cache] loaded fresh cache for 'sun397' (val_acc=0.89062)
+[prep-8t-cache] loaded fresh cache for 'svhn' (val_acc=0.98438)
+[seed24] S00_Bal         empty=0 max_load=14.82x surr_mse=0.01210 (8.0s)
+[seed24] S01_cars        empty=0 max_load=15.44x surr_mse=0.01305 (7.8s)
+[seed24] S08_svhn        empty=0 max_load=14.43x surr_mse=0.01341 (8.0s)
+[seed24] S09_NatHard     empty=0 max_load=14.78x surr_mse=0.01246 (7.9s)
+[seed24] S16_SUNDTDRes   empty=0 max_load=14.16x surr_mse=0.01264 (7.8s)
+[seed24] S23_Dir6        empty=0 max_load=14.82x surr_mse=0.01358 (7.8s)
+[run-ec] selected 20/24 diverse seeds for real 400-step KD: ['S00_Bal', 'S01_cars', 'S02_mnist', 'S03_dtd', 'S04_eurosat', 'S05_gtsrb', 'S06_resisc45', 'S07_sun397', 'S08_svhn', 'S09_NatHard', 'S10_SignDigit', 'S11_Aerial', 'S12_Digits', 'S14_CarsDTD', 'S15_GTSRBSVHN', 'S16_SUNDTDRes', 'S17_Dir0', 'S18_Dir1', 'S19_Dir2', 'S21_Dir4']
+  [resume-400:S00_Bal       ] mean_L=0.1271 mean_acc=91.77% pure=83.9s (loaded ckpt!)
+  [resume-400:S01_cars      ] mean_L=0.1285 mean_acc=92.04% pure=84.1s (loaded ckpt!)
+  [resume-400:S02_mnist     ] mean_L=0.1340 mean_acc=91.28% pure=84.1s (loaded ckpt!)
+  [resume-400:S03_dtd       ] mean_L=0.1277 mean_acc=92.46% pure=84.2s (loaded ckpt!)
+  [resume-400:S04_eurosat   ] mean_L=0.1331 mean_acc=91.38% pure=84.1s (loaded ckpt!)
+  [resume-400:S05_gtsrb     ] mean_L=0.1328 mean_acc=91.11% pure=84.1s (loaded ckpt!)
+  [resume-400:S06_resisc45  ] mean_L=0.1298 mean_acc=91.58% pure=84.2s (loaded ckpt!)
+  [resume-400:S07_sun397    ] mean_L=0.1350 mean_acc=91.28% pure=84.1s (loaded ckpt!)
+  [resume-400:S08_svhn      ] mean_L=0.1320 mean_acc=91.36% pure=84.1s (loaded ckpt!)
+  [resume-400:S09_NatHard   ] mean_L=0.1287 mean_acc=92.14% pure=84.1s (loaded ckpt!)
+  [resume-400:S10_SignDigit ] mean_L=0.1342 mean_acc=90.89% pure=84.1s (loaded ckpt!)
+  [resume-400:S11_Aerial    ] mean_L=0.1332 mean_acc=91.31% pure=84.0s (loaded ckpt!)
+  [resume-400:S12_Digits    ] mean_L=0.1369 mean_acc=90.94% pure=84.1s (loaded ckpt!)
+  [resume-400:S14_CarsDTD   ] mean_L=0.1256 mean_acc=92.58% pure=84.1s (loaded ckpt!)
+  [resume-400:S15_GTSRBSVHN ] mean_L=0.1340 mean_acc=90.84% pure=84.1s (loaded ckpt!)
+  [resume-400:S16_SUNDTDRes ] mean_L=0.1304 mean_acc=91.70% pure=84.2s (loaded ckpt!)
+  [resume-400:S17_Dir0      ] mean_L=0.1303 mean_acc=91.72% pure=84.2s (loaded ckpt!)
+  [resume-400:S18_Dir1      ] mean_L=0.1310 mean_acc=91.63% pure=84.2s (loaded ckpt!)
+  [resume-400:S19_Dir2      ] mean_L=0.1359 mean_acc=91.60% pure=84.2s (loaded ckpt!)
+  [resume-400:S21_Dir4      ] mean_L=0.1308 mean_acc=91.50% pure=84.1s (loaded ckpt!)
+[surrogate gen 0] n=20 LOO MAE=0.001789 meanL_rho=0.8947 pt_rho=0.8917
+[EC-v2 gen 1/4] screened 500 candidates ({'random_feasible': 106, 'sphere_guided': 193, 'lns_sphere_ot': 201}) in 169.2s -> real 400-step eval: ['G1_C330', 'G1_C354', 'G1_C272']
+  [KD:G1_C330] step   25/400 pure=  5.2s tr=0.2888 val_mean_L=0.3196 mean_acc=0.8618
+  [KD:G1_C330] step   50/400 pure= 10.3s tr=0.2113 val_mean_L=0.2578 mean_acc=0.8777
+  [KD:G1_C330] step  100/400 pure= 20.7s tr=0.1664 val_mean_L=0.2115 mean_acc=0.8853
+  [KD:G1_C330] step  200/400 pure= 41.6s tr=0.1172 val_mean_L=0.1660 mean_acc=0.9077
+  [KD:G1_C330] step  300/400 pure= 62.5s tr=0.1035 val_mean_L=0.1439 mean_acc=0.9126
+  [KD:G1_C330] step  400/400 pure= 83.5s tr=0.0698 val_mean_L=0.1331 mean_acc=0.9143
+  [real-400:G1_C330       ] mean_L=0.1331 mean_acc=91.43% pure=83.5s free=34.2G
+  [EC-v2 update] G1_C330 (lns_sphere_ot) replaced=[2] mean_L400=0.1331 (pred=0.1542)
+  [KD:G1_C354] step   25/400 pure=  5.3s tr=0.2851 val_mean_L=0.3179 mean_acc=0.8660
+  [KD:G1_C354] step   50/400 pure= 10.5s tr=0.2060 val_mean_L=0.2547 mean_acc=0.8745
+  [KD:G1_C354] step  100/400 pure= 21.0s tr=0.1630 val_mean_L=0.2056 mean_acc=0.8872
+  [KD:G1_C354] step  200/400 pure= 42.0s tr=0.1157 val_mean_L=0.1623 mean_acc=0.9089
+  [KD:G1_C354] step  300/400 pure= 63.0s tr=0.1087 val_mean_L=0.1417 mean_acc=0.9160
+  [KD:G1_C354] step  400/400 pure= 84.1s tr=0.0723 val_mean_L=0.1314 mean_acc=0.9163
+  [real-400:G1_C354       ] mean_L=0.1314 mean_acc=91.63% pure=84.1s free=33.6G
+  [EC-v2 update] G1_C354 (lns_sphere_ot) replaced=[8] mean_L400=0.1314 (pred=0.1575)
+  [KD:G1_C272] step   25/400 pure=  5.3s tr=0.2967 val_mean_L=0.3273 mean_acc=0.8643
+  [KD:G1_C272] step   50/400 pure= 10.5s tr=0.2152 val_mean_L=0.2616 mean_acc=0.8799
+  [KD:G1_C272] step  100/400 pure= 21.0s tr=0.1657 val_mean_L=0.2130 mean_acc=0.8896
+  [KD:G1_C272] step  200/400 pure= 42.0s tr=0.1167 val_mean_L=0.1657 mean_acc=0.9119
+  [KD:G1_C272] step  300/400 pure= 63.1s tr=0.1101 val_mean_L=0.1439 mean_acc=0.9163
+  [KD:G1_C272] step  400/400 pure= 84.2s tr=0.0698 val_mean_L=0.1331 mean_acc=0.9158
+  [real-400:G1_C272       ] mean_L=0.1331 mean_acc=91.58% pure=84.2s free=33.0G
+  [EC-v2 update] G1_C272 (lns_sphere_ot) replaced=[] mean_L400=0.1331 (pred=0.3407)
+[surrogate gen 1] n=23 LOO MAE=0.001709 meanL_rho=0.8903 pt_rho=0.9003
+[EC-v2 gen 2/4] screened 500 candidates ({'random_feasible': 93, 'sphere_guided': 202, 'lns_sphere_ot': 205}) in 140.2s -> real 400-step eval: ['G2_C187', 'G2_C084', 'G2_C369']
+  [KD:G2_C187] step   25/400 pure=  5.1s tr=0.2820 val_mean_L=0.3176 mean_acc=0.8657
+  [KD:G2_C187] step   50/400 pure= 10.3s tr=0.2048 val_mean_L=0.2544 mean_acc=0.8745
+  [KD:G2_C187] step  100/400 pure= 20.6s tr=0.1637 val_mean_L=0.2056 mean_acc=0.8860
+  [KD:G2_C187] step  200/400 pure= 41.5s tr=0.1149 val_mean_L=0.1623 mean_acc=0.9070
+  [KD:G2_C187] step  300/400 pure= 62.4s tr=0.1088 val_mean_L=0.1418 mean_acc=0.9145
+  [KD:G2_C187] step  400/400 pure= 83.5s tr=0.0708 val_mean_L=0.1317 mean_acc=0.9153
+  [real-400:G2_C187       ] mean_L=0.1317 mean_acc=91.53% pure=83.5s free=32.3G
+  [EC-v2 update] G2_C187 (gga_sphere_guided) replaced=[] mean_L400=0.1317 (pred=0.1407)
+  [KD:G2_C084] step   25/400 pure=  5.2s tr=0.2902 val_mean_L=0.3218 mean_acc=0.8630
+  [KD:G2_C084] step   50/400 pure= 10.5s tr=0.2097 val_mean_L=0.2584 mean_acc=0.8804
+  [KD:G2_C084] step  100/400 pure= 21.0s tr=0.1673 val_mean_L=0.2103 mean_acc=0.8850
+  [KD:G2_C084] step  200/400 pure= 42.0s tr=0.1169 val_mean_L=0.1649 mean_acc=0.9084
+  [KD:G2_C084] step  300/400 pure= 63.1s tr=0.1176 val_mean_L=0.1440 mean_acc=0.9099
+  [KD:G2_C084] step  400/400 pure= 84.1s tr=0.0699 val_mean_L=0.1317 mean_acc=0.9146
+  [real-400:G2_C084       ] mean_L=0.1317 mean_acc=91.46% pure=84.1s free=31.7G
+  [EC-v2 update] G2_C084 (random_feasible) replaced=[4] mean_L400=0.1317 (pred=0.1422)
+  [KD:G2_C369] step   25/400 pure=  5.3s tr=0.2802 val_mean_L=0.3087 mean_acc=0.8779
+  [KD:G2_C369] step   50/400 pure= 10.5s tr=0.1980 val_mean_L=0.2469 mean_acc=0.8892
+  [KD:G2_C369] step  100/400 pure= 21.0s tr=0.1562 val_mean_L=0.2007 mean_acc=0.8992
+  [KD:G2_C369] step  200/400 pure= 42.1s tr=0.1113 val_mean_L=0.1577 mean_acc=0.9150
+  [KD:G2_C369] step  300/400 pure= 63.1s tr=0.1082 val_mean_L=0.1368 mean_acc=0.9192
+  [KD:G2_C369] step  400/400 pure= 84.2s tr=0.0703 val_mean_L=0.1275 mean_acc=0.9209
+  [real-400:G2_C369       ] mean_L=0.1275 mean_acc=92.09% pure=84.2s free=31.1G
+  [EC-v2 update] G2_C369 (gga_sphere_guided) replaced=[1] mean_L400=0.1275 (pred=0.1715)
+[surrogate gen 2] n=26 LOO MAE=0.001574 meanL_rho=0.9043 pt_rho=0.9205
+[EC-v2 gen 3/4] screened 500 candidates ({'random_feasible': 93, 'sphere_guided': 206, 'lns_sphere_ot': 201}) in 142.7s -> real 400-step eval: ['G3_C053', 'G3_C481', 'G3_C097']
+  [KD:G3_C053] step   25/400 pure=  5.1s tr=0.2738 val_mean_L=0.3003 mean_acc=0.8679
+  [KD:G3_C053] step   50/400 pure= 10.3s tr=0.1945 val_mean_L=0.2411 mean_acc=0.8818
+  [KD:G3_C053] step  100/400 pure= 20.7s tr=0.1538 val_mean_L=0.1992 mean_acc=0.8872
+  [KD:G3_C053] step  200/400 pure= 41.5s tr=0.1131 val_mean_L=0.1591 mean_acc=0.9084
+  [KD:G3_C053] step  300/400 pure= 62.5s tr=0.1081 val_mean_L=0.1407 mean_acc=0.9114
+  [KD:G3_C053] step  400/400 pure= 83.5s tr=0.0710 val_mean_L=0.1305 mean_acc=0.9126
+  [real-400:G3_C053       ] mean_L=0.1305 mean_acc=91.26% pure=83.5s free=30.4G
+  [EC-v2 update] G3_C053 (gga_sphere_guided) replaced=[] mean_L400=0.1305 (pred=0.1376)
+  [KD:G3_C481] step   25/400 pure=  5.2s tr=0.2795 val_mean_L=0.3095 mean_acc=0.8748
+  [KD:G3_C481] step   50/400 pure= 10.5s tr=0.1982 val_mean_L=0.2475 mean_acc=0.8909
+  [KD:G3_C481] step  100/400 pure= 21.0s tr=0.1574 val_mean_L=0.2002 mean_acc=0.8979
+  [KD:G3_C481] step  200/400 pure= 42.1s tr=0.1110 val_mean_L=0.1567 mean_acc=0.9155
+  [KD:G3_C481] step  300/400 pure= 63.1s tr=0.1129 val_mean_L=0.1377 mean_acc=0.9199
+  [KD:G3_C481] step  400/400 pure= 84.1s tr=0.0695 val_mean_L=0.1269 mean_acc=0.9221
+  [real-400:G3_C481       ] mean_L=0.1269 mean_acc=92.21% pure=84.1s free=29.8G
+  [EC-v2 update] G3_C481 (gga_sphere_guided) replaced=[1] mean_L400=0.1269 (pred=0.2154)
+  [KD:G3_C097] step   25/400 pure=  5.3s tr=0.2912 val_mean_L=0.3229 mean_acc=0.8625
+  [KD:G3_C097] step   50/400 pure= 10.5s tr=0.2099 val_mean_L=0.2583 mean_acc=0.8789
+  [KD:G3_C097] step  100/400 pure= 21.0s tr=0.1665 val_mean_L=0.2098 mean_acc=0.8850
+  [KD:G3_C097] step  200/400 pure= 42.1s tr=0.1153 val_mean_L=0.1646 mean_acc=0.9080
+  [KD:G3_C097] step  300/400 pure= 63.1s tr=0.1108 val_mean_L=0.1424 mean_acc=0.9131
+  [KD:G3_C097] step  400/400 pure= 84.1s tr=0.0705 val_mean_L=0.1311 mean_acc=0.9141
+  [real-400:G3_C097       ] mean_L=0.1311 mean_acc=91.41% pure=84.1s free=29.2G
+  [EC-v2 update] G3_C097 (gga_sphere_guided) replaced=[4] mean_L400=0.1311 (pred=0.2234)
+[surrogate gen 3] n=29 LOO MAE=0.001483 meanL_rho=0.9074 pt_rho=0.9224
+[EC-v2 gen 4/4] screened 500 candidates ({'random_feasible': 103, 'sphere_guided': 187, 'lns_sphere_ot': 210}) in 142.5s -> real 400-step eval: ['G4_C407', 'G4_C037', 'G4_C004']
+  [KD:G4_C407] step   25/400 pure=  5.1s tr=0.2915 val_mean_L=0.3229 mean_acc=0.8645
+  [KD:G4_C407] step   50/400 pure= 10.3s tr=0.2122 val_mean_L=0.2592 mean_acc=0.8782
+  [KD:G4_C407] step  100/400 pure= 20.6s tr=0.1678 val_mean_L=0.2101 mean_acc=0.8848
+  [KD:G4_C407] step  200/400 pure= 41.4s tr=0.1158 val_mean_L=0.1652 mean_acc=0.9082
+  [KD:G4_C407] step  300/400 pure= 62.4s tr=0.1139 val_mean_L=0.1438 mean_acc=0.9124
+  [KD:G4_C407] step  400/400 pure= 83.4s tr=0.0708 val_mean_L=0.1334 mean_acc=0.9138
+  [real-400:G4_C407       ] mean_L=0.1334 mean_acc=91.38% pure=83.4s free=28.5G
+  [EC-v2 update] G4_C407 (random_feasible) replaced=[] mean_L400=0.1334 (pred=0.1942)
+  [KD:G4_C037] step   25/400 pure=  5.2s tr=0.2880 val_mean_L=0.3191 mean_acc=0.8777
+  [KD:G4_C037] step   50/400 pure= 10.5s tr=0.2057 val_mean_L=0.2554 mean_acc=0.8870
+  [KD:G4_C037] step  100/400 pure= 21.0s tr=0.1648 val_mean_L=0.2059 mean_acc=0.8936
+  [KD:G4_C037] step  200/400 pure= 42.0s tr=0.1141 val_mean_L=0.1624 mean_acc=0.9150
+  [KD:G4_C037] step  300/400 pure= 63.1s tr=0.1044 val_mean_L=0.1404 mean_acc=0.9202
+  [KD:G4_C037] step  400/400 pure= 84.1s tr=0.0697 val_mean_L=0.1289 mean_acc=0.9209
+  [real-400:G4_C037       ] mean_L=0.1289 mean_acc=92.09% pure=84.1s free=27.9G
+  [EC-v2 update] G4_C037 (lns_sphere_ot) replaced=[] mean_L400=0.1289 (pred=0.2429)
+  [KD:G4_C004] step   25/400 pure=  5.3s tr=0.2769 val_mean_L=0.3114 mean_acc=0.8694
+  [KD:G4_C004] step   50/400 pure= 10.5s tr=0.1994 val_mean_L=0.2482 mean_acc=0.8811
+  [KD:G4_C004] step  100/400 pure= 21.0s tr=0.1613 val_mean_L=0.2038 mean_acc=0.8867
+  [KD:G4_C004] step  200/400 pure= 42.0s tr=0.1115 val_mean_L=0.1591 mean_acc=0.9092
+  [KD:G4_C004] step  300/400 pure= 63.0s tr=0.1097 val_mean_L=0.1396 mean_acc=0.9138
+  [KD:G4_C004] step  400/400 pure= 84.0s tr=0.0692 val_mean_L=0.1278 mean_acc=0.9155
+  [real-400:G4_C004       ] mean_L=0.1278 mean_acc=91.55% pure=84.0s free=27.3G
+  [EC-v2 update] G4_C004 (sphere_guided) replaced=[6] mean_L400=0.1278 (pred=0.2616)
+[surrogate gen 4] n=32 LOO MAE=0.001444 meanL_rho=0.9131 pt_rho=0.9136
+[final-KD-v2] OT-only reps: [('bal_tch', 'S00_Bal'), ('nat_scene', 'S14_CarsDTD'), ('sign_digit', 'S10_SignDigit'), ('hard_fine', 'S21_Dir4')]
+[final-KD-v2] EC-v2   reps: [('bal_tch', 'S00_Bal'), ('nat_scene', 'S14_CarsDTD'), ('sign_digit', 'S10_SignDigit'), ('hard_fine', 'S21_Dir4'), ('ec_evolved', 'G4_C004'), ('ec_evolved', 'G1_C330')]
+  [KD:OT-v2:S00_Bal] step  500/1000 pure=105.0s tr=0.0464 val_mean_L=0.1182 mean_acc=0.9182
+  [KD:OT-v2:S00_Bal] step  600/1000 pure=126.0s tr=0.0550 val_mean_L=0.1123 mean_acc=0.9236
+  [KD:OT-v2:S00_Bal] step  800/1000 pure=168.2s tr=0.0353 val_mean_L=0.1048 mean_acc=0.9272
+  [KD:OT-v2:S00_Bal] step 1000/1000 pure=210.4s tr=0.0278 val_mean_L=0.1017 mean_acc=0.9277
+  [KD:OT-v2:S14_CarsDTD] step  500/1000 pure=105.2s tr=0.0506 val_mean_L=0.1172 mean_acc=0.9277
+  [KD:OT-v2:S14_CarsDTD] step  600/1000 pure=126.3s tr=0.0518 val_mean_L=0.1095 mean_acc=0.9314
+  [KD:OT-v2:S14_CarsDTD] step  800/1000 pure=168.5s tr=0.0356 val_mean_L=0.1028 mean_acc=0.9343
+  [KD:OT-v2:S14_CarsDTD] step 1000/1000 pure=210.7s tr=0.0277 val_mean_L=0.0989 mean_acc=0.9363
+  [KD:OT-v2:S10_SignDigit] step  500/1000 pure=105.1s tr=0.0523 val_mean_L=0.1230 mean_acc=0.9153
+  [KD:OT-v2:S10_SignDigit] step  600/1000 pure=126.2s tr=0.0552 val_mean_L=0.1167 mean_acc=0.9165
+  [KD:OT-v2:S10_SignDigit] step  800/1000 pure=168.4s tr=0.0365 val_mean_L=0.1091 mean_acc=0.9192
+  [KD:OT-v2:S10_SignDigit] step 1000/1000 pure=210.5s tr=0.0293 val_mean_L=0.1059 mean_acc=0.9219
+  [KD:OT-v2:S21_Dir4] step  500/1000 pure=105.2s tr=0.0492 val_mean_L=0.1196 mean_acc=0.9226
+  [KD:OT-v2:S21_Dir4] step  600/1000 pure=126.3s tr=0.0514 val_mean_L=0.1124 mean_acc=0.9255
+  [KD:OT-v2:S21_Dir4] step  800/1000 pure=168.4s tr=0.0350 val_mean_L=0.1054 mean_acc=0.9268
+  [KD:OT-v2:S21_Dir4] step 1000/1000 pure=210.6s tr=0.0281 val_mean_L=0.1013 mean_acc=0.9285
+[cont-1000] EC-v2 -> reusing exact continuation of S00_Bal
+[cont-1000] EC-v2 -> reusing exact continuation of S14_CarsDTD
+[cont-1000] EC-v2 -> reusing exact continuation of S10_SignDigit
+[cont-1000] EC-v2 -> reusing exact continuation of S21_Dir4
+  [KD:EC-v2:G4_C004] step  500/1000 pure=105.1s tr=0.0482 val_mean_L=0.1191 mean_acc=0.9197
+  [KD:EC-v2:G4_C004] step  600/1000 pure=126.2s tr=0.0558 val_mean_L=0.1135 mean_acc=0.9189
+  [KD:EC-v2:G4_C004] step  800/1000 pure=168.4s tr=0.0347 val_mean_L=0.1054 mean_acc=0.9246
+  [KD:EC-v2:G4_C004] step 1000/1000 pure=210.6s tr=0.0279 val_mean_L=0.1021 mean_acc=0.9265
+  [KD:EC-v2:G1_C330] step  500/1000 pure=104.6s tr=0.0517 val_mean_L=0.1231 mean_acc=0.9165
+  [KD:EC-v2:G1_C330] step  600/1000 pure=125.6s tr=0.0580 val_mean_L=0.1164 mean_acc=0.9199
+  [KD:EC-v2:G1_C330] step  800/1000 pure=167.8s tr=0.0368 val_mean_L=0.1089 mean_acc=0.9219
+  [KD:EC-v2:G1_C330] step 1000/1000 pure=210.0s tr=0.0291 val_mean_L=0.1057 mean_acc=0.9260
+[DONE:run-ec] total=3172.4s -> /root/autodl-tmp/native_mlp/outputs/native_mlp/stage3_8task_k3072_sphere_ot_v2_ec400_seed4042/pre_test_v2_ec400_report.json
+=== START sphere_ot_v2 eval-test Tue Dec 22 05:37:25 UTC 2026 ===
+[eval-test-v2] moved 7 v2 models to cuda (VRAM=2293 MiB)
+  [test-v2] cars     ( 8041 imgs) 81.8s | best_student=84.84% | S00_Bal=83.01% S14_CarsDTD=84.84% S10_SignDigit=82.23% S21_Dir4=83.78% G4_C004=82.63% G1_C330=82.71% (teacher=88.47%)
+  [test-v2] mnist    (10000 imgs) 100.1s | best_student=99.53% | S00_Bal=99.50% S14_CarsDTD=99.45% S10_SignDigit=99.50% S21_Dir4=99.43% G4_C004=99.48% G1_C330=99.53% (teacher=99.72%)
+  [test-v2] dtd      ( 1880 imgs) 19.9s | best_student=78.78% | S00_Bal=78.03% S14_CarsDTD=78.78% S10_SignDigit=77.98% S21_Dir4=78.40% G4_C004=77.82% G1_C330=77.71% (teacher=79.20%)
+  [test-v2] eurosat  ( 5400 imgs) 54.4s | best_student=98.54% | S00_Bal=98.48% S14_CarsDTD=98.50% S10_SignDigit=98.54% S21_Dir4=98.31% G4_C004=98.44% G1_C330=98.48% (teacher=98.89%)
+  [test-v2] gtsrb    (12630 imgs) 126.4s | best_student=98.74% | S00_Bal=98.67% S14_CarsDTD=98.46% S10_SignDigit=98.74% S21_Dir4=98.40% G4_C004=98.56% G1_C330=98.61% (teacher=99.06%)
+  [test-v2] resisc45 ( 6300 imgs) 63.6s | best_student=96.03% | S00_Bal=94.94% S14_CarsDTD=94.59% S10_SignDigit=94.46% S21_Dir4=96.03% G4_C004=95.75% G1_C330=94.60% (teacher=96.92%)
+  [test-v2] sun397   (19850 imgs) 200.1s | best_student=71.90% | S00_Bal=71.90% S14_CarsDTD=71.60% S10_SignDigit=71.55% S21_Dir4=71.43% G4_C004=71.77% G1_C330=71.78% (teacher=76.64%)
+  [test-v2] svhn     (26032 imgs) 261.5s | best_student=97.08% | S00_Bal=96.96% S14_CarsDTD=96.82% S10_SignDigit=97.08% S21_Dir4=96.69% G4_C004=96.89% G1_C330=96.94% (teacher=97.53%)
+
+=== OFFICIAL UNTOUCHED 8-TASK test_ds SUMMARY (K=3,072 SPHERE-OT-v2 + 400-STEP EC, 90,133 imgs) ===
+  teachers (8 full models)          : mean=0.92054 | car=0.8847 mni=0.9972 dtd=0.7920 eur=0.9889 gts=0.9906 res=0.9692 sun=0.7664 svh=0.9753
+  base_clip_3072                    : mean=0.55298 kl=1.369 | car=0.6466 mni=0.5179 dtd=0.4500 eur=0.5363 gts=0.4344 res=0.6635 sun=0.6554 svh=0.5198
+  weight_avg_3072                   : mean=0.70458 kl=0.835 | car=0.6980 mni=0.9195 dtd=0.4979 eur=0.7707 gts=0.5921 res=0.7608 sun=0.6700 svh=0.7276
+  v1ref_sphere_ot_S0_0step_3072     : mean=0.41038 kl=1.904 | car=0.3732 mni=0.6273 dtd=0.3697 eur=0.2648 gts=0.3987 res=0.3256 sun=0.5216 svh=0.4022
+  final_Plain-KD_3072               : mean=0.89799 kl=0.101 | car=0.8245 mni=0.9934 dtd=0.7713 eur=0.9828 gts=0.9777 res=0.9441 sun=0.7274 svh=0.9627
+  final_Hybrid-OT-KD_3072           : mean=0.89928 kl=0.095 | car=0.8289 mni=0.9928 dtd=0.7707 eur=0.9830 gts=0.9793 res=0.9452 sun=0.7290 svh=0.9654
+  final_Sphere-Voronoi_3072         : mean=0.88348 kl=0.201 | car=0.7812 mni=0.9922 dtd=0.7686 eur=0.9798 gts=0.9683 res=0.9252 sun=0.6973 svh=0.9551
+  final_Sphere-OT_S0_3072           : mean=0.88300 kl=0.198 | car=0.7811 mni=0.9926 dtd=0.7606 eur=0.9800 gts=0.9695 res=0.9249 sun=0.6980 svh=0.9572
+  sphere_ot_v2_S0_0step_3072        : mean=0.80678 kl=0.444 | car=0.7003 mni=0.9871 dtd=0.5564 eur=0.9452 gts=0.8531 res=0.7921 sun=0.6652 svh=0.9549
+  final_v2_S00_Bal_3072             : mean=0.90187 kl=0.097 | car=0.8301 mni=0.9950 dtd=0.7803 eur=0.9848 gts=0.9867 res=0.9494 sun=0.7190 svh=0.9696
+  final_v2_S14_CarsDTD_3072         : mean=0.90380 kl=0.092 | car=0.8484 mni=0.9945 dtd=0.7878 eur=0.9850 gts=0.9846 res=0.9459 sun=0.7160 svh=0.9682
+  final_v2_S10_SignDigit_3072       : mean=0.90010 kl=0.105 | car=0.8223 mni=0.9950 dtd=0.7798 eur=0.9854 gts=0.9874 res=0.9446 sun=0.7155 svh=0.9708
+  final_v2_S21_Dir4_3072            : mean=0.90310 kl=0.095 | car=0.8378 mni=0.9943 dtd=0.7840 eur=0.9831 gts=0.9840 res=0.9603 sun=0.7143 svh=0.9669
+  final_v2_G4_C004_3072             : mean=0.90167 kl=0.097 | car=0.8263 mni=0.9948 dtd=0.7782 eur=0.9844 gts=0.9856 res=0.9575 sun=0.7177 svh=0.9688
+  final_v2_G1_C330_3072             : mean=0.90047 kl=0.102 | car=0.8271 mni=0.9953 dtd=0.7771 eur=0.9848 gts=0.9861 res=0.9460 sun=0.7178 svh=0.9694
+[DONE:eval-test-v2] elapsed=913.5s -> /root/autodl-tmp/native_mlp/outputs/native_mlp/stage3_8task_k3072_sphere_ot_v2_ec400_seed4042/stage3_8task_k3072_sphere_ot_v2_ec400_report.json
+=== ALL_V2_EC400_COMPLETE Tue Dec 22 05:52:43 UTC 2026 ===

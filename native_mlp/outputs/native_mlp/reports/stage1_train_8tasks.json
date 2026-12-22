@@ -1,0 +1,616 @@
+{
+  "task_order": [
+    "cars",
+    "mnist",
+    "dtd",
+    "eurosat",
+    "gtsrb",
+    "resisc45",
+    "sun397",
+    "svhn"
+  ],
+  "cars_expert": "/root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/mlp_only_cars_e2_vision",
+  "dictionary_checkpoint": "/root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_8tasks.pt",
+  "wall_time_sec": 2873.22,
+  "fidelity_mse_eps": 0.005,
+  "raw_primitives": 294912,
+  "active_primitives": 271725,
+  "entry_feature_errors": {
+    "cars": {
+      "val_mse": 1.001708438419513e-11,
+      "max_abs_embed_diff": 1.4230608940124512e-06,
+      "val_embed_cos": 1.0,
+      "student_val_acc": 0.9765625,
+      "teacher_val_acc": 0.976562,
+      "val_acc_drop": -4.999999999588667e-07
+    },
+    "mnist": {
+      "val_mse": 2.876399205625768e-12,
+      "max_abs_embed_diff": 1.0328367352485657e-06,
+      "val_embed_cos": 1.0,
+      "student_val_acc": 0.998046875,
+      "teacher_val_acc": 0.998047,
+      "val_acc_drop": 1.2500000001747225e-07
+    },
+    "dtd": {
+      "val_mse": 1.4010556603771818e-11,
+      "max_abs_embed_diff": 2.771615982055664e-06,
+      "val_embed_cos": 1.0,
+      "student_val_acc": 0.98046875,
+      "teacher_val_acc": 0.980469,
+      "val_acc_drop": 2.500000000349445e-07
+    },
+    "eurosat": {
+      "val_mse": 5.563160175581228e-12,
+      "max_abs_embed_diff": 2.384185791015625e-06,
+      "val_embed_cos": 1.0,
+      "student_val_acc": 0.998046875,
+      "teacher_val_acc": 0.998047,
+      "val_acc_drop": 1.2500000001747225e-07
+    },
+    "gtsrb": {
+      "val_mse": 5.396875221025388e-12,
+      "max_abs_embed_diff": 1.6540288925170898e-06,
+      "val_embed_cos": 1.0,
+      "student_val_acc": 1.0,
+      "teacher_val_acc": 1.0,
+      "val_acc_drop": 0.0
+    },
+    "resisc45": {
+      "val_mse": 5.359795073045515e-12,
+      "max_abs_embed_diff": 5.081295967102051e-06,
+      "val_embed_cos": 1.0,
+      "student_val_acc": 1.0,
+      "teacher_val_acc": 1.0,
+      "val_acc_drop": 0.0
+    },
+    "sun397": {
+      "val_mse": 3.80180305639688e-12,
+      "max_abs_embed_diff": 1.1622905731201172e-06,
+      "val_embed_cos": 1.0,
+      "student_val_acc": 0.890625,
+      "teacher_val_acc": 0.890625,
+      "val_acc_drop": 0.0
+    },
+    "svhn": {
+      "val_mse": 1.8318601843758664e-12,
+      "max_abs_embed_diff": 7.35744833946228e-07,
+      "val_embed_cos": 1.0,
+      "student_val_acc": 0.984375,
+      "teacher_val_acc": 0.984375,
+      "val_acc_drop": 0.0
+    }
+  },
+  "final_val_eval": {
+    "cars": {
+      "val_mse": 1.001708438419513e-11,
+      "max_abs_embed_diff": 1.4230608940124512e-06,
+      "val_embed_cos": 1.0,
+      "student_val_acc": 0.9765625,
+      "teacher_val_acc": 0.976562,
+      "val_acc_drop": -4.999999999588667e-07
+    },
+    "mnist": {
+      "val_mse": 0.004998898133635521,
+      "max_abs_embed_diff": 0.04020870104432106,
+      "val_embed_cos": 0.9975005388259888,
+      "student_val_acc": 0.998046875,
+      "teacher_val_acc": 0.998047,
+      "val_acc_drop": 1.2500000001747225e-07
+    },
+    "dtd": {
+      "val_mse": 0.004999945405870676,
+      "max_abs_embed_diff": 0.044866204261779785,
+      "val_embed_cos": 0.9975000619888306,
+      "student_val_acc": 0.98046875,
+      "teacher_val_acc": 0.980469,
+      "val_acc_drop": 2.500000000349445e-07
+    },
+    "eurosat": {
+      "val_mse": 0.004999941680580378,
+      "max_abs_embed_diff": 0.05103100836277008,
+      "val_embed_cos": 0.9975000619888306,
+      "student_val_acc": 0.998046875,
+      "teacher_val_acc": 0.998047,
+      "val_acc_drop": 1.2500000001747225e-07
+    },
+    "gtsrb": {
+      "val_mse": 0.004999513737857342,
+      "max_abs_embed_diff": 0.03528808057308197,
+      "val_embed_cos": 0.9975002408027649,
+      "student_val_acc": 1.0,
+      "teacher_val_acc": 1.0,
+      "val_acc_drop": 0.0
+    },
+    "resisc45": {
+      "val_mse": 0.004999685566872358,
+      "max_abs_embed_diff": 0.03148047626018524,
+      "val_embed_cos": 0.9975001811981201,
+      "student_val_acc": 1.0,
+      "teacher_val_acc": 1.0,
+      "val_acc_drop": 0.0
+    },
+    "sun397": {
+      "val_mse": 0.004999917931854725,
+      "max_abs_embed_diff": 0.03858340531587601,
+      "val_embed_cos": 0.9975000619888306,
+      "student_val_acc": 0.890625,
+      "teacher_val_acc": 0.890625,
+      "val_acc_drop": 0.0
+    },
+    "svhn": {
+      "val_mse": 0.004999027121812105,
+      "max_abs_embed_diff": 0.040521323680877686,
+      "val_embed_cos": 0.9975005388259888,
+      "student_val_acc": 0.98046875,
+      "teacher_val_acc": 0.984375,
+      "val_acc_drop": 0.00390625
+    }
+  },
+  "dict_vs_native_writeback_error": {
+    "cars": {
+      "max_abs_embed_diff": 7.7858567237854e-07,
+      "rel_l2_embed_diff": 3.109797546354164e-06
+    },
+    "mnist": {
+      "max_abs_embed_diff": 5.513429641723633e-07,
+      "rel_l2_embed_diff": 1.7438031789402428e-06
+    },
+    "dtd": {
+      "max_abs_embed_diff": 1.1771917343139648e-06,
+      "rel_l2_embed_diff": 3.4123881103200815e-06
+    },
+    "eurosat": {
+      "max_abs_embed_diff": 9.015202522277832e-07,
+      "rel_l2_embed_diff": 2.4610439045837313e-06
+    },
+    "gtsrb": {
+      "max_abs_embed_diff": 7.674098014831543e-07,
+      "rel_l2_embed_diff": 2.3753107964061495e-06
+    },
+    "resisc45": {
+      "max_abs_embed_diff": 6.407499313354492e-07,
+      "rel_l2_embed_diff": 2.1808153026300877e-06
+    },
+    "sun397": {
+      "max_abs_embed_diff": 5.066394805908203e-07,
+      "rel_l2_embed_diff": 1.8722078955642002e-06
+    },
+    "svhn": {
+      "max_abs_embed_diff": 4.3213367462158203e-07,
+      "rel_l2_embed_diff": 1.2979676167010658e-06
+    }
+  },
+  "reuse_summary": {
+    "registered_tasks": [
+      "cars",
+      "mnist",
+      "dtd",
+      "eurosat",
+      "gtsrb",
+      "resisc45",
+      "sun397",
+      "svhn"
+    ],
+    "total_dictionary_primitives_sum_M_l": 271725,
+    "per_layer": {
+      "B1": {
+        "active_dictionary_capacity_M_l": 22334,
+        "shared_by_2_or_more_experts": 1752,
+        "shared_across_all_experts": 0,
+        "shared_fraction_of_dictionary": 0.07845,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B2": {
+        "active_dictionary_capacity_M_l": 21813,
+        "shared_by_2_or_more_experts": 1847,
+        "shared_across_all_experts": 0,
+        "shared_fraction_of_dictionary": 0.08467,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B3": {
+        "active_dictionary_capacity_M_l": 21744,
+        "shared_by_2_or_more_experts": 1741,
+        "shared_across_all_experts": 1,
+        "shared_fraction_of_dictionary": 0.08007,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B4": {
+        "active_dictionary_capacity_M_l": 22812,
+        "shared_by_2_or_more_experts": 1013,
+        "shared_across_all_experts": 2,
+        "shared_fraction_of_dictionary": 0.04441,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B5": {
+        "active_dictionary_capacity_M_l": 21986,
+        "shared_by_2_or_more_experts": 1485,
+        "shared_across_all_experts": 0,
+        "shared_fraction_of_dictionary": 0.06754,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B6": {
+        "active_dictionary_capacity_M_l": 21672,
+        "shared_by_2_or_more_experts": 1796,
+        "shared_across_all_experts": 2,
+        "shared_fraction_of_dictionary": 0.08287,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B7": {
+        "active_dictionary_capacity_M_l": 21446,
+        "shared_by_2_or_more_experts": 2109,
+        "shared_across_all_experts": 4,
+        "shared_fraction_of_dictionary": 0.09834,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B8": {
+        "active_dictionary_capacity_M_l": 21927,
+        "shared_by_2_or_more_experts": 2041,
+        "shared_across_all_experts": 5,
+        "shared_fraction_of_dictionary": 0.09308,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B9": {
+        "active_dictionary_capacity_M_l": 23973,
+        "shared_by_2_or_more_experts": 546,
+        "shared_across_all_experts": 0,
+        "shared_fraction_of_dictionary": 0.02278,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B10": {
+        "active_dictionary_capacity_M_l": 24264,
+        "shared_by_2_or_more_experts": 267,
+        "shared_across_all_experts": 0,
+        "shared_fraction_of_dictionary": 0.011,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B11": {
+        "active_dictionary_capacity_M_l": 24402,
+        "shared_by_2_or_more_experts": 157,
+        "shared_across_all_experts": 0,
+        "shared_fraction_of_dictionary": 0.00643,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      },
+      "B12": {
+        "active_dictionary_capacity_M_l": 23352,
+        "shared_by_2_or_more_experts": 993,
+        "shared_across_all_experts": 0,
+        "shared_fraction_of_dictionary": 0.04252,
+        "per_expert_selected_counts": {
+          "cars": 3072,
+          "mnist": 3072,
+          "dtd": 3072,
+          "eurosat": 3072,
+          "gtsrb": 3072,
+          "resisc45": 3072,
+          "sun397": 3072,
+          "svhn": 3072
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "task": "cars",
+      "entry_eval": {
+        "val_mse": 1.001708438419513e-11,
+        "max_abs_embed_diff": 1.4230608940124512e-06,
+        "val_embed_cos": 1.0,
+        "student_val_acc": 0.9765625,
+        "teacher_val_acc": 0.976562,
+        "val_acc_drop": -4.999999999588667e-07
+      },
+      "accepted_direct_reuse_pairs": 0,
+      "elapsed_s": 1.18
+    },
+    {
+      "task": "mnist",
+      "entry_eval": {
+        "val_mse": 2.876399205625768e-12,
+        "max_abs_embed_diff": 1.0328367352485657e-06,
+        "val_embed_cos": 1.0,
+        "student_val_acc": 0.998046875,
+        "teacher_val_acc": 0.998047,
+        "val_acc_drop": 1.2500000001747225e-07
+      },
+      "num_trials_run": 500,
+      "accepted_direct_reuse_pairs": 4648,
+      "rejected_singleton_trials": 156,
+      "sharing_stop_reason": "trial_budget_reached",
+      "pruned_replaced_temp_slots": {
+        "B1": 744,
+        "B2": 770,
+        "B3": 612,
+        "B4": 359,
+        "B5": 455,
+        "B6": 467,
+        "B7": 520,
+        "B8": 474,
+        "B9": 118,
+        "B10": 24,
+        "B11": 9,
+        "B12": 96
+      },
+      "elapsed_s": 493.85
+    },
+    {
+      "task": "dtd",
+      "entry_eval": {
+        "val_mse": 1.4010556603771818e-11,
+        "max_abs_embed_diff": 2.771615982055664e-06,
+        "val_embed_cos": 1.0,
+        "student_val_acc": 0.98046875,
+        "teacher_val_acc": 0.980469,
+        "val_acc_drop": 2.500000000349445e-07
+      },
+      "num_trials_run": 165,
+      "accepted_direct_reuse_pairs": 764,
+      "rejected_singleton_trials": 70,
+      "sharing_stop_reason": "early_stop_30_consecutive_rejects",
+      "pruned_replaced_temp_slots": {
+        "B1": 58,
+        "B2": 60,
+        "B3": 72,
+        "B4": 75,
+        "B5": 111,
+        "B6": 135,
+        "B7": 119,
+        "B8": 88,
+        "B9": 16,
+        "B10": 16,
+        "B11": 8,
+        "B12": 6
+      },
+      "elapsed_s": 170.78
+    },
+    {
+      "task": "eurosat",
+      "entry_eval": {
+        "val_mse": 5.563160175581228e-12,
+        "max_abs_embed_diff": 2.384185791015625e-06,
+        "val_embed_cos": 1.0,
+        "student_val_acc": 0.998046875,
+        "teacher_val_acc": 0.998047,
+        "val_acc_drop": 1.2500000001747225e-07
+      },
+      "num_trials_run": 310,
+      "accepted_direct_reuse_pairs": 2814,
+      "rejected_singleton_trials": 115,
+      "sharing_stop_reason": "early_stop_30_consecutive_rejects",
+      "pruned_replaced_temp_slots": {
+        "B1": 245,
+        "B2": 327,
+        "B3": 347,
+        "B4": 227,
+        "B5": 331,
+        "B6": 397,
+        "B7": 401,
+        "B8": 275,
+        "B9": 37,
+        "B10": 23,
+        "B11": 14,
+        "B12": 190
+      },
+      "elapsed_s": 320.45
+    },
+    {
+      "task": "gtsrb",
+      "entry_eval": {
+        "val_mse": 5.396875221025388e-12,
+        "max_abs_embed_diff": 1.6540288925170898e-06,
+        "val_embed_cos": 1.0,
+        "student_val_acc": 1.0,
+        "teacher_val_acc": 1.0,
+        "val_acc_drop": 0.0
+      },
+      "num_trials_run": 117,
+      "accepted_direct_reuse_pairs": 2844,
+      "rejected_singleton_trials": 31,
+      "sharing_stop_reason": "early_stop_30_consecutive_rejects",
+      "pruned_replaced_temp_slots": {
+        "B1": 272,
+        "B2": 291,
+        "B3": 417,
+        "B4": 240,
+        "B5": 280,
+        "B6": 357,
+        "B7": 422,
+        "B8": 356,
+        "B9": 97,
+        "B10": 59,
+        "B11": 28,
+        "B12": 25
+      },
+      "elapsed_s": 123.96
+    },
+    {
+      "task": "resisc45",
+      "entry_eval": {
+        "val_mse": 5.359795073045515e-12,
+        "max_abs_embed_diff": 5.081295967102051e-06,
+        "val_embed_cos": 1.0,
+        "student_val_acc": 1.0,
+        "teacher_val_acc": 1.0,
+        "val_acc_drop": 0.0
+      },
+      "num_trials_run": 500,
+      "accepted_direct_reuse_pairs": 2971,
+      "rejected_singleton_trials": 197,
+      "sharing_stop_reason": "trial_budget_reached",
+      "pruned_replaced_temp_slots": {
+        "B1": 75,
+        "B2": 287,
+        "B3": 409,
+        "B4": 265,
+        "B5": 412,
+        "B6": 458,
+        "B7": 428,
+        "B8": 344,
+        "B9": 32,
+        "B10": 15,
+        "B11": 15,
+        "B12": 231
+      },
+      "elapsed_s": 522.81
+    },
+    {
+      "task": "sun397",
+      "entry_eval": {
+        "val_mse": 3.80180305639688e-12,
+        "max_abs_embed_diff": 1.1622905731201172e-06,
+        "val_embed_cos": 1.0,
+        "student_val_acc": 0.890625,
+        "teacher_val_acc": 0.890625,
+        "val_acc_drop": 0.0
+      },
+      "num_trials_run": 414,
+      "accepted_direct_reuse_pairs": 3772,
+      "rejected_singleton_trials": 160,
+      "sharing_stop_reason": "early_stop_30_consecutive_rejects",
+      "pruned_replaced_temp_slots": {
+        "B1": 272,
+        "B2": 404,
+        "B3": 401,
+        "B4": 299,
+        "B5": 501,
+        "B6": 567,
+        "B7": 568,
+        "B8": 328,
+        "B9": 45,
+        "B10": 21,
+        "B11": 11,
+        "B12": 355
+      },
+      "elapsed_s": 428.29
+    },
+    {
+      "task": "svhn",
+      "entry_eval": {
+        "val_mse": 1.8318601843758664e-12,
+        "max_abs_embed_diff": 7.35744833946228e-07,
+        "val_embed_cos": 1.0,
+        "student_val_acc": 0.984375,
+        "teacher_val_acc": 0.984375,
+        "val_acc_drop": 0.0
+      },
+      "num_trials_run": 500,
+      "accepted_direct_reuse_pairs": 5374,
+      "rejected_singleton_trials": 175,
+      "sharing_stop_reason": "trial_budget_reached",
+      "pruned_replaced_temp_slots": {
+        "B1": 576,
+        "B2": 624,
+        "B3": 574,
+        "B4": 299,
+        "B5": 500,
+        "B6": 523,
+        "B7": 672,
+        "B8": 784,
+        "B9": 258,
+        "B10": 154,
+        "B11": 89,
+        "B12": 321
+      },
+      "elapsed_s": 510.56
+    }
+  ]
+}

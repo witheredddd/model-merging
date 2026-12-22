@@ -1,0 +1,51 @@
+{
+  "tasks": [
+    "cars",
+    "mnist",
+    "dtd",
+    "eurosat"
+  ],
+  "k_slots": 2560,
+  "batch_per_task": 16,
+  "total_batch_size": 64,
+  "lr_peak": 1.2e-05,
+  "cal_20step_s": 5.69,
+  "ms_per_step": 284.3,
+  "peak_vram_mib": 8669.7,
+  "val_step0": {
+    "cars": {
+      "kd_loss": 1.246023,
+      "acc": 0.46289
+    },
+    "mnist": {
+      "kd_loss": 1.407822,
+      "acc": 0.86328
+    },
+    "dtd": {
+      "kd_loss": 1.407724,
+      "acc": 0.37305
+    },
+    "eurosat": {
+      "kd_loss": 1.469842,
+      "acc": 0.39062
+    }
+  },
+  "val_step20": {
+    "cars": {
+      "kd_loss": 0.616998,
+      "acc": 0.66602
+    },
+    "mnist": {
+      "kd_loss": 0.330623,
+      "acc": 0.98242
+    },
+    "dtd": {
+      "kd_loss": 0.736326,
+      "acc": 0.55078
+    },
+    "eurosat": {
+      "kd_loss": 0.352119,
+      "acc": 0.96094
+    }
+  }
+}

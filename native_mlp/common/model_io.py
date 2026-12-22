@@ -8,6 +8,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import Dataset
+from PIL import ImageFile
+
+ImageFile.LOAD_TRUNCATED_IMAGES = True
 from transformers import (
     CLIPConfig,
     CLIPImageProcessor,
@@ -34,6 +37,53 @@ TASK_PROMPT_TEMPLATES: Dict[str, Tuple[Callable[[str], str], ...]] = {
         lambda c: f"a photo of my old {c}.",
     ),
     "mnist": (
+        lambda c: f'a photo of the number: "{c}".',
+    ),
+    "dtd": (
+        lambda c: f"a photo of a {c} texture.",
+        lambda c: f"a photo of a {c} pattern.",
+        lambda c: f"a photo of a {c} thing.",
+        lambda c: f"a photo of a {c} object.",
+        lambda c: f"a photo of the {c} texture.",
+        lambda c: f"a photo of the {c} pattern.",
+        lambda c: f"a photo of the {c} thing.",
+        lambda c: f"a photo of the {c} object.",
+    ),
+    "eurosat": (
+        lambda c: f"a centered satellite photo of {c}.",
+        lambda c: f"a centered satellite photo of a {c}.",
+        lambda c: f"a centered satellite photo of the {c}.",
+    ),
+    "gtsrb": (
+        lambda c: f'a zoomed in photo of a "{c}" traffic sign.',
+        lambda c: f'a centered photo of a "{c}" traffic sign.',
+        lambda c: f'a close up photo of a "{c}" traffic sign.',
+    ),
+    "resisc45": (
+        lambda c: f"satellite imagery of {c}.",
+        lambda c: f"aerial imagery of {c}.",
+        lambda c: f"satellite photo of {c}.",
+        lambda c: f"aerial photo of {c}.",
+        lambda c: f"satellite view of {c}.",
+        lambda c: f"aerial view of {c}.",
+        lambda c: f"satellite imagery of a {c}.",
+        lambda c: f"aerial imagery of a {c}.",
+        lambda c: f"satellite photo of a {c}.",
+        lambda c: f"aerial photo of a {c}.",
+        lambda c: f"satellite view of a {c}.",
+        lambda c: f"aerial view of a {c}.",
+        lambda c: f"satellite imagery of the {c}.",
+        lambda c: f"aerial imagery of the {c}.",
+        lambda c: f"satellite photo of the {c}.",
+        lambda c: f"aerial photo of the {c}.",
+        lambda c: f"satellite view of the {c}.",
+        lambda c: f"aerial view of the {c}.",
+    ),
+    "sun397": (
+        lambda c: f"a photo of a {c}.",
+        lambda c: f"a photo of the {c}.",
+    ),
+    "svhn": (
         lambda c: f'a photo of the number: "{c}".',
     ),
 }
@@ -446,6 +496,9 @@ class TorchvisionCLIPDataset(Dataset):
         return len(self.tv_ds)
 
     def __getitem__(self, idx: int) -> Tuple[torch.Tensor, int]:
+        from PIL import ImageFile
+
+        ImageFile.LOAD_TRUNCATED_IMAGES = True
         pil_img, label = self.tv_ds[int(idx)]
         if hasattr(pil_img, "convert"):
             pil_img = pil_img.convert("RGB")
@@ -453,12 +506,120 @@ class TorchvisionCLIPDataset(Dataset):
         return pixel_values, int(label)
 
 
+GTSRB_CLASS_NAMES: List[str] = [
+    "red and white circle 20 kph speed limit",
+    "red and white circle 30 kph speed limit",
+    "red and white circle 50 kph speed limit",
+    "red and white circle 60 kph speed limit",
+    "red and white circle 70 kph speed limit",
+    "red and white circle 80 kph speed limit",
+    "end / de-restriction of 80 kph speed limit",
+    "red and white circle 100 kph speed limit",
+    "red and white circle 120 kph speed limit",
+    "red and white circle red car and black car no passing",
+    "red and white circle red truck and black car no passing",
+    "red and white triangle road intersection warning",
+    "white and yellow diamond priority road",
+    "red and white upside down triangle yield right-of-way",
+    "stop",
+    "empty red and white circle",
+    "red and white circle no truck entry",
+    "red circle with white horizonal stripe no entry",
+    "red and white triangle with exclamation mark warning",
+    "red and white triangle with black left curve approaching warning",
+    "red and white triangle with black right curve approaching warning",
+    "red and white triangle with black double curve approaching warning",
+    "red and white triangle rough / bumpy road warning",
+    "red and white triangle car skidding / slipping warning",
+    "red and white triangle with merging / narrow lanes warning",
+    "red and white triangle with person digging / construction / road work warning",
+    "red and white triangle with traffic light approaching warning",
+    "red and white triangle with person walking warning",
+    "red and white triangle with child and person walking warning",
+    "red and white triangle with bicyle warning",
+    "red and white triangle with snowflake / ice warning",
+    "red and white triangle with deer warning",
+    "white circle with gray strike bar no speed limit",
+    "blue circle with white right turn arrow mandatory",
+    "blue circle with white left turn arrow mandatory",
+    "blue circle with white forward arrow mandatory",
+    "blue circle with white forward or right turn arrow mandatory",
+    "blue circle with white forward or left turn arrow mandatory",
+    "blue circle with white keep right arrow mandatory",
+    "blue circle with white keep left arrow mandatory",
+    "blue circle with white arrows indicating a traffic circle",
+    "white circle with gray strike bar indicating no passing for cars has ended",
+    "white circle with gray strike bar indicating no passing for trucks has ended",
+]
+
+
+class SampleListDataset(Dataset):
+    """Lightweight (image_path, label) dataset returning `(PIL.Image, int)` when `image_processor` is None."""
+
+    def __init__(self, samples: Sequence[Tuple[str, int]], image_processor: CLIPImageProcessor | None = None) -> None:
+        self.samples = list(samples)
+        self.image_processor = image_processor
+
+    def __len__(self) -> int:
+        return len(self.samples)
+
+    def __getitem__(self, idx: int) -> Tuple[Any, int]:
+        from PIL import Image, ImageFile
+
+        ImageFile.LOAD_TRUNCATED_IMAGES = True
+        path, label = self.samples[int(idx)]
+        img = Image.open(path).convert("RGB")
+        if self.image_processor is None:
+            return img, int(label)
+        px = self.image_processor(images=img, return_tensors="pt")["pixel_values"].squeeze(0)
+        return px, int(label)
+
+
+def load_gtsrb_raw_samples(split: str) -> Tuple[List[Tuple[str, int]], List[str]]:
+    import csv
+    import os
+    from torchvision.datasets.folder import make_dataset
+
+    base = LOCAL_DATASETS_ROOT / "gtsrb"
+    if split == "train":
+        tr_dir = base / "GTSRB" / "Training"
+        cls_dirs = sorted(e.name for e in os.scandir(tr_dir) if e.is_dir())
+        samples = make_dataset(str(tr_dir), extensions=(".ppm",), class_to_idx={c: i for i, c in enumerate(cls_dirs)})
+    else:
+        te_dir = base / "GTSRB" / "Final_Test" / "Images"
+        with open(base / "GT-final_test.csv", encoding="utf-8") as f:
+            samples = [
+                (str(te_dir / row["Filename"]), int(row["ClassId"]))
+                for row in csv.DictReader(f, delimiter=";", skipinitialspace=True)
+            ]
+    return samples, list(GTSRB_CLASS_NAMES)
+
+
+def load_resisc45_raw_samples(split: str) -> Tuple[List[Tuple[str, int]], List[str]]:
+    import os
+    from torchvision.datasets import ImageFolder
+
+    base = LOCAL_DATASETS_ROOT / "resisc45"
+    full = ImageFolder(root=str(base / "NWPU-RESISC45"))
+    with open(base / f"resisc45-{split}.txt", encoding="utf-8") as f:
+        valid_fns = {ln.strip() for ln in f if ln.strip()}
+    samples = [(p, int(lbl)) for p, lbl in full.samples if os.path.basename(p) in valid_fns]
+    class_names = [c.replace("_", " ") for c in full.classes]
+    return samples, class_names
+
+
+def load_resisc45_val_split(image_processor: CLIPImageProcessor) -> TorchvisionCLIPDataset:
+    """Loads official RESISC45 validation split (6,300 images, zero overlap with train or test)."""
+    samples, _ = load_resisc45_raw_samples("val")
+    return TorchvisionCLIPDataset(SampleListDataset(samples, None), image_processor)
+
+
 def load_hf_task_splits(
     task: str,
     cfg: UnifiedExperimentConfig,
     image_processor: CLIPImageProcessor,
 ) -> Tuple[Dataset, Dataset, List[str]]:
-    """Loads train & test splits and canonical class names for `cars` or `mnist` (local torchvision first)."""
+    """Loads train & test splits and canonical class names for all 8 tasks (local datasets first)."""
     if task == "cars" and (LOCAL_DATASETS_ROOT / "stanford_cars").exists():
         from torchvision.datasets import StanfordCars
 
@@ -476,6 +637,96 @@ def load_hf_task_splits(
 
         train_tv = MNIST(root=str(LOCAL_DATASETS_ROOT), train=True, download=False)
         test_tv = MNIST(root=str(LOCAL_DATASETS_ROOT), train=False, download=False)
+        class_names = [str(i) for i in range(10)]
+        return (
+            TorchvisionCLIPDataset(train_tv, image_processor),
+            TorchvisionCLIPDataset(test_tv, image_processor),
+            class_names,
+        )
+
+    if task == "dtd" and (LOCAL_DATASETS_ROOT / "dtd" / "train").exists():
+        from torchvision.datasets import ImageFolder
+
+        train_tv = ImageFolder(root=str(LOCAL_DATASETS_ROOT / "dtd" / "train"))
+        test_tv = ImageFolder(root=str(LOCAL_DATASETS_ROOT / "dtd" / "val"))
+        idx_to_class = {v: k for k, v in train_tv.class_to_idx.items()}
+        class_names = [idx_to_class[i].replace("_", " ") for i in range(len(idx_to_class))]
+        return (
+            TorchvisionCLIPDataset(train_tv, image_processor),
+            TorchvisionCLIPDataset(test_tv, image_processor),
+            class_names,
+        )
+
+    if task == "eurosat" and (LOCAL_DATASETS_ROOT / "EuroSAT_splits" / "train").exists():
+        import re
+        from torchvision.datasets import ImageFolder
+
+        def _prettify_eurosat(cname: str) -> str:
+            parts = re.findall(r"[A-Z](?:[a-z]+|[A-Z]*(?=[A-Z]|$))", cname)
+            out = " ".join(p.lower() for p in parts)
+            return out + " area" if out.endswith("al") else out
+
+        ours_to_openai = {
+            "annual crop": "annual crop land",
+            "forest": "forest",
+            "herbaceous vegetation": "brushland or shrubland",
+            "highway": "highway or road",
+            "industrial area": "industrial buildings or commercial buildings",
+            "pasture": "pasture land",
+            "permanent crop": "permanent crop land",
+            "residential area": "residential buildings or homes or apartments",
+            "river": "river",
+            "sea lake": "lake or sea",
+        }
+        train_tv = ImageFolder(root=str(LOCAL_DATASETS_ROOT / "EuroSAT_splits" / "train"))
+        test_tv = ImageFolder(root=str(LOCAL_DATASETS_ROOT / "EuroSAT_splits" / "test"))
+        idx_to_class = {v: k for k, v in train_tv.class_to_idx.items()}
+        class_names = [
+            ours_to_openai[_prettify_eurosat(idx_to_class[i].replace("_", " "))]
+            for i in range(len(idx_to_class))
+        ]
+        return (
+            TorchvisionCLIPDataset(train_tv, image_processor),
+            TorchvisionCLIPDataset(test_tv, image_processor),
+            class_names,
+        )
+
+    if task == "gtsrb" and (LOCAL_DATASETS_ROOT / "gtsrb" / "GTSRB" / "Training").exists():
+        tr_s, cnames = load_gtsrb_raw_samples("train")
+        te_s, _ = load_gtsrb_raw_samples("test")
+        return (
+            SampleListDataset(tr_s, image_processor),
+            SampleListDataset(te_s, image_processor),
+            cnames,
+        )
+
+    if task == "resisc45" and (LOCAL_DATASETS_ROOT / "resisc45" / "NWPU-RESISC45").exists():
+        tr_s, cnames = load_resisc45_raw_samples("train")
+        te_s, _ = load_resisc45_raw_samples("test")
+        return (
+            SampleListDataset(tr_s, image_processor),
+            SampleListDataset(te_s, image_processor),
+            cnames,
+        )
+
+    if task == "sun397" and (LOCAL_DATASETS_ROOT / "sun397" / "train").exists():
+        from torchvision.datasets import ImageFolder
+
+        train_tv = ImageFolder(root=str(LOCAL_DATASETS_ROOT / "sun397" / "train"))
+        test_tv = ImageFolder(root=str(LOCAL_DATASETS_ROOT / "sun397" / "val"))
+        idx_to_class = {v: k for k, v in train_tv.class_to_idx.items()}
+        class_names = [idx_to_class[i][2:].replace("_", " ") for i in range(len(idx_to_class))]
+        return (
+            TorchvisionCLIPDataset(train_tv, image_processor),
+            TorchvisionCLIPDataset(test_tv, image_processor),
+            class_names,
+        )
+
+    if task == "svhn" and (LOCAL_DATASETS_ROOT / "svhn" / "train_32x32.mat").exists():
+        from torchvision.datasets import SVHN
+
+        train_tv = SVHN(root=str(LOCAL_DATASETS_ROOT / "svhn"), split="train", download=False)
+        test_tv = SVHN(root=str(LOCAL_DATASETS_ROOT / "svhn"), split="test", download=False)
         class_names = [str(i) for i in range(10)]
         return (
             TorchvisionCLIPDataset(train_tv, image_processor),

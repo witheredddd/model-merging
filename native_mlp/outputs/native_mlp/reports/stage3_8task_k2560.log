@@ -1,0 +1,346 @@
+[prep-8t] promoted Cars E2 -> /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/mlp_only_cars_e2_vision (old mlp_only_cars_vision preserved untouched)
+/root/miniconda3/lib/python3.12/site-packages/transformers/configuration_utils.py:1281: FutureWarning: The `from_text_vision_configs` method is deprecated and will be removed in v4.60 of Transformers. Please instantiate the config class directly with `MyConfig(text_config=text_config, vision_config=vision_config, **kwargs)` instead.
+  warnings.warn(
+[prep-8t-heads] loaded local CLIPTokenizer from /root/autodl-tmp/native_mlp/hf_cache
+[prep-8t-heads] saved gtsrb_zeroshot_head.pt (43 classes)
+[prep-8t-heads] saved resisc45_zeroshot_head.pt (45 classes)
+[prep-8t-heads] saved sun397_zeroshot_head.pt (397 classes)
+[prep-8t-heads] saved svhn_zeroshot_head.pt (10 classes)
+[prep-8t-load] gtsrb: train=23976 PIL, val=(2664, 3, 224, 224) in 16.8s
+
+[prep-8t-exp] START 'gtsrb': hflip=False scale=(0.85, 1.0) steps=2400 val0=0.40766 (ce=2.1929)
+  [gtsrb] step  200/2400 lr=1.00e-05 tr=0.4819 val_acc=0.99212 val_ce=0.0441 (best=0.0441@200) *
+  [gtsrb] step  400/2400 lr=9.80e-06 tr=0.0210 val_acc=0.99925 val_ce=0.0076 (best=0.0076@400) *
+  [gtsrb] step  600/2400 lr=9.21e-06 tr=0.0058 val_acc=0.99812 val_ce=0.0111 (best=0.0076@400)
+  [gtsrb] step  800/2400 lr=8.28e-06 tr=0.0043 val_acc=0.99775 val_ce=0.0107 (best=0.0076@400)
+  [gtsrb] step 1000/2400 lr=7.08e-06 tr=0.0024 val_acc=0.99887 val_ce=0.0134 (best=0.0076@400)
+  [gtsrb] step 1200/2400 lr=5.72e-06 tr=0.0019 val_acc=0.99925 val_ce=0.0065 (best=0.0065@1200) *
+  [gtsrb] step 1400/2400 lr=4.30e-06 tr=0.0020 val_acc=0.99962 val_ce=0.0044 (best=0.0044@1400) *
+  [gtsrb] step 1600/2400 lr=2.93e-06 tr=0.0016 val_acc=0.99962 val_ce=0.0044 (best=0.0044@1400)
+  [gtsrb] step 1800/2400 lr=1.73e-06 tr=0.0016 val_acc=0.99962 val_ce=0.0043 (best=0.0043@1800) *
+  [gtsrb] step 2000/2400 lr=7.98e-07 tr=0.0015 val_acc=0.99962 val_ce=0.0039 (best=0.0039@2000) *
+  [gtsrb] step 2200/2400 lr=2.05e-07 tr=0.0015 val_acc=0.99962 val_ce=0.0039 (best=0.0039@2200) *
+  [gtsrb] step 2400/2400 lr=5.10e-12 tr=0.0015 val_acc=0.99962 val_ce=0.0039 (best=0.0039@2200)
+[prep-8t-exp] DONE 'gtsrb': sel@2200 val=0.99962 TEST_ACC=0.99058 (ce=0.0410) nonMLP_id=True (790.4s)
+[prep-8t-load] resisc45: train=18900 PIL, val=(2000, 3, 224, 224) in 24.9s
+
+[prep-8t-exp] START 'resisc45': hflip=True scale=(0.8, 1.0) steps=2400 val0=0.66250 (ce=1.1032)
+  [resisc45] step  200/2400 lr=1.00e-05 tr=0.4393 val_acc=0.92550 val_ce=0.2412 (best=0.2412@200) *
+  [resisc45] step  400/2400 lr=9.80e-06 tr=0.1583 val_acc=0.94950 val_ce=0.1505 (best=0.1505@400) *
+  [resisc45] step  600/2400 lr=9.21e-06 tr=0.0870 val_acc=0.95400 val_ce=0.1609 (best=0.1505@400)
+  [resisc45] step  800/2400 lr=8.28e-06 tr=0.0507 val_acc=0.95200 val_ce=0.1564 (best=0.1505@400)
+  [resisc45] step 1000/2400 lr=7.08e-06 tr=0.0334 val_acc=0.96050 val_ce=0.1369 (best=0.1369@1000) *
+  [resisc45] step 1200/2400 lr=5.72e-06 tr=0.0189 val_acc=0.95800 val_ce=0.1404 (best=0.1369@1000)
+  [resisc45] step 1400/2400 lr=4.30e-06 tr=0.0104 val_acc=0.96200 val_ce=0.1433 (best=0.1369@1000)
+  [resisc45] step 1600/2400 lr=2.93e-06 tr=0.0048 val_acc=0.96200 val_ce=0.1290 (best=0.1290@1600) *
+  [resisc45] step 1800/2400 lr=1.73e-06 tr=0.0026 val_acc=0.97100 val_ce=0.1212 (best=0.1212@1800) *
+  [resisc45] step 2000/2400 lr=7.98e-07 tr=0.0013 val_acc=0.96750 val_ce=0.1196 (best=0.1196@2000) *
+  [resisc45] step 2200/2400 lr=2.05e-07 tr=0.0014 val_acc=0.96900 val_ce=0.1199 (best=0.1196@2000)
+  [resisc45] step 2400/2400 lr=5.10e-12 tr=0.0005 val_acc=0.96750 val_ce=0.1199 (best=0.1196@2000)
+[prep-8t-exp] DONE 'resisc45': sel@2000 val=0.96750 TEST_ACC=0.96921 (ce=0.1212) nonMLP_id=True (793.8s)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/prepare_8tasks.py", line 720, in <module>
+    main()
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/prepare_8tasks.py", line 714, in main
+    train_new4_mlp_experts(cfg, device, resume=args.resume, seed=42)
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/prepare_8tasks.py", line 314, in train_new4_mlp_experts
+    trn_pil, val_px, val_lb = _load_pil_train_val_for_task(task, bundle.image_processor, seed=seed)
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/native_mlp/stage3_ot_ec_merge/prepare_8tasks.py", line 276, in _load_pil_train_val_for_task
+    im = Image.open(ds.samples[idx][0]).convert("RGB"); im.load()
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/miniconda3/lib/python3.12/site-packages/PIL/Image.py", line 993, in convert
+    self.load()
+  File "/root/miniconda3/lib/python3.12/site-packages/PIL/ImageFile.py", line 297, in load
+    raise OSError(msg)
+OSError: image file is truncated (29 bytes not processed)
+=== RESUMING AFTER TRUNCATED JPEG FIX (SUN397 -> SVHN -> DICT -> 8TASK EC) ===
+[prep-8t] found existing mlp_only_cars_e2_vision
+[prep-8t-heads] all heads exist for ['cars', 'mnist', 'dtd', 'eurosat', 'gtsrb', 'resisc45', 'sun397', 'svhn']
+[prep-8t-exp] resuming existing 'gtsrb' (test_acc=0.99058)
+[prep-8t-exp] resuming existing 'resisc45' (test_acc=0.96921)
+bash: line 1: 56802 Killed                  /root/miniconda3/bin/python -m native_mlp.stage3_ot_ec_merge.prepare_8tasks --resume
+=== RESUMING WITH STREAMING SUN397 LOADER (SUN397 -> SVHN -> DICT -> 8TASK EC) ===
+[prep-8t] found existing mlp_only_cars_e2_vision
+[prep-8t-heads] all heads exist for ['cars', 'mnist', 'dtd', 'eurosat', 'gtsrb', 'resisc45', 'sun397', 'svhn']
+[prep-8t-exp] resuming existing 'gtsrb' (test_acc=0.99058)
+[prep-8t-exp] resuming existing 'resisc45' (test_acc=0.96921)
+[prep-8t-load] sun397: train=17865 streaming paths, val=(1985, 3, 224, 224) in 79.6s
+
+[prep-8t-exp] START 'sun397': hflip=True scale=(0.8, 1.0) steps=2800 val0=0.66348 (ce=1.2346)
+  [sun397] step  200/2800 lr=8.00e-06 tr=0.9309 val_acc=0.74610 val_ce=0.8536 (best=0.8536@200) *
+  [sun397] step  400/2800 lr=9.92e-06 tr=0.5779 val_acc=0.76373 val_ce=0.8085 (best=0.8085@400) *
+  [sun397] step  600/2800 lr=9.54e-06 tr=0.2900 val_acc=0.77481 val_ce=0.8225 (best=0.8085@400)
+  [sun397] step  800/2800 lr=8.90e-06 tr=0.1463 val_acc=0.77078 val_ce=0.8630 (best=0.8085@400)
+  [sun397] step 1000/2800 lr=8.02e-06 tr=0.0729 val_acc=0.77632 val_ce=0.8760 (best=0.8085@400)
+  [sun397] step 1200/2800 lr=6.95e-06 tr=0.0400 val_acc=0.77179 val_ce=0.8959 (best=0.8085@400)
+  [sun397] step 1400/2800 lr=5.77e-06 tr=0.0221 val_acc=0.77783 val_ce=0.8777 (best=0.8085@400)
+  [sun397] step 1600/2800 lr=4.54e-06 tr=0.0108 val_acc=0.78186 val_ce=0.9258 (best=0.8085@400)
+  [sun397] step 1800/2800 lr=3.34e-06 tr=0.0068 val_acc=0.78589 val_ce=0.9300 (best=0.8085@400)
+  [sun397] step 2000/2800 lr=2.24e-06 tr=0.0043 val_acc=0.78690 val_ce=0.9329 (best=0.8085@400)
+  [sun397] step 2200/2800 lr=1.31e-06 tr=0.0028 val_acc=0.78589 val_ce=0.9459 (best=0.8085@400)
+  [sun397] step 2400/2800 lr=5.98e-07 tr=0.0023 val_acc=0.78892 val_ce=0.9512 (best=0.8085@400)
+  [sun397] step 2600/2800 lr=1.53e-07 tr=0.0023 val_acc=0.78791 val_ce=0.9487 (best=0.8085@400)
+  [sun397] step 2800/2800 lr=3.79e-12 tr=0.0021 val_acc=0.78741 val_ce=0.9488 (best=0.8085@400)
+[prep-8t-exp] DONE 'sun397': sel@400 val=0.76373 TEST_ACC=0.76640 (ce=0.8156) nonMLP_id=True (1809.1s)
+[prep-8t-load] svhn: train=68257 PIL (in-RAM 32x32), val=(5000, 3, 224, 224) in 24.1s
+
+[prep-8t-exp] START 'svhn': hflip=False scale=(0.9, 1.0) steps=2800 val0=0.43460 (ce=1.8503)
+  [svhn] step  200/2800 lr=8.00e-06 tr=0.6257 val_acc=0.90760 val_ce=0.3622 (best=0.3622@200) *
+  [svhn] step  400/2800 lr=9.92e-06 tr=0.2660 val_acc=0.93200 val_ce=0.2728 (best=0.2728@400) *
+  [svhn] step  600/2800 lr=9.54e-06 tr=0.2051 val_acc=0.94900 val_ce=0.2064 (best=0.2064@600) *
+  [svhn] step  800/2800 lr=8.90e-06 tr=0.1730 val_acc=0.95420 val_ce=0.1918 (best=0.1918@800) *
+  [svhn] step 1000/2800 lr=8.02e-06 tr=0.1632 val_acc=0.95600 val_ce=0.1817 (best=0.1817@1000) *
+  [svhn] step 1200/2800 lr=6.95e-06 tr=0.1367 val_acc=0.95360 val_ce=0.1905 (best=0.1817@1000)
+  [svhn] step 1400/2800 lr=5.77e-06 tr=0.1201 val_acc=0.95780 val_ce=0.1809 (best=0.1809@1400) *
+  [svhn] step 1600/2800 lr=4.54e-06 tr=0.1235 val_acc=0.96040 val_ce=0.1669 (best=0.1669@1600) *
+  [svhn] step 1800/2800 lr=3.34e-06 tr=0.0894 val_acc=0.96260 val_ce=0.1712 (best=0.1669@1600)
+  [svhn] step 2000/2800 lr=2.24e-06 tr=0.0884 val_acc=0.96400 val_ce=0.1755 (best=0.1669@1600)
+  [svhn] step 2200/2800 lr=1.31e-06 tr=0.0787 val_acc=0.96280 val_ce=0.1760 (best=0.1669@1600)
+  [svhn] step 2400/2800 lr=5.98e-07 tr=0.0660 val_acc=0.96460 val_ce=0.1790 (best=0.1669@1600)
+  [svhn] step 2600/2800 lr=1.53e-07 tr=0.0650 val_acc=0.96500 val_ce=0.1764 (best=0.1669@1600)
+  [svhn] step 2800/2800 lr=3.79e-12 tr=0.0587 val_acc=0.96520 val_ce=0.1755 (best=0.1669@1600)
+[prep-8t-exp] DONE 'svhn': sel@1600 val=0.96040 TEST_ACC=0.97534 (ce=0.1087) nonMLP_id=True (1030.0s)
+[prep-8t-cache] built 'cars' (51.5s) tr_acc=0.9805 va_acc=0.9766
+[prep-8t-cache] built 'mnist' (15.1s) tr_acc=1.0000 va_acc=0.9980
+[prep-8t-cache] built 'dtd' (32.1s) tr_acc=0.9785 va_acc=0.9805
+[prep-8t-cache] built 'eurosat' (16.4s) tr_acc=1.0000 va_acc=0.9980
+[prep-8t-cache] built 'gtsrb' (15.6s) tr_acc=1.0000 va_acc=1.0000
+[prep-8t-cache] built 'resisc45' (17.8s) tr_acc=1.0000 va_acc=1.0000
+[prep-8t-cache] built 'sun397' (126.4s) tr_acc=0.9004 va_acc=0.8906
+[prep-8t-cache] built 'svhn' (16.2s) tr_acc=0.9814 va_acc=0.9844
+[prep-8t-dict] appended 'cars': raw=36864 active=36864 val_mse=0.000000 val_acc=0.97656
+[prep-8t-dict] appended 'mnist': raw=73728 active=73728 val_mse=0.000000 val_acc=0.99805
+[prep-8t-dict] DONE 'mnist' (493.8s): stop=trial_budget_reached trials=500 direct=4648 rejected=156 pruned={'B1': 744, 'B2': 770, 'B3': 612, 'B4': 359, 'B5': 455, 'B6': 467, 'B7': 520, 'B8': 474, 'B9': 118, 'B10': 24, 'B11': 9, 'B12': 96} active=69080/73728
+[prep-8t-dict] appended 'dtd': raw=110592 active=105944 val_mse=0.000000 val_acc=0.98047
+[prep-8t-dict] DONE 'dtd' (170.8s): stop=early_stop_30_consecutive_rejects trials=165 direct=764 rejected=70 pruned={'B1': 58, 'B2': 60, 'B3': 72, 'B4': 75, 'B5': 111, 'B6': 135, 'B7': 119, 'B8': 88, 'B9': 16, 'B10': 16, 'B11': 8, 'B12': 6} active=105180/110592
+[prep-8t-dict] appended 'eurosat': raw=147456 active=142044 val_mse=0.000000 val_acc=0.99805
+[prep-8t-dict] DONE 'eurosat' (320.5s): stop=early_stop_30_consecutive_rejects trials=310 direct=2814 rejected=115 pruned={'B1': 245, 'B2': 327, 'B3': 347, 'B4': 227, 'B5': 331, 'B6': 397, 'B7': 401, 'B8': 275, 'B9': 37, 'B10': 23, 'B11': 14, 'B12': 190} active=139230/147456
+[prep-8t-dict] appended 'gtsrb': raw=184320 active=176094 val_mse=0.000000 val_acc=1.00000
+[prep-8t-dict] DONE 'gtsrb' (124.0s): stop=early_stop_30_consecutive_rejects trials=117 direct=2844 rejected=31 pruned={'B1': 272, 'B2': 291, 'B3': 417, 'B4': 240, 'B5': 280, 'B6': 357, 'B7': 422, 'B8': 356, 'B9': 97, 'B10': 59, 'B11': 28, 'B12': 25} active=173250/184320
+[prep-8t-dict] appended 'resisc45': raw=221184 active=210114 val_mse=0.000000 val_acc=1.00000
+[prep-8t-dict] DONE 'resisc45' (522.8s): stop=trial_budget_reached trials=500 direct=2971 rejected=197 pruned={'B1': 75, 'B2': 287, 'B3': 409, 'B4': 265, 'B5': 412, 'B6': 458, 'B7': 428, 'B8': 344, 'B9': 32, 'B10': 15, 'B11': 15, 'B12': 231} active=207143/221184
+[prep-8t-dict] appended 'sun397': raw=258048 active=244007 val_mse=0.000000 val_acc=0.89062
+[prep-8t-dict] DONE 'sun397' (428.3s): stop=early_stop_30_consecutive_rejects trials=414 direct=3772 rejected=160 pruned={'B1': 272, 'B2': 404, 'B3': 401, 'B4': 299, 'B5': 501, 'B6': 567, 'B7': 568, 'B8': 328, 'B9': 45, 'B10': 21, 'B11': 11, 'B12': 355} active=240235/258048
+[prep-8t-dict] appended 'svhn': raw=294912 active=277099 val_mse=0.000000 val_acc=0.98438
+[prep-8t-dict] DONE 'svhn' (510.6s): stop=trial_budget_reached trials=500 direct=5374 rejected=175 pruned={'B1': 576, 'B2': 624, 'B3': 574, 'B4': 299, 'B5': 500, 'B6': 523, 'B7': 672, 'B8': 784, 'B9': 258, 'B10': 154, 'B11': 89, 'B12': 321} active=271725/294912
+[prep-8t-dict] SAVED /root/autodl-tmp/native_mlp/outputs/native_mlp/checkpoints/shared_dictionary_8tasks.pt | active=271725/294912 (2873.2s)
+[DONE:prepare_8tasks] total elapsed=5719.9s
+[stage1-8t-cap] cars     / train_ctx: 128 images (all 12 layers, in-place)
+[stage1-8t-cap] cars     / train_qry: 64 images (all 12 layers, in-place)
+[stage1-8t-cap] cars     / val_ctx  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] cars     / val_qry  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] mnist    / train_ctx: 128 images (all 12 layers, in-place)
+[stage1-8t-cap] mnist    / train_qry: 64 images (all 12 layers, in-place)
+[stage1-8t-cap] mnist    / val_ctx  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] mnist    / val_qry  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] dtd      / train_ctx: 128 images (all 12 layers, in-place)
+[stage1-8t-cap] dtd      / train_qry: 64 images (all 12 layers, in-place)
+[stage1-8t-cap] dtd      / val_ctx  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] dtd      / val_qry  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] eurosat  / train_ctx: 128 images (all 12 layers, in-place)
+[stage1-8t-cap] eurosat  / train_qry: 64 images (all 12 layers, in-place)
+[stage1-8t-cap] eurosat  / val_ctx  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] eurosat  / val_qry  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] gtsrb    / train_ctx: 128 images (all 12 layers, in-place)
+[stage1-8t-cap] gtsrb    / train_qry: 64 images (all 12 layers, in-place)
+[stage1-8t-cap] gtsrb    / val_ctx  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] gtsrb    / val_qry  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] resisc45 / train_ctx: 128 images (all 12 layers, in-place)
+[stage1-8t-cap] resisc45 / train_qry: 64 images (all 12 layers, in-place)
+[stage1-8t-cap] resisc45 / val_ctx  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] resisc45 / val_qry  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] sun397   / train_ctx: 128 images (all 12 layers, in-place)
+[stage1-8t-cap] sun397   / train_qry: 64 images (all 12 layers, in-place)
+[stage1-8t-cap] sun397   / val_ctx  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] sun397   / val_qry  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] svhn     / train_ctx: 128 images (all 12 layers, in-place)
+[stage1-8t-cap] svhn     / train_qry: 64 images (all 12 layers, in-place)
+[stage1-8t-cap] svhn     / val_ctx  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] svhn     / val_qry  : 64 images (all 12 layers, in-place)
+[stage1-8t-cap] DONE all 12 layers + 12 physical oracles in 31.6s (test_ds untouched, low-RAM FP32!)
+[stage1-4t] B01: N=22334 ep=40/40 val_loss=0.3254->0.1971 sp=+0.140->+0.251 PR=59.3 twin_1nn=0.98 (prep=120.1s diag=0.68s)
+[stage1-4t] B02: N=21813 ep=40/40 val_loss=0.3496->0.2262 sp=+0.178->+0.322 PR=61.6 twin_1nn=0.9972 (prep=118.1s diag=0.68s)
+[stage1-4t] B03: N=21744 ep=40/40 val_loss=0.3687->0.2615 sp=+0.149->+0.260 PR=61.4 twin_1nn=0.9902 (prep=113.7s diag=0.67s)
+[stage1-4t] B04: N=22812 ep=40/40 val_loss=0.3676->0.2544 sp=+0.119->+0.183 PR=61.1 twin_1nn=0.9881 (prep=121.1s diag=0.73s)
+[stage1-4t] B05: N=21986 ep=40/40 val_loss=0.5016->0.3871 sp=+0.114->+0.183 PR=61.6 twin_1nn=0.9884 (prep=120.5s diag=0.67s)
+[stage1-4t] B06: N=21672 ep=40/40 val_loss=0.4747->0.3681 sp=+0.136->+0.210 PR=61.4 twin_1nn=0.988 (prep=119.9s diag=0.66s)
+[stage1-4t] B07: N=21446 ep=40/40 val_loss=0.4916->0.3784 sp=+0.145->+0.226 PR=61.7 twin_1nn=0.9895 (prep=120.4s diag=0.62s)
+[stage1-4t] B08: N=21927 ep=40/40 val_loss=0.5405->0.4048 sp=+0.132->+0.228 PR=61.9 twin_1nn=0.9903 (prep=120.1s diag=0.68s)
+[stage1-4t] B09: N=23973 ep=40/40 val_loss=0.4122->0.2840 sp=+0.147->+0.247 PR=61.7 twin_1nn=0.9911 (prep=121.2s diag=0.79s)
+[stage1-4t] B10: N=24264 ep=40/40 val_loss=0.3918->0.2599 sp=+0.117->+0.201 PR=61.8 twin_1nn=0.9919 (prep=120.0s diag=0.80s)
+[stage1-4t] B11: N=24402 ep=40/40 val_loss=0.4712->0.3243 sp=+0.134->+0.208 PR=61.8 twin_1nn=0.9947 (prep=120.8s diag=0.81s)
+[stage1-4t] B12: N=23352 ep=40/40 val_loss=0.4202->0.2382 sp=+0.194->+0.468 PR=59.1 twin_1nn=0.9957 (prep=119.5s diag=0.74s)
+[prep-8t-cache] loaded fresh cache for 'cars' (val_acc=0.97656)
+[prep-8t-cache] loaded fresh cache for 'mnist' (val_acc=0.99805)
+[prep-8t-cache] loaded fresh cache for 'dtd' (val_acc=0.98047)
+[prep-8t-cache] loaded fresh cache for 'eurosat' (val_acc=0.99805)
+[prep-8t-cache] loaded fresh cache for 'gtsrb' (val_acc=1.00000)
+[prep-8t-cache] loaded fresh cache for 'resisc45' (val_acc=1.00000)
+[prep-8t-cache] loaded fresh cache for 'sun397' (val_acc=0.89062)
+[prep-8t-cache] loaded fresh cache for 'svhn' (val_acc=0.98438)
+[stage2-8t] homologous pre-reduction (12 layers -> 3,072 each) done in 40.5s
+[seed-8t] built S0_Bal       (dir=0) in 8.6s
+[seed-8t] built S1_cars      (dir=1) in 8.6s
+[seed-8t] built S2_mnist     (dir=2) in 8.7s
+[seed-8t] built S3_dtd       (dir=3) in 8.7s
+[seed-8t] built S4_eurosat   (dir=4) in 8.5s
+[seed-8t] built S5_gtsrb     (dir=5) in 8.6s
+[seed-8t] built S6_resisc45  (dir=6) in 8.8s
+[seed-8t] built S7_sun397    (dir=7) in 8.6s
+[seed-8t] built S8_svhn      (dir=8) in 8.6s
+[budget-8t] 282.9 ms/step VRAM=17767.1 MiB
+  cars    : val_loss 1.0433 -> 0.7475 | acc 0.6016 -> 0.6152
+  mnist   : val_loss 1.3125 -> 0.4272 | acc 0.8984 -> 0.9688
+  dtd     : val_loss 1.2288 -> 0.8556 | acc 0.4707 -> 0.5059
+  eurosat : val_loss 1.2936 -> 0.4996 | acc 0.5938 -> 0.9141
+  gtsrb   : val_loss 1.5028 -> 1.0068 | acc 0.5898 -> 0.7363
+  resisc45: val_loss 1.1173 -> 0.6479 | acc 0.6797 -> 0.7676
+  sun397  : val_loss 0.5020 -> 0.3811 | acc 0.6211 -> 0.6152
+  svhn    : val_loss 1.3622 -> 0.5319 | acc 0.6758 -> 0.8809
+
+[seeds-8t] All 9 S1-Hybrid-OT seeds after q=10 real uniform KD:
+  S0_Bal       mean_nL=0.99530 g_bal=0.00269 acc_mean=0.7219
+  S1_cars      mean_nL=1.00101 g_bal=0.00295 acc_mean=0.7202
+  S2_mnist     mean_nL=0.99965 g_bal=0.00322 acc_mean=0.7241
+  S3_dtd       mean_nL=1.00128 g_bal=0.00349 acc_mean=0.7146
+  S4_eurosat   mean_nL=1.00224 g_bal=0.00434 acc_mean=0.7161
+  S5_gtsrb     mean_nL=0.99668 g_bal=0.00230 acc_mean=0.7209
+  S6_resisc45  mean_nL=0.99797 g_bal=0.00335 acc_mean=0.7183
+  S7_sun397    mean_nL=0.99999 g_bal=0.00305 acc_mean=0.7197
+  S8_svhn      mean_nL=1.00588 g_bal=0.00638 acc_mean=0.7268
+[EC-8t gen 1/4] G1_C25 dir=3 d=160 blocks=[4, 3, 1] mean_nL=0.99798 replaced=[3]
+[EC-8t gen 1/4] G1_C11 dir=7 d=160 blocks=[11, 9, 7] mean_nL=0.99927 replaced=[2, 7]
+[EC-8t gen 1/4] G1_C31 dir=0 d=224 blocks=[1, 0] mean_nL=0.99614 replaced=[0, 2, 5]
+[EC-8t gen 2/4] G2_C11 dir=3 d=96 blocks=[3, 9] mean_nL=0.99674 replaced=[]
+[EC-8t gen 2/4] G2_C26 dir=0 d=160 blocks=[6, 0, 3] mean_nL=0.99553 replaced=[0, 2, 5]
+[EC-8t gen 2/4] G2_C15 dir=7 d=224 blocks=[0, 1] mean_nL=1.00017 replaced=[]
+[EC-8t gen 3/4] G3_C48 dir=0 d=160 blocks=[11, 8, 4] mean_nL=0.99552 replaced=[0, 2, 5]
+[EC-8t gen 3/4] G3_C24 dir=3 d=224 blocks=[1, 3, 8, 5] mean_nL=1.00037 replaced=[]
+[EC-8t gen 3/4] G3_C18 dir=6 d=224 blocks=[10, 3, 5] mean_nL=0.99675 replaced=[]
+[EC-8t gen 4/4] G4_C46 dir=3 d=160 blocks=[5, 1, 0, 4] mean_nL=1.00159 replaced=[1]
+[EC-8t gen 4/4] G4_C23 dir=7 d=160 blocks=[6, 2, 9] mean_nL=1.00120 replaced=[]
+[EC-8t gen 4/4] G4_C43 dir=0 d=224 blocks=[9, 11, 6, 8] mean_nL=0.99503 replaced=[]
+
+[archive-q10] Multi-Pref-OT 8D front (9): ['S0_Bal', 'S1_cars', 'S2_mnist', 'S3_dtd', 'S4_eurosat', 'S5_gtsrb', 'S6_resisc45', 'S7_sun397', 'S8_svhn']
+[archive-q10] OT-EC-KD      8D front (18): ['S0_Bal', 'S1_cars', 'S2_mnist', 'S3_dtd', 'S4_eurosat', 'S6_resisc45', 'S7_sun397', 'S8_svhn', 'G1_C25', 'G1_C11', 'G2_C11', 'G2_C26', 'G2_C15', 'G3_C48', 'G3_C24', 'G4_C46', 'G4_C23', 'G4_C43']
+[final-KD] Multi-Pref-OT reps: [('bal_tch', 'S5_gtsrb'), ('mean_loss', 'S0_Bal'), ('nat_scene', 'S6_resisc45'), ('pareto_fill', 'S2_mnist')]
+[final-KD] OT-EC-KD      reps: [('bal_tch', 'G3_C48'), ('mean_loss', 'G4_C43'), ('nat_scene', 'G2_C11'), ('sign_digit', 'S0_Bal')]
+  [KD:Plain-KD] step   10/1000 pure=  2.9s tr=1.1920 val_mean_L=1.1081 mean_acc=0.5630
+  [KD:Plain-KD] step   25/1000 pure=  7.2s tr=0.8491 val_mean_L=0.8509 mean_acc=0.6602
+  [KD:Plain-KD] step   50/1000 pure= 14.5s tr=0.6126 val_mean_L=0.6855 mean_acc=0.7234
+  [KD:Plain-KD] step  100/1000 pure= 29.0s tr=0.4840 val_mean_L=0.5298 mean_acc=0.7661
+  [KD:Plain-KD] step  150/1000 pure= 43.6s tr=0.3723 val_mean_L=0.4518 mean_acc=0.7915
+  [KD:Plain-KD] step  200/1000 pure= 58.2s tr=0.3227 val_mean_L=0.3953 mean_acc=0.8096
+  [KD:Plain-KD] step  300/1000 pure= 87.7s tr=0.2738 val_mean_L=0.3317 mean_acc=0.8374
+  [KD:Plain-KD] step  400/1000 pure=117.4s tr=0.1936 val_mean_L=0.2975 mean_acc=0.8447
+  [KD:Plain-KD] step  500/1000 pure=147.2s tr=0.1434 val_mean_L=0.2714 mean_acc=0.8599
+  [KD:Plain-KD] step  600/1000 pure=177.0s tr=0.1424 val_mean_L=0.2559 mean_acc=0.8665
+  [KD:Plain-KD] step  800/1000 pure=236.8s tr=0.1112 val_mean_L=0.2397 mean_acc=0.8743
+  [KD:Plain-KD] step 1000/1000 pure=296.7s tr=0.0964 val_mean_L=0.2323 mean_acc=0.8765
+  [KD:OT-KD:S0_Bal] step   25/1000 pure=  7.3s tr=0.5553 val_mean_L=0.5923 mean_acc=0.7717
+  [KD:OT-KD:S0_Bal] step   50/1000 pure= 14.8s tr=0.3911 val_mean_L=0.4586 mean_acc=0.8015
+  [KD:OT-KD:S0_Bal] step  100/1000 pure= 29.8s tr=0.2975 val_mean_L=0.3463 mean_acc=0.8301
+  [KD:OT-KD:S0_Bal] step  150/1000 pure= 44.8s tr=0.2272 val_mean_L=0.2917 mean_acc=0.8503
+  [KD:OT-KD:S0_Bal] step  200/1000 pure= 59.8s tr=0.1871 val_mean_L=0.2573 mean_acc=0.8682
+  [KD:OT-KD:S0_Bal] step  300/1000 pure= 89.9s tr=0.1759 val_mean_L=0.2179 mean_acc=0.8782
+  [KD:OT-KD:S0_Bal] step  400/1000 pure=119.9s tr=0.1168 val_mean_L=0.2002 mean_acc=0.8848
+  [KD:OT-KD:S0_Bal] step  500/1000 pure=149.9s tr=0.0808 val_mean_L=0.1824 mean_acc=0.8906
+  [KD:OT-KD:S0_Bal] step  600/1000 pure=180.0s tr=0.0800 val_mean_L=0.1710 mean_acc=0.8967
+  [KD:OT-KD:S0_Bal] step  800/1000 pure=239.8s tr=0.0634 val_mean_L=0.1601 mean_acc=0.9016
+  [KD:OT-KD:S0_Bal] step 1000/1000 pure=299.6s tr=0.0526 val_mean_L=0.1556 mean_acc=0.9036
+  [KD:MultiOT:S5_gtsrb] step   25/1000 pure=  7.3s tr=0.5688 val_mean_L=0.5945 mean_acc=0.7730
+  [KD:MultiOT:S5_gtsrb] step   50/1000 pure= 14.8s tr=0.3918 val_mean_L=0.4602 mean_acc=0.7996
+  [KD:MultiOT:S5_gtsrb] step  100/1000 pure= 29.7s tr=0.2916 val_mean_L=0.3492 mean_acc=0.8259
+  [KD:MultiOT:S5_gtsrb] step  150/1000 pure= 44.7s tr=0.2353 val_mean_L=0.2944 mean_acc=0.8506
+  [KD:MultiOT:S5_gtsrb] step  200/1000 pure= 59.6s tr=0.1853 val_mean_L=0.2591 mean_acc=0.8640
+  [KD:MultiOT:S5_gtsrb] step  300/1000 pure= 89.5s tr=0.1719 val_mean_L=0.2195 mean_acc=0.8706
+  [KD:MultiOT:S5_gtsrb] step  400/1000 pure=119.3s tr=0.1185 val_mean_L=0.1987 mean_acc=0.8875
+  [KD:MultiOT:S5_gtsrb] step  500/1000 pure=149.1s tr=0.0810 val_mean_L=0.1826 mean_acc=0.8955
+  [KD:MultiOT:S5_gtsrb] step  600/1000 pure=178.9s tr=0.0782 val_mean_L=0.1716 mean_acc=0.8992
+  [KD:MultiOT:S5_gtsrb] step  800/1000 pure=238.4s tr=0.0642 val_mean_L=0.1604 mean_acc=0.9041
+  [KD:MultiOT:S5_gtsrb] step 1000/1000 pure=297.8s tr=0.0517 val_mean_L=0.1554 mean_acc=0.9058
+[final-KD] MultiOT -> reusing exact continuation of S0_Bal
+  [KD:MultiOT:S6_resisc45] step   25/1000 pure=  7.3s tr=0.5588 val_mean_L=0.5944 mean_acc=0.7756
+  [KD:MultiOT:S6_resisc45] step   50/1000 pure= 14.7s tr=0.3846 val_mean_L=0.4574 mean_acc=0.8022
+  [KD:MultiOT:S6_resisc45] step  100/1000 pure= 29.6s tr=0.2929 val_mean_L=0.3459 mean_acc=0.8328
+  [KD:MultiOT:S6_resisc45] step  150/1000 pure= 44.4s tr=0.2296 val_mean_L=0.2911 mean_acc=0.8501
+  [KD:MultiOT:S6_resisc45] step  200/1000 pure= 59.3s tr=0.1890 val_mean_L=0.2594 mean_acc=0.8655
+  [KD:MultiOT:S6_resisc45] step  300/1000 pure= 89.0s tr=0.1670 val_mean_L=0.2178 mean_acc=0.8733
+  [KD:MultiOT:S6_resisc45] step  400/1000 pure=118.6s tr=0.1174 val_mean_L=0.1984 mean_acc=0.8845
+  [KD:MultiOT:S6_resisc45] step  500/1000 pure=148.2s tr=0.0839 val_mean_L=0.1831 mean_acc=0.8928
+  [KD:MultiOT:S6_resisc45] step  600/1000 pure=177.7s tr=0.0862 val_mean_L=0.1712 mean_acc=0.8977
+  [KD:MultiOT:S6_resisc45] step  800/1000 pure=237.1s tr=0.0623 val_mean_L=0.1597 mean_acc=0.9036
+  [KD:MultiOT:S6_resisc45] step 1000/1000 pure=296.6s tr=0.0517 val_mean_L=0.1551 mean_acc=0.9038
+  [KD:MultiOT:S2_mnist] step   25/1000 pure=  7.3s tr=0.5688 val_mean_L=0.5975 mean_acc=0.7698
+  [KD:MultiOT:S2_mnist] step   50/1000 pure= 14.7s tr=0.3940 val_mean_L=0.4614 mean_acc=0.7983
+  [KD:MultiOT:S2_mnist] step  100/1000 pure= 29.6s tr=0.2984 val_mean_L=0.3475 mean_acc=0.8286
+  [KD:MultiOT:S2_mnist] step  150/1000 pure= 44.5s tr=0.2311 val_mean_L=0.2946 mean_acc=0.8474
+  [KD:MultiOT:S2_mnist] step  200/1000 pure= 59.3s tr=0.1874 val_mean_L=0.2590 mean_acc=0.8643
+  [KD:MultiOT:S2_mnist] step  300/1000 pure= 89.0s tr=0.1678 val_mean_L=0.2181 mean_acc=0.8755
+  [KD:MultiOT:S2_mnist] step  400/1000 pure=118.7s tr=0.1144 val_mean_L=0.1987 mean_acc=0.8865
+  [KD:MultiOT:S2_mnist] step  500/1000 pure=148.4s tr=0.0812 val_mean_L=0.1829 mean_acc=0.8931
+  [KD:MultiOT:S2_mnist] step  600/1000 pure=178.1s tr=0.0837 val_mean_L=0.1711 mean_acc=0.8958
+  [KD:MultiOT:S2_mnist] step  800/1000 pure=237.4s tr=0.0623 val_mean_L=0.1598 mean_acc=0.9004
+  [KD:MultiOT:S2_mnist] step 1000/1000 pure=296.8s tr=0.0518 val_mean_L=0.1555 mean_acc=0.9041
+  [KD:OT-EC:G3_C48] step   25/1000 pure=  7.3s tr=0.5679 val_mean_L=0.5950 mean_acc=0.7700
+  [KD:OT-EC:G3_C48] step   50/1000 pure= 14.7s tr=0.3928 val_mean_L=0.4604 mean_acc=0.7993
+  [KD:OT-EC:G3_C48] step  100/1000 pure= 29.5s tr=0.2926 val_mean_L=0.3495 mean_acc=0.8247
+  [KD:OT-EC:G3_C48] step  150/1000 pure= 44.4s tr=0.2332 val_mean_L=0.2948 mean_acc=0.8508
+  [KD:OT-EC:G3_C48] step  200/1000 pure= 59.4s tr=0.1851 val_mean_L=0.2582 mean_acc=0.8633
+  [KD:OT-EC:G3_C48] step  300/1000 pure= 89.3s tr=0.1637 val_mean_L=0.2191 mean_acc=0.8755
+  [KD:OT-EC:G3_C48] step  400/1000 pure=119.2s tr=0.1175 val_mean_L=0.1989 mean_acc=0.8867
+  [KD:OT-EC:G3_C48] step  500/1000 pure=149.1s tr=0.0818 val_mean_L=0.1832 mean_acc=0.8953
+  [KD:OT-EC:G3_C48] step  600/1000 pure=179.1s tr=0.0810 val_mean_L=0.1718 mean_acc=0.8989
+  [KD:OT-EC:G3_C48] step  800/1000 pure=239.0s tr=0.0645 val_mean_L=0.1602 mean_acc=0.9038
+  [KD:OT-EC:G3_C48] step 1000/1000 pure=298.9s tr=0.0517 val_mean_L=0.1556 mean_acc=0.9053
+  [KD:OT-EC:G4_C43] step   25/1000 pure=  7.3s tr=0.5700 val_mean_L=0.5945 mean_acc=0.7712
+  [KD:OT-EC:G4_C43] step   50/1000 pure= 14.8s tr=0.3895 val_mean_L=0.4599 mean_acc=0.8000
+  [KD:OT-EC:G4_C43] step  100/1000 pure= 29.8s tr=0.2904 val_mean_L=0.3482 mean_acc=0.8242
+  [KD:OT-EC:G4_C43] step  150/1000 pure= 44.9s tr=0.2338 val_mean_L=0.2943 mean_acc=0.8499
+  [KD:OT-EC:G4_C43] step  200/1000 pure= 59.9s tr=0.1858 val_mean_L=0.2585 mean_acc=0.8625
+  [KD:OT-EC:G4_C43] step  300/1000 pure= 90.2s tr=0.1643 val_mean_L=0.2194 mean_acc=0.8740
+  [KD:OT-EC:G4_C43] step  400/1000 pure=120.5s tr=0.1183 val_mean_L=0.1997 mean_acc=0.8872
+  [KD:OT-EC:G4_C43] step  500/1000 pure=150.8s tr=0.0810 val_mean_L=0.1829 mean_acc=0.8926
+  [KD:OT-EC:G4_C43] step  600/1000 pure=181.2s tr=0.0791 val_mean_L=0.1726 mean_acc=0.8970
+  [KD:OT-EC:G4_C43] step  800/1000 pure=242.4s tr=0.0662 val_mean_L=0.1605 mean_acc=0.9028
+  [KD:OT-EC:G4_C43] step 1000/1000 pure=303.4s tr=0.0516 val_mean_L=0.1556 mean_acc=0.9038
+  [KD:OT-EC:G2_C11] step   25/1000 pure=  7.4s tr=0.5677 val_mean_L=0.5959 mean_acc=0.7717
+  [KD:OT-EC:G2_C11] step   50/1000 pure= 15.0s tr=0.3946 val_mean_L=0.4595 mean_acc=0.7993
+  [KD:OT-EC:G2_C11] step  100/1000 pure= 30.2s tr=0.2930 val_mean_L=0.3477 mean_acc=0.8303
+  [KD:OT-EC:G2_C11] step  150/1000 pure= 45.4s tr=0.2263 val_mean_L=0.2938 mean_acc=0.8525
+  [KD:OT-EC:G2_C11] step  200/1000 pure= 60.5s tr=0.1906 val_mean_L=0.2591 mean_acc=0.8662
+  [KD:OT-EC:G2_C11] step  300/1000 pure= 90.7s tr=0.1676 val_mean_L=0.2166 mean_acc=0.8762
+  [KD:OT-EC:G2_C11] step  400/1000 pure=120.9s tr=0.1172 val_mean_L=0.1990 mean_acc=0.8831
+  [KD:OT-EC:G2_C11] step  500/1000 pure=150.9s tr=0.0832 val_mean_L=0.1817 mean_acc=0.8928
+  [KD:OT-EC:G2_C11] step  600/1000 pure=180.9s tr=0.0833 val_mean_L=0.1710 mean_acc=0.8970
+  [KD:OT-EC:G2_C11] step  800/1000 pure=240.7s tr=0.0663 val_mean_L=0.1596 mean_acc=0.9021
+  [KD:OT-EC:G2_C11] step 1000/1000 pure=300.4s tr=0.0520 val_mean_L=0.1550 mean_acc=0.9050
+[final-KD] OT-EC -> reusing exact continuation of S0_Bal
+  [test-8t] cars     ( 8041 imgs, 12 models) in 196.2s | teacher=0.8847
+  [test-8t] mnist    (10000 imgs, 12 models) in 240.8s | teacher=0.9972
+  [test-8t] dtd      ( 1880 imgs, 12 models) in 51.3s | teacher=0.7920
+  [test-8t] eurosat  ( 5400 imgs, 12 models) in 133.2s | teacher=0.9889
+  [test-8t] gtsrb    (12630 imgs, 12 models) in 302.9s | teacher=0.9906
+  [test-8t] resisc45 ( 6300 imgs, 12 models) in 153.3s | teacher=0.9692
+  [test-8t] sun397   (19850 imgs, 12 models) in 475.1s | teacher=0.7664
+  [test-8t] svhn     (26032 imgs, 12 models) in 624.6s | teacher=0.9753
+[test-8t] DONE single-pass official test_ds evaluation in 2177.7s
+
+=== OFFICIAL UNTOUCHED 8-TASK test_ds SUMMARY (90,133 imgs, NO TASK ID, SHARED BIAS) ===
+  teachers (8 full models)          : mean=0.92054 | car=0.8847 mni=0.9972 dtd=0.7920 eur=0.9889 gts=0.9906 res=0.9692 sun=0.7664 svh=0.9753
+  base_clip_3072                    : mean=0.55299 kl=1.369 | car=0.6466 mni=0.5180 dtd=0.4500 eur=0.5363 gts=0.4344 res=0.6635 sun=0.6554 svh=0.5198
+  weight_avg_3072                   : mean=0.70458 kl=0.835 | car=0.6980 mni=0.9195 dtd=0.4979 eur=0.7707 gts=0.5921 res=0.7608 sun=0.6700 svh=0.7276
+  plain_kd_k2560_0step              : mean=0.37159 kl=2.142 | car=0.3156 mni=0.6929 dtd=0.3479 eur=0.2128 gts=0.2700 res=0.3511 sun=0.4759 svh=0.3065
+  ot_seed_S0_Bal_0step              : mean=0.64834 kl=1.065 | car=0.6321 mni=0.8945 dtd=0.4697 eur=0.5941 gts=0.6034 res=0.6578 sun=0.5973 svh=0.7379
+  final_Plain-KD_k2560              : mean=0.86767 kl=0.276 | car=0.7209 mni=0.9926 dtd=0.7404 eur=0.9781 gts=0.9543 res=0.9221 sun=0.6809 svh=0.9519
+  final_OT-KD_S0_Bal_k2560          : mean=0.88951 kl=0.162 | car=0.8016 mni=0.9925 dtd=0.7681 eur=0.9824 gts=0.9751 res=0.9386 sun=0.6966 svh=0.9611
+  final_S5_gtsrb_k2560              : mean=0.88753 kl=0.163 | car=0.7998 mni=0.9926 dtd=0.7617 eur=0.9828 gts=0.9748 res=0.9370 sun=0.6910 svh=0.9606
+  final_S6_resisc45_k2560           : mean=0.88884 kl=0.163 | car=0.8011 mni=0.9916 dtd=0.7723 eur=0.9819 gts=0.9752 res=0.9386 sun=0.6898 svh=0.9602
+  final_S2_mnist_k2560              : mean=0.88886 kl=0.163 | car=0.7987 mni=0.9923 dtd=0.7686 eur=0.9824 gts=0.9759 res=0.9381 sun=0.6939 svh=0.9609
+  final_G3_C48_k2560                : mean=0.88800 kl=0.164 | car=0.8000 mni=0.9925 dtd=0.7660 eur=0.9828 gts=0.9755 res=0.9373 sun=0.6899 svh=0.9600
+  final_G4_C43_k2560                : mean=0.88758 kl=0.164 | car=0.7984 mni=0.9925 dtd=0.7638 eur=0.9822 gts=0.9748 res=0.9373 sun=0.6912 svh=0.9603
+  final_G2_C11_k2560                : mean=0.88887 kl=0.163 | car=0.8021 mni=0.9922 dtd=0.7702 eur=0.9822 gts=0.9755 res=0.9378 sun=0.6902 svh=0.9607
+[DONE:8task_all] total elapsed=7327.5s -> /root/autodl-tmp/native_mlp/outputs/native_mlp/stage3_8task_k2560_seed4042/stage3_8task_ablation_report.json
