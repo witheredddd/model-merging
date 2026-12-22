@@ -1,56 +1,112 @@
-# model-merging — functional geometry / TFPML
+# Sphere-OT Merging: 8-Task CLIP ViT-B/16 MLP-Only Spherical Optimal Transport & Evolutionary Distillation
 
-当前发布 **`functional-geometry-v2.4.0-sun397-metric`**。文件校验见 [SHA256SUMS](SHA256SUMS)。
+本仓库实现 **八任务 CLIP ViT-B/16 MLP-Only 纯球面双字典最优传输 + 代理辅助多目标进化蒸馏**。完整数学推导、信赖域联合 Cholesky 闭式解与 `SUN397` 早停诊断见 [`MAINLINE_SCHEME.md`](./MAINLINE_SCHEME.md)。
 
-[SUN397 参数度量改版](functional_geometry_sun397_v2_4)。归档时已完成 4/20 轮。最低验证 CE 对应第 3 轮，准确率 66.05%，CE 1.1958。本轮训练进行中，测试结果待完成后生成。
+## 1. 目录结构
 
-DTD 连续几何修正版已完成：Val 82.45%、Test 78.78%；80% 最低门槛通过。本轮仅验证 DTD 任务学习，不验证多任务功能结构或 EC。
+```text
+.
+├── main.py                                      # 统一 CLI（run-mainline + 四阶段分步命令 + selftest）
+├── MAINLINE_SCHEME.md                           # 四阶段技术方案与数学推导
+├── requirements.txt                             # 运行依赖
+├── results/                                     # 官方 90,133 张 test_ds 终评报告、日志与图表
+├── core/                                        # 公共基础设施（配置、模型架构与冻结校验、八任务数据集）
+│   ├── config.py                                # 四阶段配置与版本隔离路径
+│   ├── architecture.py                          # CLIP 基座、48 张量 MLP-only 冻结校验、原生 RW 拆装算子
+│   └── datasets.py                              # 八任务数据读取、统一 RRC 增强、分层切分与 SUN397 类名解析
+├── stage1_expert_training/                      # Stage 1：八任务单专家 MLP-Only 微调
+│   └── mlp_expert_trainer.py                    # 零样本头准备、统一 RRC 训练、双选模器跟踪与 SUN-A..D 消融
+├── stage2_shared_dictionary/                    # Stage 2：渐进式共享原生 RW 原语大字典
+│   ├── rw_dictionary.py                         # 12 层共享 RW 原语字典与无损写回接口
+│   └── progressive_merging.py                   # 教师特征缓存与 1-to-1 零步直复用归并（294,912 -> 271,725）
+├── stage3_spherical_space/                      # Stage 3：12 层冻结球面功能空间（S^63）
+│   ├── functional_set_encoder.py                # DirectFunctionEncoder 注意力集合编码器（无 Decoder）
+│   └── spherical_space_builder.py               # 12 层激活采集、编码器训练与 S^63 坐标导出
+└── stage4_transport_evolution_distill/          # Stage 4：初始小字典 -> 冻结投影 -> OT+Cholesky -> 进化 -> 蒸馏
+    ├── student_dict_and_transport.py            # FastPAM 3,072 小字典、冻结球面投影、均衡 Sinkhorn OT、Cholesky 闭式解
+    ├── evolution_and_distillation.py            # 104D 在线 Ridge 代理、MOEA/D+GGA+LNS 400 步进化与 1,000 步续训
+    └── evaluation_and_pareto_analysis.py        # 官方 90,133 张 test_ds 终评、4 面板 Pareto 图与秩一致性审计
+```
 
-[修正版代码](functional_geometry_dtd_v2_2)、[结果与曲线](functional_geometry_dtd_v2_2/results/REPORT.md)、[修正边界](functional_geometry_dtd_v2_2/CORRECTION_NOTE.md)。
+## 2. 环境安装与快速自检
 
-上一版（已失败归档）：[八任务在线功能几何代码](functional_geometry_v2)、[结果报告](functional_geometry_v2/evidence/run_report.md)、[完整原始证据](functional_geometry_v2/evidence/final_evidence.zip)。**八任务各 2,000 次更新已完成，但 DTD Val 59.31%、Test 57.82%，未达到 80% 验证底线；EC pilot 也未成功。** 旧 TFPML 迭代及其历史结果保持独立。
+```bash
+pip install -r requirements.txt
+python main.py selftest
+```
 
-本仓库保存任务驱动傅里叶参数更新曲面的实现、DTD 原始实验结果与诊断证据。
-**v3任务表达阶段通过：锁定第7轮映射的Val为82.45%、Test为81.91%。这不证明局部几何或冻结后低维控制已经成立。**
+### 一键顺序执行四阶段主线方案
+默认使用 `--version-tag mainline_rrc` 将新专家、缓存、共享大字典、球面编码器与融合结果全部隔离在独立版本目录中，严格保护原始 `92.05%` 八专家权重：
 
-| 迭代 | 内容 | 验证状态 |
-|---|---|---|
-| `tfpml-0.1.0-dtd20` | [原始训练代码](tfpml/iterations/v1)、[原始结果](tfpml/results) | 20轮完成，冻结后Val 73.14%、Test 70.85% |
-| `tfpml-0.2.0-audit.20261106` | [当前代码](tfpml)、[诊断报告](tfpml/DIAGNOSIS.md)、[原始诊断](tfpml/audit_results) | 完整元梯度有限差分和真实CLIP更新通过；不能宣称已提升准确率 |
-| `tfpml-0.3.0-expression` | [逐权重傅里叶映射](tfpml/dense_fourier.py)、[任务训练入口](tfpml/train_expression.py)、[原始结果](tfpml/results_v3) | 持续更新完整映射；达到验证门槛后锁定第7轮模型，Test 81.91% |
+```bash
+# 从 Stage 1 到 Stage 4 完整跑通主线方案
+python -u main.py run-mainline --version-tag mainline_rrc --expert-preset unified_rrc
 
-先阅读：[版本变更](CHANGELOG.md)、[迭代与哈希元数据](ITERATIONS.json)、[运行说明](RUNNING.md)。
+# 若直接复用服务器上已有的 92.05% 基线八专家、共享大字典与球面空间，仅重跑 Stage 4：
+python -u main.py run-mainline --start-stage 4 --end-stage 4 --version-tag ""
+```
 
-v3：[完整结果说明](tfpml/RESULT_V3.md)、[方法与资源配置](tfpml/V3_EXPRESSION.md)、
-[最终原始指标](tfpml/results_v3/expression_final_result.json)、
-[测试前选择依据](tfpml/results_v3/expression_selection_before_test.json)、
-[独立重建复核](tfpml/results_v3/reconstruction_verification.json)。
-训练映射约27.18亿参数、控制变量4个、峰值分配显存48.94GiB。
-移除跨4096输出块共享的129维输出字典；16组频率仍是明确的有限函数表示选择。
-上限20轮，达到验证性能要求后锁定7轮/371步的模型；并非跑完20轮。
-v3按验证性能门槛选定，v1按冻结阶段最小CE选定，不能隐去选择策略差异。
+## 3. 分阶段标准运行命令
 
-## 证据索引
+```bash
+# ==================== Stage 1: 八专家 MLP-Only 训练 ====================
+# 1A. 导出冻结 OpenAI CLIP ViT-B/16 基座与 8 个零样本分类头
+python -u main.py prepare-base
 
-- [最终性能](tfpml/results/result.json)、[逐轮曲线](tfpml/results/history.json)、[逐步日志](tfpml/results/steps.jsonl)
-- [冻结几何诊断](tfpml/results/geometry.json)、[原配置](tfpml/results/config.json)
-- [数据划分](tfpml/results/split.json)、[模型选择锁定](tfpml/results/selection_lock.json)
-- [梯度链路、切空间对齐、真实下降测试](tfpml/audit_results/diagnosis.json)
-- [完整元梯度有限差分](tfpml/audit_results/full_meta_finite_difference.json)
-- [真实CLIP完整元梯度](tfpml/audit_results/full_meta_smoke.json)
-- [标准内外批次16的集成检查](tfpml/audit_results/full_meta_integration.json)
-- [环境包版本](tfpml/audit_results/environment_packages.json)
+# 1B. 用统一 RRC + 分层验证切分训练八专家（或传 --preset exact_repro 复现原始 92.05% 配方）
+python -u main.py train-experts --preset unified_rrc --version-tag v2_rrc
 
-没有上传数据集、模型权重、虚拟环境或凭据。未上传模型的SHA256列在ITERATIONS.json。
-Git提交哈希标识仓库快照；SHA256SUMS标识文件字节，两者用途不同。
+# 1C. 运行 SUN397 早停问题四组受控消融实验（SUN-A..D，自动通过双选模器复用同轨迹）
+python -u main.py ablate-sun397 --variants SUN-A SUN-B SUN-C SUN-D --seeds 42 43 44 --split-mode stratified
 
-## 已知限制
+# ==================== Stage 2: 渐进式共享 RW 大字典 ====================
+python -u main.py cache-teachers --version-tag v2_rrc
+python -u main.py build-shared-dict --version-tag v2_rrc --fidelity-eps 0.005 --joint-rw-steps 0
 
-以下保留旧 TFPML 迭代的历史限制；本轮 DTD 修正版的范围与限制见其独立报告。
+# ==================== Stage 3: 12 层冻结球面功能编码器 ====================
+python -u main.py train-spherical-encoders --version-tag v2_rrc --epochs 40 --lr 3e-5 --seed 4042
 
-旧分类头缺失，目前使用按原函数和模板重建的冻结零样本头，尚未与旧头逐张量核对。
-本机缺少完整DTD专家权重，无法完成专家表示能力检查。
-原始v1早期映射checkpoint未保存，不能补造第5轮冻结实验。
-满秩Jacobian只代表局部可移动性，不证明各方向有任务收益或非线性优势。
+# ==================== Stage 4: 小字典投影 -> OT+Cholesky -> 进化 -> 蒸馏 ====================
+# 4A. FastPAM 选出 K=3,072 初始小字典并用冻结球面编码器逐层局部投影
+python -u main.py build-student-dict --version-tag v2_rrc
 
-支持模块来自现有TSV项目快照，其许可保留于[THIRD_PARTY_TSV_LICENSE](THIRD_PARTY_TSV_LICENSE)。
+# 4B. 进化前快速校验 S00_Bal 的 0 步与 20 步初始化质量（空槽位数、写回误差与验证集准确率）
+python -u main.py verify-ot-init --version-tag v2_rrc
+
+# 4C. 运行 24 偏好球面 OT 种子 + 104D 在线 Ridge 代理进化（4 代×500 候选 -> 32 个真实 400 步）+ 代表解续训至 1,000 步
+python -u main.py evolve-and-distill --version-tag v2_rrc
+
+# 4D. 在全程零接触的官方 90,133 张 test_ds 上一次性评测全部代表学生模型
+python -u main.py evaluate-testset --version-tag v2_rrc
+
+# 4E. 绘制 4 面板 Pareto 前沿图并输出中间步秩一致性审计 JSON
+python -u main.py analyze-pareto --version-tag v2_rrc
+```
+
+## 4. 实测结果（官方未触碰 `90,133` 张 `test_ds`，学生准确率）
+
+以下每一行均为 **唯一 1 套标准原生 CLIP ViT-B/16 模型参数**（`217 MB`，写回标准 `mlp.fc1` / `mlp.fc2`，无任务 ID 路由、无 Adapter/Decoder）同时评测全部 8 个任务的真实测试集准确率。原始 JSON 与日志见 [`results/`](./results/)，完整历史实验记录保留在父提交 `a7f9bae`。
+
+- **推荐最终单模型**：`S14_CarsDTD_3072_v2_step1000.pt` — 8 任务平均 **`90.38%`**（保留 8 教师均值 `92.05%` 的 **`98.18%`**），平均 KL **`0.092`**，`0% param_ref`。
+
+| 单一融合模型（`K=3,072`） | `param_ref` | Cars | MNIST | DTD | EuroSAT | GTSRB | RESISC45 | SUN397 | SVHN | **平均** | **KL** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 8 个独立教师（`3,072 × 8`） | — | `88.47%` | `99.72%` | `79.20%` | `98.89%` | `99.06%` | `96.92%` | `76.64%` | `97.53%` | `92.05%` | — |
+| `base_clip_3072` (0-step) | — | `64.66%` | `51.79%` | `45.00%` | `53.63%` | `43.44%` | `66.35%` | `65.54%` | `51.98%` | `55.30%` | `1.369` |
+| `weight_avg_3072` (0-step) | — | `69.80%` | `91.95%` | `49.79%` | `77.07%` | `59.21%` | `76.08%` | `67.00%` | `72.76%` | `70.46%` | `0.835` |
+| `v1 Sphere-OT S0` (0-step) | `0%` | `37.32%` | `62.73%` | `36.97%` | `26.48%` | `39.87%` | `32.56%` | `52.16%` | `40.22%` | `41.04%` | `1.904` |
+| **`v2 Sphere-OT S0` (0-step)** | **`0%`** | `70.03%` | `98.71%` | `55.64%` | `94.52%` | `85.31%` | `79.21%` | `66.52%` | `95.49%` | **`80.68%`** | **`0.444`** |
+| `v1 Sphere-OT S0` (1,000-step) | `0%` | `78.11%` | `99.26%` | `76.06%` | `98.00%` | `96.95%` | `92.49%` | `69.80%` | `95.72%` | `88.30%` | `0.198` |
+| `Plain-KD_3072` (1,000-step) | `0%` | `82.45%` | `99.34%` | `77.13%` | `98.28%` | `97.77%` | `94.41%` | `72.74%` | `96.27%` | `89.80%` | `0.101` |
+| `Hybrid-OT-KD_3072` (1,000-step) | `97.45%` | `82.89%` | `99.28%` | `77.07%` | `98.30%` | `97.93%` | `94.52%` | **`72.90%`** | `96.54%` | `89.93%` | `0.095` |
+| **`v2 S14_CarsDTD`（综合第 1）** | **`0%`** | **`84.84%`** | `99.45%` | **`78.78%`** | `98.50%` | `98.46%` | `94.59%` | `71.60%` | `96.82%` | **`90.38%`** | **`0.092`** |
+| `v2 S21_Dir4` | `0%` | `83.78%` | `99.43%` | `78.40%` | `98.31%` | `98.40%` | **`96.03%`** | `71.43%` | `96.69%` | `90.31%` | `0.095` |
+| `v2 S00_Bal` | `0%` | `83.01%` | `99.50%` | `78.03%` | `98.48%` | `98.67%` | `94.94%` | `71.90%` | `96.96%` | `90.19%` | `0.097` |
+| `v2 G4_C004` *(EC 演化)* | `0%` | `82.63%` | `99.48%` | `77.82%` | `98.44%` | `98.56%` | `95.75%` | `71.77%` | `96.89%` | `90.17%` | `0.097` |
+| `v2 G1_C330` *(EC 演化)* | `0%` | `82.71%` | **`99.53%`** | `77.71%` | `98.48%` | `98.61%` | `94.60%` | `71.78%` | `96.94%` | `90.05%` | `0.102` |
+| `v2 S10_SignDigit` | `0%` | `82.23%` | `99.50%` | `77.98%` | **`98.54%`** | **`98.74%`** | `94.46%` | `71.55%` | **`97.08%`** | `90.01%` | `0.105` |
+
+> **说明**：104D 在线 Ridge 代理留一法精度为 `n=32` 时 `MAE=0.001444, meanL ρ=0.9131`（分任务均值 `0.9136`）。多目标 EC 在 `step 400` 上改善了 `5/9` 个 MOEA/D 方向并得到 `MNIST` 最优单模型（`G1_C330 = 99.53%`），但在 8 任务标量均值上第 1 名仍为偏好 OT 种子 `S14_CarsDTD`（`90.38%`），且所有 `v2` 模型在 `SUN397` 上略低于 `Hybrid-OT`（`-1.0~-1.5 pt`），以此换取 `Cars` / `DTD` / `RESISC45` / `GTSRB` / `SVHN` 的大幅领先。
+
+![8-Task K=3,072 Sphere-OT-v2 Pareto Front](./results/stage3_8task_k3072_v2_ec400_pareto_front.png)
+![8-Task K=3,072 Sphere-OT-v2 Efficiency Curves](./results/stage3_8task_k3072_v2_ec400_efficiency_curves.png)

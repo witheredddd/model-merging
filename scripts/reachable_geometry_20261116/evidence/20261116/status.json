@@ -1,9 +1,0 @@
-{
-  "stage": "functional_reachability_complete",
-  "time_utc": "2026-11-15T22:12:09.828608+00:00",
-  "independent_optimization_cases": 2160,
-  "audit_records": 2376,
-  "failed_final": 0,
-  "initial_failed_retained": 87,
-  "no_new_GPU_evaluation": true
-}

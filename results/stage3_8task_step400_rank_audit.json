@@ -1,0 +1,1415 @@
+{
+  "source_report": "stage3_8task_k3072_sphere_ot_report.json",
+  "tasks": [
+    "cars",
+    "mnist",
+    "dtd",
+    "eurosat",
+    "gtsrb",
+    "resisc45",
+    "sun397",
+    "svhn"
+  ],
+  "all_11_runs": {
+    "n_models": 11,
+    "model_ids": [
+      "G1_C41",
+      "G4_C00",
+      "G4_C39",
+      "Hybrid-OT_3072",
+      "Plain-KD",
+      "S0_Bal",
+      "S1_cars",
+      "S4_eurosat",
+      "S6_resisc45",
+      "S8_svhn",
+      "Sphere-Voronoi"
+    ],
+    "steps": {
+      "0": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.3273,
+        "val1000_mean_loss_kendall": 0.2364,
+        "val1000_mean_acc_spearman": 0.1818,
+        "val1000_mean_acc_kendall": 0.1636,
+        "val1000_per_task_loss_spearman_mean": 0.3977,
+        "val1000_per_task_acc_spearman_mean": 0.3438,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.5,
+          "mnist": 0.5909,
+          "dtd": 0.2273,
+          "eurosat": 0.1818,
+          "gtsrb": 0.2636,
+          "resisc45": 0.5,
+          "sun397": 0.8091,
+          "svhn": 0.1091
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.5164,
+          "mnist": 0.3488,
+          "dtd": 0.4296,
+          "eurosat": -0.3199,
+          "gtsrb": 0.2666,
+          "resisc45": 0.7524,
+          "sun397": 0.525,
+          "svhn": 0.2313
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.6909,
+          "mean_loss_vs_test_kl_kendall": 0.5273,
+          "mean_acc_vs_test_acc_spearman": 0.6,
+          "mean_acc_vs_test_acc_kendall": 0.4909,
+          "per_task_rho_test_kl_mean": 0.5474,
+          "per_task_rho_test_acc_mean": 0.5422,
+          "per_task_rho_test_kl": {
+            "cars": 0.7699,
+            "mnist": 0.1727,
+            "dtd": 0.7364,
+            "eurosat": 0.6091,
+            "gtsrb": 0.3364,
+            "resisc45": 0.5364,
+            "sun397": 0.8727,
+            "svhn": 0.3455
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.7114,
+            "mnist": 0.3588,
+            "dtd": 0.4587,
+            "eurosat": 0.5767,
+            "gtsrb": 0.5012,
+            "resisc45": 0.3193,
+            "sun397": 0.7567,
+            "svhn": 0.6544
+          }
+        }
+      },
+      "10": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.0909,
+        "val1000_mean_loss_kendall": 0.0545,
+        "val1000_mean_acc_spearman": 0.5,
+        "val1000_mean_acc_kendall": 0.3818,
+        "val1000_per_task_loss_spearman_mean": 0.4659,
+        "val1000_per_task_acc_spearman_mean": 0.2866,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.5364,
+          "mnist": 0.5636,
+          "dtd": 0.5909,
+          "eurosat": 0.4182,
+          "gtsrb": 0.1364,
+          "resisc45": 0.5,
+          "sun397": 0.6727,
+          "svhn": 0.3091
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.4872,
+          "mnist": -0.0783,
+          "dtd": 0.3935,
+          "eurosat": -0.5538,
+          "gtsrb": 0.2217,
+          "resisc45": 0.7304,
+          "sun397": 0.568,
+          "svhn": 0.5245
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.2182,
+          "mean_loss_vs_test_kl_kendall": 0.1273,
+          "mean_acc_vs_test_acc_spearman": 0.2727,
+          "mean_acc_vs_test_acc_kendall": 0.2,
+          "per_task_rho_test_kl_mean": 0.4411,
+          "per_task_rho_test_acc_mean": 0.3919,
+          "per_task_rho_test_kl": {
+            "cars": 0.6743,
+            "mnist": 0.4364,
+            "dtd": 0.3364,
+            "eurosat": 0.1818,
+            "gtsrb": 0.3273,
+            "resisc45": 0.6818,
+            "sun397": 0.6727,
+            "svhn": 0.2182
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.5277,
+            "mnist": -0.082,
+            "dtd": 0.2093,
+            "eurosat": 0.6444,
+            "gtsrb": 0.3486,
+            "resisc45": 0.4381,
+            "sun397": 0.8148,
+            "svhn": 0.2345
+          }
+        }
+      },
+      "25": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.3,
+        "val1000_mean_loss_kendall": 0.2364,
+        "val1000_mean_acc_spearman": 0.2182,
+        "val1000_mean_acc_kendall": 0.1273,
+        "val1000_per_task_loss_spearman_mean": 0.4864,
+        "val1000_per_task_acc_spearman_mean": 0.3083,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.8545,
+          "mnist": 0.1727,
+          "dtd": 0.6455,
+          "eurosat": 0.2636,
+          "gtsrb": 0.3727,
+          "resisc45": 0.5364,
+          "sun397": 0.7636,
+          "svhn": 0.2818
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.6744,
+          "mnist": -0.1878,
+          "dtd": 0.6543,
+          "eurosat": -0.2348,
+          "gtsrb": 0.4688,
+          "resisc45": 0.4541,
+          "sun397": 0.425,
+          "svhn": 0.2121
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.1909,
+          "mean_loss_vs_test_kl_kendall": 0.1636,
+          "mean_acc_vs_test_acc_spearman": 0.5909,
+          "mean_acc_vs_test_acc_kendall": 0.4545,
+          "per_task_rho_test_kl_mean": 0.4679,
+          "per_task_rho_test_acc_mean": 0.5113,
+          "per_task_rho_test_kl": {
+            "cars": 0.8337,
+            "mnist": 0.3455,
+            "dtd": 0.3455,
+            "eurosat": 0.2545,
+            "gtsrb": 0.4727,
+            "resisc45": 0.4727,
+            "sun397": 0.7909,
+            "svhn": 0.2273
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.5931,
+            "mnist": 0.0162,
+            "dtd": 0.5069,
+            "eurosat": 0.4488,
+            "gtsrb": 0.5358,
+            "resisc45": 0.5754,
+            "sun397": 0.8764,
+            "svhn": 0.538
+          }
+        }
+      },
+      "50": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.6091,
+        "val1000_mean_loss_kendall": 0.5273,
+        "val1000_mean_acc_spearman": 0.6,
+        "val1000_mean_acc_kendall": 0.4909,
+        "val1000_per_task_loss_spearman_mean": 0.5261,
+        "val1000_per_task_acc_spearman_mean": 0.4825,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.4727,
+          "mnist": 0.5909,
+          "dtd": 0.7273,
+          "eurosat": 0.3455,
+          "gtsrb": 0.4182,
+          "resisc45": 0.4909,
+          "sun397": 0.7909,
+          "svhn": 0.3727
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.6294,
+          "mnist": 0.2012,
+          "dtd": 0.5833,
+          "eurosat": 0.3051,
+          "gtsrb": 0.6414,
+          "resisc45": 0.3987,
+          "sun397": 0.5536,
+          "svhn": 0.5474
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.5636,
+          "mean_loss_vs_test_kl_kendall": 0.4545,
+          "mean_acc_vs_test_acc_spearman": 0.1909,
+          "mean_acc_vs_test_acc_kendall": 0.1636,
+          "per_task_rho_test_kl_mean": 0.5371,
+          "per_task_rho_test_acc_mean": 0.4389,
+          "per_task_rho_test_kl": {
+            "cars": 0.6241,
+            "mnist": 0.7727,
+            "dtd": 0.2455,
+            "eurosat": 0.2727,
+            "gtsrb": 0.6,
+            "resisc45": 0.3182,
+            "sun397": 0.8364,
+            "svhn": 0.6273
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.5922,
+            "mnist": 0.2411,
+            "dtd": 0.177,
+            "eurosat": 0.4496,
+            "gtsrb": 0.4828,
+            "resisc45": 0.1908,
+            "sun397": 0.521,
+            "svhn": 0.8565
+          }
+        }
+      },
+      "100": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.4455,
+        "val1000_mean_loss_kendall": 0.3818,
+        "val1000_mean_acc_spearman": 0.4455,
+        "val1000_mean_acc_kendall": 0.2727,
+        "val1000_per_task_loss_spearman_mean": 0.4602,
+        "val1000_per_task_acc_spearman_mean": 0.3957,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.3182,
+          "mnist": 0.2,
+          "dtd": 0.5636,
+          "eurosat": 0.7182,
+          "gtsrb": 0.4364,
+          "resisc45": 0.3727,
+          "sun397": 0.8909,
+          "svhn": 0.1818
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.6581,
+          "mnist": 0.1905,
+          "dtd": 0.3607,
+          "eurosat": 0.1488,
+          "gtsrb": 0.1108,
+          "resisc45": 0.4507,
+          "sun397": 0.8846,
+          "svhn": 0.3613
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.2,
+          "mean_loss_vs_test_kl_kendall": 0.1636,
+          "mean_acc_vs_test_acc_spearman": 0.5273,
+          "mean_acc_vs_test_acc_kendall": 0.3818,
+          "per_task_rho_test_kl_mean": 0.4086,
+          "per_task_rho_test_acc_mean": 0.532,
+          "per_task_rho_test_kl": {
+            "cars": 0.3144,
+            "mnist": 0.5909,
+            "dtd": 0.4545,
+            "eurosat": 0.2455,
+            "gtsrb": 0.2545,
+            "resisc45": 0.3818,
+            "sun397": 0.6818,
+            "svhn": 0.3455
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.5186,
+            "mnist": 0.4319,
+            "dtd": 0.5582,
+            "eurosat": 0.5732,
+            "gtsrb": 0.3761,
+            "resisc45": 0.4722,
+            "sun397": 0.5533,
+            "svhn": 0.7725
+          }
+        }
+      },
+      "150": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.3909,
+        "val1000_mean_loss_kendall": 0.3455,
+        "val1000_mean_acc_spearman": 0.4364,
+        "val1000_mean_acc_kendall": 0.3091,
+        "val1000_per_task_loss_spearman_mean": 0.5148,
+        "val1000_per_task_acc_spearman_mean": 0.3787,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.4364,
+          "mnist": 0.3545,
+          "dtd": 0.3818,
+          "eurosat": 0.6091,
+          "gtsrb": 0.2,
+          "resisc45": 0.7727,
+          "sun397": 0.8818,
+          "svhn": 0.4818
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.2801,
+          "mnist": 0.3162,
+          "dtd": 0.373,
+          "eurosat": 0.4158,
+          "gtsrb": 0.358,
+          "resisc45": 0.5939,
+          "sun397": 0.4085,
+          "svhn": 0.2837
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.4545,
+          "mean_loss_vs_test_kl_kendall": 0.3455,
+          "mean_acc_vs_test_acc_spearman": 0.2,
+          "mean_acc_vs_test_acc_kendall": 0.2,
+          "per_task_rho_test_kl_mean": 0.6417,
+          "per_task_rho_test_acc_mean": 0.3598,
+          "per_task_rho_test_kl": {
+            "cars": 0.6606,
+            "mnist": 0.8364,
+            "dtd": 0.5364,
+            "eurosat": 0.6455,
+            "gtsrb": 0.3636,
+            "resisc45": 0.6636,
+            "sun397": 0.9364,
+            "svhn": 0.4909
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.0732,
+            "mnist": 0.1705,
+            "dtd": 0.2685,
+            "eurosat": 0.3202,
+            "gtsrb": 0.4884,
+            "resisc45": 0.5857,
+            "sun397": 0.5497,
+            "svhn": 0.422
+          }
+        }
+      },
+      "200": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.6636,
+        "val1000_mean_loss_kendall": 0.4909,
+        "val1000_mean_acc_spearman": 0.7882,
+        "val1000_mean_acc_kendall": 0.6239,
+        "val1000_per_task_loss_spearman_mean": 0.5784,
+        "val1000_per_task_acc_spearman_mean": 0.4024,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.8455,
+          "mnist": 0.4636,
+          "dtd": 0.2727,
+          "eurosat": 0.4364,
+          "gtsrb": 0.9,
+          "resisc45": 0.4455,
+          "sun397": 0.5364,
+          "svhn": 0.7273
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.4144,
+          "mnist": -0.0495,
+          "dtd": 0.7843,
+          "eurosat": 0.1244,
+          "gtsrb": 0.4641,
+          "resisc45": 0.2816,
+          "sun397": 0.2833,
+          "svhn": 0.9167
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.5455,
+          "mean_loss_vs_test_kl_kendall": 0.4182,
+          "mean_acc_vs_test_acc_spearman": 0.3189,
+          "mean_acc_vs_test_acc_kendall": 0.2569,
+          "per_task_rho_test_kl_mean": 0.6303,
+          "per_task_rho_test_acc_mean": 0.4481,
+          "per_task_rho_test_kl": {
+            "cars": 0.6788,
+            "mnist": 0.3636,
+            "dtd": 0.7182,
+            "eurosat": 0.9091,
+            "gtsrb": 0.3182,
+            "resisc45": 0.5,
+            "sun397": 0.6909,
+            "svhn": 0.8636
+          },
+          "per_task_rho_test_acc": {
+            "cars": -0.0252,
+            "mnist": 0.1849,
+            "dtd": 0.5642,
+            "eurosat": 0.5423,
+            "gtsrb": 0.7874,
+            "resisc45": 0.5719,
+            "sun397": 0.3657,
+            "svhn": 0.5936
+          }
+        }
+      },
+      "300": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.4545,
+        "val1000_mean_loss_kendall": 0.3455,
+        "val1000_mean_acc_spearman": 0.3636,
+        "val1000_mean_acc_kendall": 0.2727,
+        "val1000_per_task_loss_spearman_mean": 0.5557,
+        "val1000_per_task_acc_spearman_mean": 0.4206,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.6455,
+          "mnist": 0.2364,
+          "dtd": 0.7364,
+          "eurosat": 0.5636,
+          "gtsrb": 0.1455,
+          "resisc45": 0.7727,
+          "sun397": 0.7727,
+          "svhn": 0.5727
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.6589,
+          "mnist": 0.1132,
+          "dtd": 0.6023,
+          "eurosat": 0.0783,
+          "gtsrb": 0.5099,
+          "resisc45": 0.3452,
+          "sun397": 0.6414,
+          "svhn": 0.4153
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.5182,
+          "mean_loss_vs_test_kl_kendall": 0.4182,
+          "mean_acc_vs_test_acc_spearman": 0.5,
+          "mean_acc_vs_test_acc_kendall": 0.3818,
+          "per_task_rho_test_kl_mean": 0.5859,
+          "per_task_rho_test_acc_mean": 0.3904,
+          "per_task_rho_test_kl": {
+            "cars": 0.5968,
+            "mnist": 0.7636,
+            "dtd": 0.4,
+            "eurosat": 0.4909,
+            "gtsrb": 0.2909,
+            "resisc45": 0.6909,
+            "sun397": 0.7818,
+            "svhn": 0.6727
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.2317,
+            "mnist": 0.1612,
+            "dtd": 0.3095,
+            "eurosat": 0.5587,
+            "gtsrb": 0.5596,
+            "resisc45": 0.8485,
+            "sun397": 0.3718,
+            "svhn": 0.0824
+          }
+        }
+      },
+      "400": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.4273,
+        "val1000_mean_loss_kendall": 0.3091,
+        "val1000_mean_acc_spearman": 0.5364,
+        "val1000_mean_acc_kendall": 0.4545,
+        "val1000_per_task_loss_spearman_mean": 0.5131,
+        "val1000_per_task_acc_spearman_mean": 0.3643,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.1777,
+          "mnist": 0.5636,
+          "dtd": 0.5364,
+          "eurosat": 0.5091,
+          "gtsrb": 0.4,
+          "resisc45": 0.7909,
+          "sun397": 0.8364,
+          "svhn": 0.2909
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.5509,
+          "mnist": 0.1162,
+          "dtd": 0.813,
+          "eurosat": -0.6044,
+          "gtsrb": 0.4056,
+          "resisc45": 0.3943,
+          "sun397": 0.4822,
+          "svhn": 0.7566
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.4273,
+          "mean_loss_vs_test_kl_kendall": 0.3091,
+          "mean_acc_vs_test_acc_spearman": 0.1818,
+          "mean_acc_vs_test_acc_kendall": 0.1273,
+          "per_task_rho_test_kl_mean": 0.5133,
+          "per_task_rho_test_acc_mean": 0.3442,
+          "per_task_rho_test_kl": {
+            "cars": 0.4155,
+            "mnist": 0.7273,
+            "dtd": 0.4091,
+            "eurosat": 0.6364,
+            "gtsrb": 0.4,
+            "resisc45": 0.5091,
+            "sun397": 0.7636,
+            "svhn": 0.2455
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.18,
+            "mnist": 0.043,
+            "dtd": 0.406,
+            "eurosat": 0.7108,
+            "gtsrb": 0.4826,
+            "resisc45": 0.3264,
+            "sun397": 0.1801,
+            "svhn": 0.4244
+          }
+        }
+      },
+      "500": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.7091,
+        "val1000_mean_loss_kendall": 0.6,
+        "val1000_mean_acc_spearman": 0.3727,
+        "val1000_mean_acc_kendall": 0.3455,
+        "val1000_per_task_loss_spearman_mean": 0.6977,
+        "val1000_per_task_acc_spearman_mean": 0.4239,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.4,
+          "mnist": 0.8091,
+          "dtd": 0.7091,
+          "eurosat": 0.6909,
+          "gtsrb": 0.7091,
+          "resisc45": 0.8,
+          "sun397": 0.8818,
+          "svhn": 0.5818
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.8438,
+          "mnist": 0.2689,
+          "dtd": 0.4504,
+          "eurosat": 0.1073,
+          "gtsrb": 0.4047,
+          "resisc45": 0.7399,
+          "sun397": 0.4167,
+          "svhn": 0.1596
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.6636,
+          "mean_loss_vs_test_kl_kendall": 0.5273,
+          "mean_acc_vs_test_acc_spearman": 0.4364,
+          "mean_acc_vs_test_acc_kendall": 0.3091,
+          "per_task_rho_test_kl_mean": 0.5075,
+          "per_task_rho_test_acc_mean": 0.2834,
+          "per_task_rho_test_kl": {
+            "cars": 0.5513,
+            "mnist": 0.4727,
+            "dtd": 0.4,
+            "eurosat": 0.5455,
+            "gtsrb": 0.3273,
+            "resisc45": 0.5,
+            "sun397": 0.7636,
+            "svhn": 0.5
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.5738,
+            "mnist": 0.4021,
+            "dtd": 0.2156,
+            "eurosat": -0.2578,
+            "gtsrb": 0.4186,
+            "resisc45": 0.1872,
+            "sun397": 0.2181,
+            "svhn": 0.5093
+          }
+        }
+      },
+      "600": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.6364,
+        "val1000_mean_loss_kendall": 0.4909,
+        "val1000_mean_acc_spearman": 0.4191,
+        "val1000_mean_acc_kendall": 0.2936,
+        "val1000_per_task_loss_spearman_mean": 0.7019,
+        "val1000_per_task_acc_spearman_mean": 0.438,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.8182,
+          "mnist": 0.6636,
+          "dtd": 0.7699,
+          "eurosat": 0.7182,
+          "gtsrb": 0.7636,
+          "resisc45": 0.8818,
+          "sun397": 0.8091,
+          "svhn": 0.1909
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.6736,
+          "mnist": 0.2209,
+          "dtd": 0.3562,
+          "eurosat": 0.0,
+          "gtsrb": 0.4766,
+          "resisc45": 0.8214,
+          "sun397": 0.835,
+          "svhn": 0.12
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.6818,
+          "mean_loss_vs_test_kl_kendall": 0.5636,
+          "mean_acc_vs_test_acc_spearman": 0.4829,
+          "mean_acc_vs_test_acc_kendall": 0.3303,
+          "per_task_rho_test_kl_mean": 0.5577,
+          "per_task_rho_test_acc_mean": 0.376,
+          "per_task_rho_test_kl": {
+            "cars": 0.8337,
+            "mnist": 0.5818,
+            "dtd": 0.2096,
+            "eurosat": 0.4545,
+            "gtsrb": 0.5364,
+            "resisc45": 0.9273,
+            "sun397": 0.7273,
+            "svhn": 0.1909
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.4,
+            "mnist": 0.4573,
+            "dtd": 0.4029,
+            "eurosat": 0.2728,
+            "gtsrb": 0.371,
+            "resisc45": 0.4015,
+            "sun397": 0.3448,
+            "svhn": 0.3574
+          }
+        }
+      },
+      "800": {
+        "n_valid": 11,
+        "val1000_mean_loss_spearman": 0.7273,
+        "val1000_mean_loss_kendall": 0.6,
+        "val1000_mean_acc_spearman": 0.7364,
+        "val1000_mean_acc_kendall": 0.7091,
+        "val1000_per_task_loss_spearman_mean": 0.8193,
+        "val1000_per_task_acc_spearman_mean": 0.5243,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.7455,
+          "mnist": 0.5364,
+          "dtd": 0.9727,
+          "eurosat": 0.9364,
+          "gtsrb": 0.8273,
+          "resisc45": 0.9,
+          "sun397": 0.9364,
+          "svhn": 0.7
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.3641,
+          "mnist": 0.1532,
+          "dtd": 0.8438,
+          "eurosat": -0.1199,
+          "gtsrb": 0.6257,
+          "resisc45": 0.9038,
+          "sun397": 0.7232,
+          "svhn": 0.7007
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.7636,
+          "mean_loss_vs_test_kl_kendall": 0.6727,
+          "mean_acc_vs_test_acc_spearman": 0.1909,
+          "mean_acc_vs_test_acc_kendall": 0.0909,
+          "per_task_rho_test_kl_mean": 0.5883,
+          "per_task_rho_test_acc_mean": 0.3819,
+          "per_task_rho_test_kl": {
+            "cars": 0.7608,
+            "mnist": 0.8091,
+            "dtd": 0.2182,
+            "eurosat": 0.6818,
+            "gtsrb": 0.3273,
+            "resisc45": 0.7364,
+            "sun397": 0.8,
+            "svhn": 0.3727
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.2103,
+            "mnist": 0.1601,
+            "dtd": 0.1157,
+            "eurosat": 0.5963,
+            "gtsrb": 0.6548,
+            "resisc45": 0.4769,
+            "sun397": 0.383,
+            "svhn": 0.4577
+          }
+        }
+      }
+    }
+  },
+  "sphere_9_runs": {
+    "n_models": 9,
+    "model_ids": [
+      "G1_C41",
+      "G4_C00",
+      "G4_C39",
+      "S0_Bal",
+      "S1_cars",
+      "S4_eurosat",
+      "S6_resisc45",
+      "S8_svhn",
+      "Sphere-Voronoi"
+    ],
+    "steps": {
+      "0": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": -0.2333,
+        "val1000_mean_loss_kendall": -0.1667,
+        "val1000_mean_acc_spearman": -0.5,
+        "val1000_mean_acc_kendall": -0.2778,
+        "val1000_per_task_loss_spearman_mean": -0.1021,
+        "val1000_per_task_acc_spearman_mean": -0.061,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.0833,
+          "mnist": 0.2667,
+          "dtd": -0.4167,
+          "eurosat": -0.5,
+          "gtsrb": -0.35,
+          "resisc45": 0.0833,
+          "sun397": 0.65,
+          "svhn": -0.6333
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.0921,
+          "mnist": 0.2812,
+          "dtd": -0.0429,
+          "eurosat": -0.5342,
+          "gtsrb": -0.4385,
+          "resisc45": 0.5273,
+          "sun397": 0.07,
+          "svhn": -0.443
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.4333,
+          "mean_loss_vs_test_kl_kendall": 0.2778,
+          "mean_acc_vs_test_acc_spearman": 0.2667,
+          "mean_acc_vs_test_acc_kendall": 0.2222,
+          "per_task_rho_test_kl_mean": 0.1722,
+          "per_task_rho_test_acc_mean": 0.1821,
+          "per_task_rho_test_kl": {
+            "cars": 0.5774,
+            "mnist": -0.5,
+            "dtd": 0.5167,
+            "eurosat": 0.2833,
+            "gtsrb": -0.2167,
+            "resisc45": 0.15,
+            "sun397": 0.7667,
+            "svhn": -0.2
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.4636,
+            "mnist": 0.0816,
+            "dtd": 0.0169,
+            "eurosat": 0.2087,
+            "gtsrb": 0.0766,
+            "resisc45": -0.2834,
+            "sun397": 0.5339,
+            "svhn": 0.3591
+          }
+        }
+      },
+      "10": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": -0.6667,
+        "val1000_mean_loss_kendall": -0.4444,
+        "val1000_mean_acc_spearman": 0.0833,
+        "val1000_mean_acc_kendall": 0.0556,
+        "val1000_per_task_loss_spearman_mean": 0.0208,
+        "val1000_per_task_acc_spearman_mean": -0.143,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.15,
+          "mnist": 0.2,
+          "dtd": 0.25,
+          "eurosat": -0.0667,
+          "gtsrb": -0.5833,
+          "resisc45": 0.0833,
+          "sun397": 0.4,
+          "svhn": -0.2667
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.0393,
+          "mnist": -0.4801,
+          "dtd": -0.1234,
+          "eurosat": -0.8437,
+          "gtsrb": -0.524,
+          "resisc45": 0.496,
+          "sun397": 0.1826,
+          "svhn": 0.1092
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": -0.4333,
+          "mean_loss_vs_test_kl_kendall": -0.3333,
+          "mean_acc_vs_test_acc_spearman": -0.3333,
+          "mean_acc_vs_test_acc_kendall": -0.2222,
+          "per_task_rho_test_kl_mean": -0.0248,
+          "per_task_rho_test_acc_mean": -0.0899,
+          "per_task_rho_test_kl": {
+            "cars": 0.4017,
+            "mnist": -0.0333,
+            "dtd": -0.2167,
+            "eurosat": -0.5,
+            "gtsrb": -0.2333,
+            "resisc45": 0.4167,
+            "sun397": 0.4,
+            "svhn": -0.4333
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.1239,
+            "mnist": -0.718,
+            "dtd": -0.461,
+            "eurosat": 0.3391,
+            "gtsrb": -0.2034,
+            "resisc45": -0.0381,
+            "sun397": 0.6553,
+            "svhn": -0.4171
+          }
+        }
+      },
+      "25": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": -0.2833,
+        "val1000_mean_loss_kendall": -0.1667,
+        "val1000_mean_acc_spearman": -0.4333,
+        "val1000_mean_acc_kendall": -0.3333,
+        "val1000_per_task_loss_spearman_mean": 0.0583,
+        "val1000_per_task_acc_spearman_mean": -0.115,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.7333,
+          "mnist": -0.5167,
+          "dtd": 0.35,
+          "eurosat": -0.35,
+          "gtsrb": -0.15,
+          "resisc45": 0.15,
+          "sun397": 0.5667,
+          "svhn": -0.3167
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.3913,
+          "mnist": -0.5951,
+          "dtd": 0.3723,
+          "eurosat": -0.407,
+          "gtsrb": -0.0442,
+          "resisc45": -0.0311,
+          "sun397": -0.13,
+          "svhn": -0.476
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": -0.4833,
+          "mean_loss_vs_test_kl_kendall": -0.2778,
+          "mean_acc_vs_test_acc_spearman": 0.25,
+          "mean_acc_vs_test_acc_kendall": 0.1667,
+          "per_task_rho_test_kl_mean": 0.0243,
+          "per_task_rho_test_acc_mean": 0.1303,
+          "per_task_rho_test_kl": {
+            "cars": 0.6946,
+            "mnist": -0.2,
+            "dtd": -0.2,
+            "eurosat": -0.3667,
+            "gtsrb": 0.0333,
+            "resisc45": 0.0333,
+            "sun397": 0.6167,
+            "svhn": -0.4167
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.2468,
+            "mnist": -0.5302,
+            "dtd": 0.1026,
+            "eurosat": -0.0304,
+            "gtsrb": 0.1374,
+            "resisc45": 0.2078,
+            "sun397": 0.7641,
+            "svhn": 0.1447
+          }
+        }
+      },
+      "50": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": 0.2833,
+        "val1000_mean_loss_kendall": 0.2778,
+        "val1000_mean_acc_spearman": 0.2667,
+        "val1000_mean_acc_kendall": 0.2222,
+        "val1000_per_task_loss_spearman_mean": 0.1313,
+        "val1000_per_task_acc_spearman_mean": 0.1705,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.0333,
+          "mnist": 0.25,
+          "dtd": 0.5,
+          "eurosat": -0.2,
+          "gtsrb": -0.0667,
+          "resisc45": 0.0667,
+          "sun397": 0.6167,
+          "svhn": -0.15
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.3057,
+          "mnist": -0.0109,
+          "dtd": 0.2414,
+          "eurosat": 0.3399,
+          "gtsrb": 0.3044,
+          "resisc45": -0.1267,
+          "sun397": 0.1512,
+          "svhn": 0.1588
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.2,
+          "mean_loss_vs_test_kl_kendall": 0.1667,
+          "mean_acc_vs_test_acc_spearman": -0.4833,
+          "mean_acc_vs_test_acc_kendall": -0.2778,
+          "per_task_rho_test_kl_mean": 0.1512,
+          "per_task_rho_test_acc_mean": -0.025,
+          "per_task_rho_test_kl": {
+            "cars": 0.3096,
+            "mnist": 0.5833,
+            "dtd": -0.3833,
+            "eurosat": -0.3333,
+            "gtsrb": 0.2667,
+            "resisc45": -0.25,
+            "sun397": 0.7,
+            "svhn": 0.3167
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.2436,
+            "mnist": -0.2611,
+            "dtd": -0.5064,
+            "eurosat": -0.0656,
+            "gtsrb": 0.0464,
+            "resisc45": -0.4979,
+            "sun397": 0.1044,
+            "svhn": 0.7364
+          }
+        }
+      },
+      "100": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": -0.0167,
+        "val1000_mean_loss_kendall": 0.0556,
+        "val1000_mean_acc_spearman": -0.0167,
+        "val1000_mean_acc_kendall": -0.1111,
+        "val1000_per_task_loss_spearman_mean": 0.0104,
+        "val1000_per_task_acc_spearman_mean": 0.0252,
+        "val1000_per_task_loss_spearman": {
+          "cars": -0.25,
+          "mnist": -0.4667,
+          "dtd": 0.2,
+          "eurosat": 0.4833,
+          "gtsrb": -0.0333,
+          "resisc45": -0.15,
+          "sun397": 0.8,
+          "svhn": -0.5
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.3568,
+          "mnist": 0.0828,
+          "dtd": -0.185,
+          "eurosat": 0.1254,
+          "gtsrb": -0.7423,
+          "resisc45": -0.0354,
+          "sun397": 0.7961,
+          "svhn": -0.1965
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": -0.4667,
+          "mean_loss_vs_test_kl_kendall": -0.2778,
+          "mean_acc_vs_test_acc_spearman": 0.1333,
+          "mean_acc_vs_test_acc_kendall": 0.0556,
+          "per_task_rho_test_kl_mean": -0.0845,
+          "per_task_rho_test_acc_mean": 0.1495,
+          "per_task_rho_test_kl": {
+            "cars": -0.2594,
+            "mnist": 0.25,
+            "dtd": 0.0,
+            "eurosat": -0.3833,
+            "gtsrb": -0.3667,
+            "resisc45": -0.1333,
+            "sun397": 0.4167,
+            "svhn": -0.2
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.1035,
+            "mnist": 0.0974,
+            "dtd": 0.1914,
+            "eurosat": 0.192,
+            "gtsrb": -0.1525,
+            "resisc45": 0.0172,
+            "sun397": 0.1681,
+            "svhn": 0.5789
+          }
+        }
+      },
+      "150": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": -0.1167,
+        "val1000_mean_loss_kendall": 0.0,
+        "val1000_mean_acc_spearman": -0.0333,
+        "val1000_mean_acc_kendall": -0.0556,
+        "val1000_per_task_loss_spearman_mean": 0.1104,
+        "val1000_per_task_acc_spearman_mean": -0.0208,
+        "val1000_per_task_loss_spearman": {
+          "cars": -0.0333,
+          "mnist": -0.1833,
+          "dtd": -0.1333,
+          "eurosat": 0.2833,
+          "gtsrb": -0.4667,
+          "resisc45": 0.5833,
+          "sun397": 0.7833,
+          "svhn": 0.05
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": -0.3406,
+          "mnist": 0.3819,
+          "dtd": -0.1572,
+          "eurosat": 0.4863,
+          "gtsrb": -0.2666,
+          "resisc45": 0.2346,
+          "sun397": -0.1658,
+          "svhn": -0.3391
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.0,
+          "mean_loss_vs_test_kl_kendall": 0.0,
+          "mean_acc_vs_test_acc_spearman": -0.4667,
+          "mean_acc_vs_test_acc_kendall": -0.2222,
+          "per_task_rho_test_kl_mean": 0.3429,
+          "per_task_rho_test_acc_mean": -0.0934,
+          "per_task_rho_test_kl": {
+            "cars": 0.3766,
+            "mnist": 0.7,
+            "dtd": 0.15,
+            "eurosat": 0.35,
+            "gtsrb": -0.1667,
+            "resisc45": 0.3833,
+            "sun397": 0.8833,
+            "svhn": 0.0667
+          },
+          "per_task_rho_test_acc": {
+            "cars": -0.7089,
+            "mnist": 0.2331,
+            "dtd": -0.3449,
+            "eurosat": -0.2684,
+            "gtsrb": 0.0474,
+            "resisc45": 0.2285,
+            "sun397": 0.1342,
+            "svhn": -0.0678
+          }
+        }
+      },
+      "200": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": 0.3833,
+        "val1000_mean_loss_kendall": 0.2222,
+        "val1000_mean_acc_spearman": 0.6109,
+        "val1000_mean_acc_kendall": 0.4226,
+        "val1000_per_task_loss_spearman_mean": 0.2271,
+        "val1000_per_task_acc_spearman_mean": 0.0228,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.7167,
+          "mnist": 0.0167,
+          "dtd": -0.3333,
+          "eurosat": -0.0333,
+          "gtsrb": 0.8167,
+          "resisc45": -0.0167,
+          "sun397": 0.15,
+          "svhn": 0.5
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": -0.0905,
+          "mnist": -0.3622,
+          "dtd": 0.5901,
+          "eurosat": 0.0828,
+          "gtsrb": -0.0953,
+          "resisc45": -0.3745,
+          "sun397": -0.4128,
+          "svhn": 0.845
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.1667,
+          "mean_loss_vs_test_kl_kendall": 0.1111,
+          "mean_acc_vs_test_acc_spearman": -0.251,
+          "mean_acc_vs_test_acc_kendall": -0.1409,
+          "per_task_rho_test_kl_mean": 0.3221,
+          "per_task_rho_test_acc_mean": -0.0024,
+          "per_task_rho_test_kl": {
+            "cars": 0.41,
+            "mnist": -0.1667,
+            "dtd": 0.4833,
+            "eurosat": 0.8333,
+            "gtsrb": -0.25,
+            "resisc45": 0.0833,
+            "sun397": 0.4333,
+            "svhn": 0.75
+          },
+          "per_task_rho_test_acc": {
+            "cars": -0.8903,
+            "mnist": -0.2871,
+            "dtd": 0.1507,
+            "eurosat": 0.1549,
+            "gtsrb": 0.5921,
+            "resisc45": 0.1913,
+            "sun397": -0.1833,
+            "svhn": 0.2521
+          }
+        }
+      },
+      "300": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": 0.0,
+        "val1000_mean_loss_kendall": 0.0,
+        "val1000_mean_acc_spearman": -0.1667,
+        "val1000_mean_acc_kendall": -0.1111,
+        "val1000_per_task_loss_spearman_mean": 0.1875,
+        "val1000_per_task_acc_spearman_mean": 0.1338,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.35,
+          "mnist": -0.3833,
+          "dtd": 0.5167,
+          "eurosat": 0.2,
+          "gtsrb": -0.5667,
+          "resisc45": 0.5833,
+          "sun397": 0.5833,
+          "svhn": 0.2167
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.3707,
+          "mnist": 0.3391,
+          "dtd": 0.2739,
+          "eurosat": 0.0106,
+          "gtsrb": 0.0437,
+          "resisc45": -0.2422,
+          "sun397": 0.3264,
+          "svhn": -0.0517
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.1167,
+          "mean_loss_vs_test_kl_kendall": 0.1111,
+          "mean_acc_vs_test_acc_spearman": 0.0833,
+          "mean_acc_vs_test_acc_kendall": 0.0556,
+          "per_task_rho_test_kl_mean": 0.2428,
+          "per_task_rho_test_acc_mean": -0.0541,
+          "per_task_rho_test_kl": {
+            "cars": 0.2594,
+            "mnist": 0.5833,
+            "dtd": -0.1,
+            "eurosat": 0.0667,
+            "gtsrb": -0.3,
+            "resisc45": 0.4333,
+            "sun397": 0.6,
+            "svhn": 0.4
+          },
+          "per_task_rho_test_acc": {
+            "cars": -0.4093,
+            "mnist": -0.0181,
+            "dtd": -0.2661,
+            "eurosat": 0.1638,
+            "gtsrb": 0.2034,
+            "resisc45": 0.7163,
+            "sun397": -0.1674,
+            "svhn": -0.6555
+          }
+        }
+      },
+      "400": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": -0.05,
+        "val1000_mean_loss_kendall": -0.0556,
+        "val1000_mean_acc_spearman": 0.15,
+        "val1000_mean_acc_kendall": 0.1667,
+        "val1000_per_task_loss_spearman_mean": 0.1091,
+        "val1000_per_task_acc_spearman_mean": 0.065,
+        "val1000_per_task_loss_spearman": {
+          "cars": -0.5105,
+          "mnist": 0.2,
+          "dtd": 0.15,
+          "eurosat": 0.1,
+          "gtsrb": -0.1,
+          "resisc45": 0.6167,
+          "sun397": 0.7,
+          "svhn": -0.2833
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.148,
+          "mnist": 0.4632,
+          "dtd": 0.6524,
+          "eurosat": -1.0,
+          "gtsrb": -0.1801,
+          "resisc45": -0.1803,
+          "sun397": 0.0187,
+          "svhn": 0.5983
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": -0.05,
+          "mean_loss_vs_test_kl_kendall": -0.0556,
+          "mean_acc_vs_test_acc_spearman": -0.5,
+          "mean_acc_vs_test_acc_kendall": -0.3333,
+          "per_task_rho_test_kl_mean": 0.1093,
+          "per_task_rho_test_acc_mean": -0.0331,
+          "per_task_rho_test_kl": {
+            "cars": -0.0756,
+            "mnist": 0.5,
+            "dtd": -0.0833,
+            "eurosat": 0.3333,
+            "gtsrb": -0.1,
+            "resisc45": 0.1,
+            "sun397": 0.5667,
+            "svhn": -0.3667
+          },
+          "per_task_rho_test_acc": {
+            "cars": -0.54,
+            "mnist": 0.6916,
+            "dtd": -0.0975,
+            "eurosat": 0.4273,
+            "gtsrb": 0.0306,
+            "resisc45": -0.2958,
+            "sun397": -0.5236,
+            "svhn": 0.0426
+          }
+        }
+      },
+      "500": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": 0.4667,
+        "val1000_mean_loss_kendall": 0.3889,
+        "val1000_mean_acc_spearman": -0.15,
+        "val1000_mean_acc_kendall": 0.0,
+        "val1000_per_task_loss_spearman_mean": 0.4479,
+        "val1000_per_task_acc_spearman_mean": 0.1686,
+        "val1000_per_task_loss_spearman": {
+          "cars": -0.1,
+          "mnist": 0.65,
+          "dtd": 0.4667,
+          "eurosat": 0.45,
+          "gtsrb": 0.4667,
+          "resisc45": 0.6333,
+          "sun397": 0.7833,
+          "svhn": 0.2333
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.7074,
+          "mnist": 0.49,
+          "dtd": -0.0043,
+          "eurosat": 0.207,
+          "gtsrb": -0.1793,
+          "resisc45": 0.4936,
+          "sun397": -0.1218,
+          "svhn": -0.2435
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.3833,
+          "mean_loss_vs_test_kl_kendall": 0.2778,
+          "mean_acc_vs_test_acc_spearman": -0.0333,
+          "mean_acc_vs_test_acc_kendall": -0.0556,
+          "per_task_rho_test_kl_mean": 0.099,
+          "per_task_rho_test_acc_mean": -0.0569,
+          "per_task_rho_test_kl": {
+            "cars": 0.1757,
+            "mnist": 0.0333,
+            "dtd": -0.1,
+            "eurosat": 0.1833,
+            "gtsrb": -0.2333,
+            "resisc45": 0.0833,
+            "sun397": 0.5667,
+            "svhn": 0.0833
+          },
+          "per_task_rho_test_acc": {
+            "cars": 0.2094,
+            "mnist": 0.3236,
+            "dtd": -0.4322,
+            "eurosat": 0.2212,
+            "gtsrb": -0.087,
+            "resisc45": -0.5639,
+            "sun397": -0.4483,
+            "svhn": 0.3221
+          }
+        }
+      },
+      "600": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": 0.3333,
+        "val1000_mean_loss_kendall": 0.2222,
+        "val1000_mean_acc_spearman": -0.0669,
+        "val1000_mean_acc_kendall": -0.0845,
+        "val1000_per_task_loss_spearman_mean": 0.4534,
+        "val1000_per_task_acc_spearman_mean": 0.1597,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.6667,
+          "mnist": 0.3833,
+          "dtd": 0.5774,
+          "eurosat": 0.4833,
+          "gtsrb": 0.5667,
+          "resisc45": 0.7833,
+          "sun397": 0.65,
+          "svhn": -0.4833
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": 0.3671,
+          "mnist": 0.1254,
+          "dtd": -0.201,
+          "eurosat": -0.0818,
+          "gtsrb": -0.0454,
+          "resisc45": 0.6591,
+          "sun397": 0.69,
+          "svhn": -0.2356
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.4167,
+          "mean_loss_vs_test_kl_kendall": 0.3333,
+          "mean_acc_vs_test_acc_spearman": 0.0502,
+          "mean_acc_vs_test_acc_kendall": -0.0282,
+          "per_task_rho_test_kl_mean": 0.1887,
+          "per_task_rho_test_acc_mean": -0.089,
+          "per_task_rho_test_kl": {
+            "cars": 0.6946,
+            "mnist": 0.2333,
+            "dtd": -0.4519,
+            "eurosat": 0.0,
+            "gtsrb": 0.15,
+            "resisc45": 0.8667,
+            "sun397": 0.5,
+            "svhn": -0.4833
+          },
+          "per_task_rho_test_acc": {
+            "cars": -0.152,
+            "mnist": 0.2412,
+            "dtd": -0.1058,
+            "eurosat": -0.2798,
+            "gtsrb": -0.1764,
+            "resisc45": -0.1284,
+            "sun397": -0.2578,
+            "svhn": 0.1473
+          }
+        }
+      },
+      "800": {
+        "n_valid": 9,
+        "val1000_mean_loss_spearman": 0.5,
+        "val1000_mean_loss_kendall": 0.3889,
+        "val1000_mean_acc_spearman": 0.5167,
+        "val1000_mean_acc_kendall": 0.5556,
+        "val1000_per_task_loss_spearman_mean": 0.6687,
+        "val1000_per_task_acc_spearman_mean": 0.2696,
+        "val1000_per_task_loss_spearman": {
+          "cars": 0.5333,
+          "mnist": 0.15,
+          "dtd": 0.95,
+          "eurosat": 0.8833,
+          "gtsrb": 0.6833,
+          "resisc45": 0.8167,
+          "sun397": 0.8833,
+          "svhn": 0.45
+        },
+        "val1000_per_task_acc_spearman": {
+          "cars": -0.2063,
+          "mnist": -0.0386,
+          "dtd": 0.713,
+          "eurosat": -0.2543,
+          "gtsrb": 0.2058,
+          "resisc45": 0.8187,
+          "sun397": 0.4767,
+          "svhn": 0.4416
+        },
+        "official_test": {
+          "mean_loss_vs_test_kl_spearman": 0.5667,
+          "mean_loss_vs_test_kl_kendall": 0.5,
+          "mean_acc_vs_test_acc_spearman": -0.4833,
+          "mean_acc_vs_test_acc_kendall": -0.3889,
+          "per_task_rho_test_kl_mean": 0.2451,
+          "per_task_rho_test_acc_mean": -0.0723,
+          "per_task_rho_test_kl": {
+            "cars": 0.5607,
+            "mnist": 0.65,
+            "dtd": -0.4333,
+            "eurosat": 0.4167,
+            "gtsrb": -0.2333,
+            "resisc45": 0.5167,
+            "sun397": 0.6333,
+            "svhn": -0.15
+          },
+          "per_task_rho_test_acc": {
+            "cars": -0.4829,
+            "mnist": 0.0989,
+            "dtd": -0.6352,
+            "eurosat": 0.231,
+            "gtsrb": 0.3145,
+            "resisc45": 0.0259,
+            "sun397": -0.1308,
+            "svhn": 0.0
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,0 @@
-{
-  "full_train_retest_spearman": 0.9781712697298719,
-  "full_train_retest_distance_mse": 5.2808300097240135e-06,
-  "retest_common_evidenced_directed_pairs": 2357050,
-  "n_train_atoms": 1536
-}

@@ -1,6 +1,0 @@
-checkpoints/
-__pycache__/
-*.pt
-*.pth
-*.pyc
-*.done
