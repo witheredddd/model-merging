@@ -73,8 +73,8 @@ python -u main.py build-student-dict --version-tag v2_rrc
 # 4B. 进化前快速校验 S00_Bal 的 0 步与 20 步初始化质量（空槽位数、写回误差与验证集准确率）
 python -u main.py verify-ot-init --version-tag v2_rrc
 
-# 4C. 运行 24 偏好球面 OT 种子 + 104D 在线 Ridge 代理进化（4 代×500 候选 -> 32 个真实 400 步）+ 代表解续训至 1,000 步
-python -u main.py evolve-and-distill --version-tag v2_rrc
+# 4C. 运行 24 初始球面 OT 种子 + 容量重分配 EC（单层精确 Cholesky 96D 代理，动态分组 medoid）+ 1,000 步续训
+python -u main.py evolve-and-distill --version-tag v2_rrc --sphere-explore-eps 0.20 --sphere-temp-tau 0.02
 
 # 4D. 在全程零接触的官方 90,133 张 test_ds 上一次性评测全部代表学生模型
 python -u main.py evaluate-testset --version-tag v2_rrc
@@ -83,7 +83,9 @@ python -u main.py evaluate-testset --version-tag v2_rrc
 python -u main.py analyze-pareto --version-tag v2_rrc
 ```
 
-## 4. 实测结果（官方未触碰 `90,133` 张 `test_ds`，学生准确率）
+## 4. 基线实测结果（`results/`，升级前 `v2` 对照基准）
+
+> 以下结果来自本次“两步容量重分配 EC + 动态分组 Medoid + 单层精确 `96D` Cholesky 代理”升级前的 `Sphere-OT-v2` 基线 run（官方未触碰 `90,133` 张 `test_ds` 学生准确率）；新版 EC 算子已落地并通过代码契约核对，**尚未在 GPU 上重新跑完实验**。
 
 以下每一行均为 **唯一 1 套标准原生 CLIP ViT-B/16 模型参数**（`217 MB`，写回标准 `mlp.fc1` / `mlp.fc2`，无任务 ID 路由、无 Adapter/Decoder）同时评测全部 8 个任务的真实测试集准确率。原始 JSON 与日志见 [`results/`](./results/)，完整历史实验记录保留在父提交 `a7f9bae`。
 

@@ -159,7 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ec = sub.add_parser(
         "evolve-and-distill",
-        help="Stage 4C: Run Spherical-OT + 104D Ridge Surrogate MOEA/D+GGA+LNS Evolution (400 steps) + 1,000-step Continuation",
+        help="Stage 4C: Run Spherical-OT + 96D Ridge Surrogate Capacity-Reallocation EC (400 steps) + 1,000-step Continuation",
     )
     _add_common_stage4_args(p_ec)
     p_ec.add_argument("--tau-cap", type=float, default=2.0)
@@ -175,6 +175,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ec.add_argument("--generations", type=int, default=4)
     p_ec.add_argument("--candidates-per-gen", type=int, default=500)
     p_ec.add_argument("--offspring-per-gen", type=int, default=3)
+    p_ec.add_argument("--sphere-explore-eps", type=float, default=0.20, help="Uniform exploration rate eps in p(j|i)")
+    p_ec.add_argument("--sphere-temp-tau", type=float, default=0.02, help="Spherical softmax temperature tau in p(j|i)")
     p_ec.add_argument("--max-ec-reps", type=int, default=6)
     p_ec.add_argument("--max-ot-reps", type=int, default=4)
     p_ec.add_argument("--reference-report", default=None, help="Optional historical report JSON for baseline plot curves")
@@ -232,6 +234,10 @@ def _apply_stage4_cli_overrides(cfg: ProjectConfig, args: argparse.Namespace) ->
         fus.candidates_per_generation = int(args.candidates_per_gen)
     if hasattr(args, "offspring_per_gen"):
         fus.evaluated_offspring_per_generation = int(args.offspring_per_gen)
+    if hasattr(args, "sphere_explore_eps"):
+        fus.sphere_explore_eps = float(args.sphere_explore_eps)
+    if hasattr(args, "sphere_temp_tau"):
+        fus.sphere_temp_tau = float(args.sphere_temp_tau)
     if hasattr(args, "max_ec_reps"):
         fus.max_evolved_representatives = int(args.max_ec_reps)
     if hasattr(args, "max_ot_reps"):

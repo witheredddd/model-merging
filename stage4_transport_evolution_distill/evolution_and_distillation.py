@@ -1,21 +1,29 @@
-"""Surrogate-Assisted Spherical Evolutionary Search & Multi-Task Feature Distillation
+"""Capacity-Reallocation Spherical Evolutionary Search & Multi-Task Feature Distillation
 (`stage4_transport_evolution_distill/evolution_and_distillation.py`).
 
-Implements the evolutionary search and feature distillation pipeline of Stage 4:
-  1. 24 diverse multi-task preference directions (`build_diverse_preference_vectors_24`) -> 24 pure
-     two-dictionary Spherical-OT seeds -> 20 farthest-point spread seeds evaluated for `400` real
-     distillation steps (`ConcatMultiTaskDistillationTrainer`).
-  2. Online `104D -> 8D` Ridge surrogate (`OnlineRidgeDistillationSurrogate`: `96D` layerwise post-LN
-     relative error + `8D` preference vector) with exact Leave-One-Out CV diagnostics every generation.
-     Surrogate predictions screen candidates only and NEVER enter the real Pareto archive.
-  3. 4 generations x `500` candidates/gen (`2,000` total) across 3 spherical operators:
-       - `20%` `random_feasible`  : random reassignment within top-8 spherical student neighbors;
-       - `40%` `sphere_guided`    : distortion-targeted cosine softmax reweighting (+ 50% GGA 12-layer crossover);
-       - `40%` `lns_sphere_ot`    : Large Neighborhood Search local capacity-balanced Sinkhorn re-transport.
-  4. Top `3` distinct MOEA/D Tchebycheff-improving offspring per generation rebuilt from scratch via the
-     exact closed-form Trust-Region Cholesky rule -> `400`-step real distillation (`20 + 12 = 32` real individuals).
-  5. Seamless continuation from `400 -> 1,000` steps (`bit-exact` AdamW state restore) for `6` diverse
-     evolved Pareto representatives and `4` symmetric OT-only control representatives.
+Implements the Stage 4 evolutionary capacity-reallocation pipeline:
+  1. Search space: each individual consists strictly of 12 sparse transport matrices
+     `P_l in R_+^{N_l x K}` (`P_{l,ij} = m_{l,i} * alpha_tilde_{l,ij}`, `K = 3,072`) satisfying:
+       - `sum_j P_{l,ij} = m_{l,i}` (teacher functional mass conservation);
+       - `P_{l,ij} >= 0` (non-negativity);
+       - `sum_i P_{l,ij} > 0` (non-empty student primitives);
+       - `||P_{l,i:}||_0 <= 4` (sparse row support).
+     No equal-mass constraint across student primitives and no extra preference variables in the chromosome.
+  2. Initial OT seeds: 24 diverse Sinkhorn OT initializations canonicalized under fixed `m_{l,i}`,
+     decoded via parameter-free `Build(P)` (dynamic group medoids + `3072 x 3072` Trust-Region Cholesky),
+     with 20 farthest-point diverse seeds evaluated under uniform 8-task `400`-step distillation.
+  3. Core mutation (`reallocate_layer_capacity_plan`): on ONE chosen Block per candidate, execute
+     atomic 2-step capacity reallocations:
+       - Step 1 (Reclaim `v`): reassign every teacher primitive `i` in slot `v` to `k_i != v` using
+         `p(j|i) = (1 - eps) * softmax(-C_{ij} / tau) + eps / |J_i|` (`C_{ij} = 1 - <z_i^L, z_j^S>`);
+       - Step 2 (Reallocate `I subsetneq A_u` -> `v`): choose a heavy donor slot `u != v` (`|A_u| >= 2`)
+         proportional to total carried mass `M'_u`, pick a non-empty proper subset `I`, and transfer it to `v`.
+     No cross-layer crossover and no task-weighted distillation.
+  4. Exact single-block Cholesky surrogate evaluation (`96D -> 8D` online Ridge): rebuild only the
+     mutated Block's full RW parameters (`Build(P)` with dynamic group medoid `i_j^*`) and exact
+     post-LN layer error while reusing the other 11 unmodified layers' valid cached features.
+  5. Top `3` distinct MOEA/D-improving offspring per generation run `400`-step uniform distillation;
+     Pareto representatives inherit their own `step-400` weights & AdamW state to `1,000` steps.
 """
 from __future__ import annotations
 
@@ -49,6 +57,9 @@ from stage2_shared_dictionary import (
 )
 from .student_dict_and_transport import (
     CalibrationTargetCache,
+    canonical_primitive_masses,
+    canonicalize_and_verify_transport_plan,
+    compute_dynamic_group_medoids,
     compute_layer_spherical_transport_plan,
     compute_sign_consistent_read_gates,
     enforce_sparse_transport_support_floor,
@@ -275,7 +286,7 @@ class LayerwisePostLNErrorEvaluator:
 
 
 class OnlineRidgeDistillationSurrogate:
-    """Maps `[96D post-LN MSE, 8D preference lambda] = 104D` -> `8D` 400-step validation distillation loss."""
+    """Maps `96D` (`12 layers x 8 tasks` exact post-LN relative error from `Build(P)`) -> `8D` 400-step val loss."""
 
     def __init__(self, n_e: int = 8) -> None:
         self.n_e = n_e
@@ -285,15 +296,15 @@ class OnlineRidgeDistillationSurrogate:
         self.xs: Optional[np.ndarray] = None
 
     @staticmethod
-    def _feat(surr_mse: np.ndarray, lam: np.ndarray) -> np.ndarray:
-        return np.concatenate([surr_mse.astype(np.float64), lam.astype(np.float64)], axis=0)
+    def _feat(surr_mse: np.ndarray) -> np.ndarray:
+        return np.asarray(surr_mse, dtype=np.float64)
 
     def fit_and_loo_log(self, archive: List[Dict[str, Any]], lam_reg: float = 10.0) -> Dict[str, Any]:
         n = len(archive)
         if n < 6:
             self.W = None
             return {"n": n, "status": "too_few"}
-        X = np.stack([self._feat(a["surr_feat"], a["lam_vec"]) for a in archive], axis=0)
+        X = np.stack([self._feat(a["surr_feat"]) for a in archive], axis=0)
         Y = np.asarray([a["val_loss_400"] for a in archive], dtype=np.float64)
         xm = X.mean(axis=0, keepdims=True)
         xs = np.maximum(X.std(axis=0, keepdims=True), 1e-6)
@@ -321,6 +332,7 @@ class OnlineRidgeDistillationSurrogate:
         pt_rhos = [_spearman_corr(preds_loo[:, e], Y[:, e]) for e in range(self.n_e)]
         return {
             "n": n,
+            "feat_dim": int(X.shape[1]),
             "lam_reg": lam_reg,
             "loo_mae": round(mae, 6),
             "loo_mean_loss_spearman": round(rho_mean, 4),
@@ -328,197 +340,208 @@ class OnlineRidgeDistillationSurrogate:
             "loo_per_task_spearman": [round(x, 4) for x in pt_rhos],
         }
 
-    def predict(self, surr_mse: np.ndarray, lam: np.ndarray) -> np.ndarray:
+    def predict(self, surr_mse: np.ndarray) -> np.ndarray:
         assert self.W is not None and self.b is not None and self.xm is not None and self.xs is not None
-        x = self._feat(surr_mse, lam)
+        x = self._feat(surr_mse)
         xz = (x - self.xm) / self.xs
         return np.maximum(xz @ self.W + self.b, 1e-5)
 
 
-@torch.no_grad()
-def evaluate_fast_local_slot_surrogate(
-    ell: int,
-    parent_params: Dict[str, torch.Tensor],
-    parent_mlp_cache: torch.Tensor,
-    layer_pack: Dict[str, Any],
-    student_dict: Dict[str, Any],
-    new_idx: np.ndarray,
-    new_val: np.ndarray,
-    affected_slots: List[int],
-    lam_vec: np.ndarray,
-    evaluator: LayerwisePostLNErrorEvaluator,
-    device: torch.device,
-) -> Tuple[float, ...]:
-    """Fast (~2–5 ms/layer) incremental slot-subset post-LN screening update.
+# --- 3. Core EC Mutation Operator: 2-Step Spherical Capacity Reallocation ---
 
-    Strictly used ONLY for screening 2,000 candidates; winning offspring are always rebuilt from scratch
-    via the exact full-layer `CalibrationTargetCache.solve_trust_region_cholesky_parameters` rule before distillation.
-    """
-    if not affected_slots:
-        return evaluator.layer_error(ell, parent_params)
-    h_p = evaluator.t_h[ell]
-    s_n, t_n, d = h_p.shape
-    h_f = h_p.reshape(s_n * t_n, d)
-
-    r_new_cpu, b_new_cpu = compute_sign_consistent_read_gates(
-        layer_pack, student_dict, new_idx, new_val, lam_vec,
-        slot_subset=affected_slots, prev_r=parent_params["r"], prev_b=parent_params["b1"], device=device,
-    )
-    r_old = parent_params["r"][affected_slots].to(device)
-    b_old = parent_params["b1"][affected_slots].to(device)
-    w_old = parent_params["w"][affected_slots].to(device)
-    r_new = r_new_cpu[affected_slots].to(device)
-    b_new = b_new_cpu[affected_slots].to(device)
-
-    g_old = quick_gelu(F.linear(h_f, r_old, b_old))
-    g_new = quick_gelu(F.linear(h_f, r_new, b_new))
-    lam = np.asarray(lam_vec, dtype=np.float64)
-    lam /= max(float(lam.sum()), 1e-12)
-    lt = 0.5 / len(lam) + 0.5 * lam
-    sw = torch.as_tensor(
-        np.repeat([lt[e] / max(int((evaluator.env == e).sum()), 1) for e in evaluator.env], t_n) / t_n,
-        dtype=torch.float32,
-        device=device,
-    )
-
-    wg_new = g_new * sw[:, None]
-    denom = (wg_new * g_new).sum(dim=0).clamp_min(1e-6) + 1e-3
-    w_new = ((wg_new.T @ g_old) @ w_old) / denom[:, None]
-
-    delta_mlp = (F.linear(g_new, w_new.T) - F.linear(g_old, w_old.T)).reshape(s_n, t_n, d)
-    mlp_cur = parent_mlp_cache.to(dtype=torch.float32).reshape(s_n, t_n, d) + delta_mlp
-    lw, lb, leps = evaluator.t_lns[ell]
-    ln_s = F.layer_norm(evaluator.t_bg_no_mlp[ell] + mlp_cur, (d,), lw, lb, leps)
-    err = (ln_s - evaluator.t_ln_full[ell]).square()
-    return tuple(float(err[evaluator.e_masks[e]].sum().item()) / evaluator.t_energy[ell, e] for e in range(evaluator.n_e))
+def _sphere_explore_probs(costs: np.ndarray, tau: float, eps: float) -> np.ndarray:
+    """Computes `p(j|i) = (1 - eps) * softmax(-C_{ij} / tau) + eps / |J_i|` row-wise."""
+    n_dest = costs.shape[-1]
+    if n_dest <= 1:
+        return np.ones_like(costs, dtype=np.float64)
+    logits = -(costs - np.min(costs, axis=-1, keepdims=True)) / max(float(tau), 1e-6)
+    ex = np.exp(np.clip(logits, -60.0, 0.0))
+    sm = ex / np.maximum(ex.sum(axis=-1, keepdims=True), 1e-30)
+    probs = (1.0 - float(eps)) * sm + float(eps) / float(n_dest)
+    return probs / np.maximum(probs.sum(axis=-1, keepdims=True), 1e-30)
 
 
-# --- 3. Three Multi-Scale Spherical Transport Mutation Operators ---
-
-def _affected_atoms_for_slots(idx: np.ndarray, val: np.ndarray, slot_set: set[int]) -> np.ndarray:
-    m = np.zeros(idx.shape[0], dtype=bool)
-    slot_list = list(slot_set)
-    for k in range(idx.shape[1]):
-        m |= np.isin(idx[:, k], slot_list) & (val[:, k] > 0)
-    return np.flatnonzero(m)
+def _sample_row_categorical(probs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Vectorized categorical sampling across rows of `probs` (`[M, K]`)."""
+    cdf = np.cumsum(probs, axis=1)
+    cdf[:, -1] = 1.0
+    u = rng.random(probs.shape[0])[:, None]
+    return np.argmax(u <= cdf, axis=1)
 
 
-def mutate_layer_transport_plan(
-    op_kind: str,
+def reallocate_layer_capacity_plan(
     base_plan: Tuple[np.ndarray, np.ndarray],
     layer_pack: Dict[str, Any],
-    student_dict: Dict[str, Any],
-    knn_table: np.ndarray,
-    lam_vec: np.ndarray,
-    destroy_d: int,
+    *,
+    k_student: int,
+    n_reallocations: int = 1,
+    sphere_temp_tau: float = 0.02,
+    sphere_explore_eps: float = 0.20,
     rng: np.random.Generator,
-    device: torch.device,
-) -> Tuple[np.ndarray, np.ndarray, List[int]]:
-    """Mutates a single layer's sparse transport plan via `random_feasible`, `sphere_guided`, or `lns_sphere_ot`."""
-    idx0, val0 = base_plan
-    _n_l, top_m = idx0.shape
-    k_s = int(student_dict["k_student"])
-    idx_n = idx0.copy()
-    val_n = val0.copy()
+) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """Executes `n_reallocations` atomic 2-step Capacity-Reallocation moves on ONE Block's transport matrix `P_l`:
 
-    lam = np.asarray(lam_vec, dtype=np.float64)
-    lam /= max(float(lam.sum()), 1e-12)
-    mu = np.maximum((lam[:, None] * layer_pack["masses"].astype(np.float64)).sum(axis=0), 1e-12)
-    mu /= mu.sum()
+      Step 1 (Reclaim a student primitive `v`):
+        For every teacher primitive `i` currently assigned to `v` (`P_{iv} > 0`), sample destination
+        `k_i != v` from `p(j|i) = (1 - eps) * softmax(-C_{ij} / tau) + eps / |J_i|` where
+        `C_{ij} = 1 - <z_i^L, z_j^S>`, and transfer `P'_{i, k_i} = P_{i, k_i} + P_{iv}`, `P'_{iv} = 0`.
+      Step 2 (Reallocate a non-empty proper subset `I` from heavy donor `u != v` to `v`):
+        Pick `u` with `|A_u| >= 2` proportional to carried mass `M'_u`, draw a proper subset `I subsetneq A_u`
+        via eps-exploratory spherical distortion seeding + spherical similarity growth, and move
+        `P''_{iu} = 0`, `P''_{iv} = P'_{iu}` for all `i in I`.
 
-    if op_kind == "random_feasible":
-        chosen_slots = rng.choice(k_s, size=min(destroy_d, k_s), replace=False).tolist()
-        slot_set = set(int(s) for s in chosen_slots)
-        rel_atoms = _affected_atoms_for_slots(idx_n, val_n, slot_set)
-        if len(rel_atoms) == 0:
-            return idx_n, val_n, []
-        for u in rel_atoms:
-            j_base = int(idx_n[u, 0])
-            nbrs = knn_table[j_base, :8]
-            picked = rng.choice(nbrs, size=min(top_m, len(nbrs)), replace=False).astype(np.int32)
-            w_r = rng.dirichlet(np.full(len(picked), 1.5)).astype(np.float32)
-            idx_n[u, : len(picked)] = picked
-            val_n[u, : len(picked)] = w_r
-        idx_f, val_f, _ = enforce_sparse_transport_support_floor(idx_n, val_n, mu, student_dict["medoid_ids"], k_s)
-        return idx_f, val_f, sorted(slot_set)
+    Row masses `sum_j P_{l,ij} = m_{l,i}`, non-negativity, non-empty slots, and row sparsity `<= 4`
+    are preserved and verified at exit. Dynamic group medoids `z_S[j] = z_L[i_j^*]` update after each move.
+    """
+    m_l = canonical_primitive_masses(layer_pack)
+    idx, val, _init_st = canonicalize_and_verify_transport_plan(
+        base_plan[0], base_plan[1], m_l, k_student, max_nnz=base_plan[0].shape[1]
+    )
+    n_l, top_m = idx.shape
+    z_L = F.normalize(layer_pack["z"].detach().float(), dim=-1).cpu().numpy().astype(np.float64)
 
-    if op_kind == "sphere_guided":
-        z_L = F.normalize(layer_pack["z"].float(), dim=-1).numpy()
-        z_S0 = F.normalize(student_dict["z_student_meas"].float(), dim=-1).numpy()
-        d0 = 1.0 - np.clip((z_L * z_S0[idx_n[:, 0]]).sum(axis=1), -1.0, 1.0)
-        slot_dist = np.zeros(k_s, dtype=np.float64)
-        np.add.at(slot_dist, idx_n[:, 0], mu * d0)
-        pw = np.maximum(slot_dist, 0.0) + 1e-12
-        picked = rng.choice(k_s, size=min(destroy_d, k_s), replace=False, p=pw / pw.sum()).tolist()
-        slot_set = set(int(s) for s in picked)
-        rel_atoms = _affected_atoms_for_slots(idx_n, val_n, slot_set)
-        if len(rel_atoms) == 0:
-            return idx_n, val_n, []
-        tau_s = float(rng.choice([0.015, 0.025, 0.04]))
-        for u in rel_atoms:
-            cand_j = knn_table[int(idx_n[u, 0]), :8]
-            sims = z_S0[cand_j] @ z_L[u]
-            logits = (sims - sims.max()) / tau_s
-            pr = np.exp(logits)
-            pr /= pr.sum()
-            top_k = np.argsort(-pr)[:top_m]
-            idx_n[u] = cand_j[top_k].astype(np.int32)
-            w_sub = pr[top_k].astype(np.float32)
-            val_n[u] = w_sub / max(float(w_sub.sum()), 1e-12)
-        idx_f, val_f, _ = enforce_sparse_transport_support_floor(idx_n, val_n, mu, student_dict["medoid_ids"], k_s)
-        return idx_f, val_f, sorted(slot_set)
+    # Build sparse slot -> {atom_id: column_index} maps and total slot functional masses
+    slot_map: List[Dict[int, int]] = [{} for _ in range(k_student)]
+    slot_mass = np.zeros(k_student, dtype=np.float64)
+    for c in range(top_m):
+        pos = np.flatnonzero(val[:, c] > 0.0)
+        for i in pos.tolist():
+            j = int(idx[i, c])
+            slot_map[j][i] = c
+            slot_mass[j] += m_l[i] * float(val[i, c])
 
-    # "lns_sphere_ot": Large Neighborhood Search local capacity-balanced Sinkhorn re-transport
-    z_L = F.normalize(layer_pack["z"].float(), dim=-1).numpy()
-    z_S0 = F.normalize(student_dict["z_student_meas"].float(), dim=-1).numpy()
-    d0 = 1.0 - np.clip((z_L * z_S0[idx_n[:, 0]]).sum(axis=1), -1.0, 1.0)
-    slot_dist = np.zeros(k_s, dtype=np.float64)
-    np.add.at(slot_dist, idx_n[:, 0], mu * d0)
-    pw = np.maximum(slot_dist, 0.0) + 1e-12
-    n_seed = max(1, destroy_d // 2)
-    picked_c = rng.choice(k_s, size=min(n_seed, k_s), replace=False, p=pw / pw.sum()).tolist()
-    slot_set = set(int(s) for s in picked_c)
-    if len(slot_set) < destroy_d:
-        for nb in knn_table[picked_c, :8].reshape(-1).tolist():
-            if len(slot_set) >= destroy_d:
-                break
-            slot_set.add(int(nb))
-    if len(slot_set) < destroy_d:
-        avail = [s for s in range(k_s) if s not in slot_set]
-        for s in rng.choice(avail, size=min(destroy_d - len(slot_set), len(avail)), replace=False).tolist():
-            slot_set.add(int(s))
+    med_ids = compute_dynamic_group_medoids(layer_pack["z"], idx, val, m_l, k_student)
+    z_S = z_L[med_ids].copy()
 
-    destroy_list = sorted(slot_set)
-    rel_atoms = _affected_atoms_for_slots(idx_n, val_n, slot_set)
-    if len(rel_atoms) < 4:
-        return idx_n, val_n, []
+    def _update_slot_medoid(s: int) -> None:
+        sm = slot_map[s]
+        if not sm:
+            return
+        atoms = np.fromiter(sm.keys(), dtype=np.int64, count=len(sm))
+        weights = np.array([m_l[i] * float(val[i, sm[i]]) for i in atoms], dtype=np.float64)
+        if len(atoms) == 1:
+            best_a = int(atoms[0])
+        else:
+            za = z_L[atoms]
+            zeta = (weights[:, None] * za).sum(axis=0)
+            obj = float(weights.sum()) - (za @ zeta)
+            order = np.lexsort((atoms, -weights, obj))
+            best_a = int(atoms[order[0]])
+        med_ids[s] = best_a
+        z_S[s] = z_L[best_a]
 
-    tau_use = float(rng.choice([1.0, 2.0, 4.0]))
-    eps_use = float(rng.choice([0.012, 0.015, 0.025]))
-    zl_sub = F.normalize(layer_pack["z"][torch.from_numpy(rel_atoms)].to(device=device, dtype=torch.float32), dim=-1)
-    zs_sub = F.normalize(student_dict["z_student_meas"][torch.tensor(destroy_list, dtype=torch.long)].to(device=device, dtype=torch.float32), dim=-1)
-    mu_sub = mu[rel_atoms] / max(float(mu[rel_atoms].sum()), 1e-30)
+    all_slots = np.arange(k_student, dtype=np.int64)
+    recently_split: set[int] = set()
+    moves_done = 0
+    reclaimed_slots: List[int] = []
+    donor_slots: List[int] = []
+    atoms_moved_total = 0
 
-    cost = (1.0 - (zl_sub @ zs_sub.T).clamp(-1.0, 1.0)).clamp_min(0.0)
-    log_mu = torch.log(torch.from_numpy(mu_sub.astype(np.float32)).to(device).clamp_min(1e-30))
-    log_u = torch.full((len(destroy_list),), -math.log(len(destroy_list)), dtype=torch.float32, device=device)
-    log_K = -cost / eps_use
-    log_b = torch.zeros(len(destroy_list), dtype=torch.float32, device=device)
-    rho = tau_use / (tau_use + eps_use)
-    for _ in range(50):
-        log_a = log_mu - torch.logsumexp(log_K + log_b[None, :], dim=1)
-        log_b = rho * (log_u - torch.logsumexp(log_K + log_a[:, None], dim=0))
+    for _step in range(max(1, int(n_reallocations))):
+        cnts = np.array([len(slot_map[j]) for j in range(k_student)], dtype=np.int64)
+        n_splittable_all = int((cnts >= 2).sum())
+        if n_splittable_all == 0:
+            break
 
-    log_al = log_K + log_b[None, :]
-    log_al = log_al - torch.logsumexp(log_al, dim=1, keepdim=True)
-    tm = min(top_m, len(destroy_list))
-    tv, ti = torch.topk(log_al, k=tm, dim=1)
-    tv = torch.softmax(tv, dim=1)
-    d_arr = np.asarray(destroy_list, dtype=np.int32)
-    idx_n[rel_atoms, :tm] = d_arr[ti.cpu().numpy()]
-    val_n[rel_atoms, :tm] = tv.cpu().numpy().astype(np.float32)
-    idx_f, val_f, _ = enforce_sparse_transport_support_floor(idx_n, val_n, mu, student_dict["medoid_ids"], k_s)
-    return idx_f, val_f, destroy_list
+        # Ensure after picking v there remains at least one u != v with |A_u| >= 2
+        if n_splittable_all >= 2:
+            v_cands = np.flatnonzero(cnts >= 1)
+        else:
+            sole_big = int(np.flatnonzero(cnts >= 2)[0])
+            v_cands = np.flatnonzero((cnts >= 1) & (all_slots != sole_big))
+        if len(v_cands) == 0:
+            break
+
+        pref_v = np.array([j for j in v_cands.tolist() if j not in recently_split], dtype=np.int64)
+        if len(pref_v) > 0:
+            v_cands = pref_v
+
+        inv_m = np.power(np.maximum(slot_mass[v_cands], 1e-12), -0.5)
+        p_inv = inv_m / np.maximum(inv_m.sum(), 1e-30)
+        p_v = 0.70 * p_inv + 0.30 / float(len(v_cands))
+        p_v /= p_v.sum()
+        v = int(rng.choice(v_cands, p=p_v))
+
+        # --- Step 1: Reclaim student primitive v by moving all i in A_v to k_i != v ---
+        atoms_v = np.fromiter(slot_map[v].keys(), dtype=np.int64, count=len(slot_map[v]))
+        cols_v = np.array([slot_map[v][int(i)] for i in atoms_v], dtype=np.int32)
+        dest_pool = np.delete(all_slots, v)
+        costs_v = np.clip(1.0 - (z_L[atoms_v] @ z_S[dest_pool].T), 0.0, 2.0)
+        probs_v = _sphere_explore_probs(costs_v, tau=sphere_temp_tau, eps=sphere_explore_eps)
+        k_pos = _sample_row_categorical(probs_v, rng)
+        k_dests = dest_pool[k_pos]
+
+        touched_dests: set[int] = set()
+        slot_map[v].clear()
+        slot_mass[v] = 0.0
+        for i_int, c_v, k_int in zip(atoms_v.tolist(), cols_v.tolist(), k_dests.tolist()):
+            w_move = float(val[i_int, c_v])
+            p_move = m_l[i_int] * w_move
+            if i_int in slot_map[k_int]:
+                c_k = slot_map[k_int][i_int]
+                val[i_int, c_k] = np.float32(float(val[i_int, c_k]) + w_move)
+                val[i_int, c_v] = np.float32(0.0)
+                idx[i_int, c_v] = 0
+            else:
+                idx[i_int, c_v] = np.int32(k_int)
+                slot_map[k_int][i_int] = c_v
+            slot_mass[k_int] += p_move
+            touched_dests.add(k_int)
+
+        for kd in touched_dests:
+            _update_slot_medoid(kd)
+
+        # --- Step 2: Reallocate a non-empty proper subset I from heavy donor u != v to v ---
+        splittable = np.array([u for u in range(k_student) if u != v and len(slot_map[u]) >= 2], dtype=np.int64)
+        u_masses = np.maximum(slot_mass[splittable], 1e-12)
+        p_u = u_masses / u_masses.sum()
+        u = int(rng.choice(splittable, p=p_u))
+
+        atoms_u = np.fromiter(slot_map[u].keys(), dtype=np.int64, count=len(slot_map[u]))
+        if len(atoms_u) == 2:
+            subset_size = 1
+        else:
+            frac = float(rng.uniform(0.25, 0.60))
+            subset_size = int(min(max(1, round(frac * len(atoms_u))), len(atoms_u) - 1))
+
+        # Prefer splitting away primitives with larger spherical distortion from donor medoid z_S[u]
+        sim_u = np.clip(z_L[atoms_u] @ z_S[u], -1.0, 1.0)
+        seed_costs = (1.0 - (1.0 - sim_u))[None, :]  # lower cost == higher distortion from u
+        p_seed = _sphere_explore_probs(seed_costs, tau=max(sphere_temp_tau, 0.05), eps=sphere_explore_eps)[0]
+        seed_pos = int(rng.choice(len(atoms_u), p=p_seed))
+        i_seed = int(atoms_u[seed_pos])
+
+        if subset_size == 1:
+            chosen_I = [i_seed]
+        else:
+            rem_atoms = np.delete(atoms_u, seed_pos)
+            costs_grow = np.clip(1.0 - (z_L[rem_atoms] @ z_L[i_seed]), 0.0, 2.0)[None, :]
+            p_grow = _sphere_explore_probs(costs_grow, tau=sphere_temp_tau, eps=sphere_explore_eps)[0]
+            extra = rng.choice(rem_atoms, size=subset_size - 1, replace=False, p=p_grow).tolist()
+            chosen_I = [i_seed] + [int(x) for x in extra]
+
+        for i_int in chosen_I:
+            c_u = slot_map[u].pop(i_int)
+            p_mv = m_l[i_int] * float(val[i_int, c_u])
+            idx[i_int, c_u] = np.int32(v)
+            slot_map[v][i_int] = c_u
+            slot_mass[u] = max(0.0, slot_mass[u] - p_mv)
+            slot_mass[v] += p_mv
+
+        _update_slot_medoid(u)
+        _update_slot_medoid(v)
+        recently_split.add(v)
+        reclaimed_slots.append(v)
+        donor_slots.append(u)
+        atoms_moved_total += len(atoms_v) + len(chosen_I)
+        moves_done += 1
+
+    idx_f, val_f, stats = canonicalize_and_verify_transport_plan(idx, val, m_l, k_student, max_nnz=top_m)
+    stats["reallocations_done"] = moves_done
+    stats["reclaimed_slots"] = reclaimed_slots[:8]
+    stats["donor_slots"] = donor_slots[:8]
+    stats["atoms_moved_total"] = atoms_moved_total
+    return idx_f, val_f, stats
 
 
 # --- 4. Concatenated 8-Task Deterministic Feature Distillation Trainer ---
@@ -888,10 +911,11 @@ def verify_spherical_ot_initialization(
             sd,
             idx_l,
             val_l,
-            lam_bal,
+            None,
             cos_power=fus.read_gate_cos_power,
             eta=fus.trust_region_eta,
             ridge_lambda=fus.cholesky_ridge_lambda,
+            use_dynamic_group_medoids=True,
         )
         params_0.append(pl)
         ot_stats.append(st_l)
@@ -985,8 +1009,9 @@ def run_evolution_and_distillation(
     reference_report_override: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Full Stage 4 execution (`main.py evolve-and-distill`):
-    FastPAM `D^{S,0}` -> Frozen Spherical Projection -> 24 Spherical-OT Seeds -> 104D Online Ridge Surrogate
-    MOEA/D+GGA+LNS Evolution (`2,000` screened -> `32 x 400`-step real KD) -> `400 -> 1,000`-step Continuation.
+    FastPAM `D^{S,0}` -> Frozen Spherical Projection -> 24 Sinkhorn OT Initial Plans ->
+    Capacity-Reallocation MOEA/D EC (single-block exact Cholesky `96D -> 8D` Ridge surrogate,
+    dynamic group medoids, uniform 8-task `400`-step KD) -> `400 -> 1,000`-step Continuation.
     """
     t_all = time.time()
     torch.set_num_threads(4)
@@ -1042,18 +1067,20 @@ def run_evolution_and_distillation(
     del caches
     gc.collect()
 
-    # Step 1: Build 24 diverse preference Spherical-OT seeds & compute 96D post-LN error features
+    # Step 1: Build 24 initial sparse transport plans via OT, canonicalize under fixed m_{l,i},
+    #         and decode strictly via parameter-free Build(P) (dynamic group medoids + uniform token weights).
     t_s0 = time.time()
     prefs_24 = build_diverse_preference_vectors_24(tasks, seed=fus.seed)
+    canon_masses_12 = [canonical_primitive_masses(lp) for lp in layer_packs]
     all_24_seeds: List[Dict[str, Any]] = []
-    for s_i, (sid, lam_vec) in enumerate(prefs_24):
+    for s_i, (sid, lam_init) in enumerate(prefs_24):
         ts = time.time()
         plans, params, sts = [], [], []
         for ell, (lp, sd) in enumerate(zip(layer_packs, student_dicts)):
-            idx_l, val_l, st_l = compute_layer_spherical_transport_plan(
+            idx_raw, val_raw, _ot_st = compute_layer_spherical_transport_plan(
                 lp,
                 sd,
-                lam_vec,
+                lam_init,
                 tau_cap=fus.capacity_penalty_tau,
                 eps=fus.sinkhorn_reg_eps,
                 sinkhorn_iters=fus.sinkhorn_iters,
@@ -1061,16 +1088,20 @@ def run_evolution_and_distillation(
                 enforce_floor=fus.medoid_self_support_floor,
                 device=device,
             )
+            idx_l, val_l, st_l = canonicalize_and_verify_transport_plan(
+                idx_raw, val_raw, canon_masses_12[ell], fus.student_width, max_nnz=fus.sparse_top_m
+            )
             pl = calib_cache.solve_trust_region_cholesky_parameters(
                 ell,
                 lp,
                 sd,
                 idx_l,
                 val_l,
-                lam_vec,
+                None,
                 cos_power=fus.read_gate_cos_power,
                 eta=fus.trust_region_eta,
                 ridge_lambda=fus.cholesky_ridge_lambda,
+                use_dynamic_group_medoids=True,
             )
             plans.append((idx_l, val_l))
             params.append(pl)
@@ -1078,8 +1109,7 @@ def run_evolution_and_distillation(
         feat, sc = post_ln_eval.feature_vector(params)
         all_24_seeds.append({
             "id": sid,
-            "origin": f"sphere_ot_v2_seed{s_i:02d}",
-            "lam_vec": lam_vec.copy(),
+            "origin": f"sphere_ot_init_{s_i:02d}",
             "plans": plans,
             "surr_feat": feat,
             "surr_cache": sc,
@@ -1096,13 +1126,12 @@ def run_evolution_and_distillation(
             )
     seed24_s = time.time() - t_s0
 
-    # Farthest-point diversity selection: S00_Bal + 8 single-task seeds + 11 highest-spread seeds -> 20 real seeds
+    # Farthest-point diversity selection in 96D feature space: keep S00_Bal + 8 single-task OT seeds + 11 spread seeds
     chosen_ix = list(range(min(9, len(all_24_seeds))))
     rem_ix = list(range(len(chosen_ix), len(all_24_seeds)))
     X_all = np.stack([s["surr_feat"] for s in all_24_seeds], axis=0)
     Xz = (X_all - X_all.mean(0, keepdims=True)) / np.maximum(X_all.std(0, keepdims=True), 1e-6)
-    L_all = np.stack([s["lam_vec"] for s in all_24_seeds], axis=0)
-    F_div = np.concatenate([Xz / math.sqrt(Xz.shape[1]), L_all * 2.0], axis=1)
+    F_div = Xz / math.sqrt(Xz.shape[1])
     while len(chosen_ix) < fus.initial_evaluated_seeds and rem_ix:
         best_r = max(rem_ix, key=lambda ri: min(float(np.linalg.norm(F_div[ri] - F_div[ci])) for ci in chosen_ix))
         chosen_ix.append(best_r)
@@ -1110,7 +1139,7 @@ def run_evolution_and_distillation(
     chosen_ix.sort()
     seeds_eval = [all_24_seeds[i] for i in chosen_ix]
     print(
-        f"[stage4-ec] Selected {len(seeds_eval)}/{len(all_24_seeds)} diverse seeds for real {q_steps}-step KD: "
+        f"[stage4-ec] Selected {len(seeds_eval)}/{len(all_24_seeds)} diverse OT seeds for real {q_steps}-step KD: "
         f"{[s['id'] for s in seeds_eval]}",
         flush=True,
     )
@@ -1122,10 +1151,11 @@ def run_evolution_and_distillation(
             student_dicts[ell],
             seeds_eval[0]["plans"][ell][0],
             seeds_eval[0]["plans"][ell][1],
-            seeds_eval[0]["lam_vec"],
+            None,
             cos_power=fus.read_gate_cos_power,
             eta=fus.trust_region_eta,
             ridge_lambda=fus.cholesky_ridge_lambda,
+            use_dynamic_group_medoids=True,
         )
         for ell in range(len(layer_packs))
     ]
@@ -1172,10 +1202,11 @@ def run_evolution_and_distillation(
                 student_dicts[ell],
                 ind["plans"][ell][0],
                 ind["plans"][ell][1],
-                ind["lam_vec"],
+                None,
                 cos_power=fus.read_gate_cos_power,
                 eta=fus.trust_region_eta,
                 ridge_lambda=fus.cholesky_ridge_lambda,
+                use_dynamic_group_medoids=True,
             )
             for ell in range(len(layer_packs))
         ]
@@ -1248,135 +1279,74 @@ def run_evolution_and_distillation(
         flush=True,
     )
 
-    parent_cache: Dict[str, Tuple[List[Dict[str, torch.Tensor]], List[torch.Tensor]]] = {}
-
-    def _ensure_parent_cache(ind: Dict[str, Any]) -> Tuple[List[Dict[str, torch.Tensor]], List[torch.Tensor]]:
-        if ind["id"] in parent_cache:
-            return parent_cache[ind["id"]]
-        l_params = [
-            calib_cache.solve_trust_region_cholesky_parameters(
-                ell,
-                layer_packs[ell],
-                student_dicts[ell],
-                ind["plans"][ell][0],
-                ind["plans"][ell][1],
-                ind["lam_vec"],
-                cos_power=fus.read_gate_cos_power,
-                eta=fus.trust_region_eta,
-                ridge_lambda=fus.cholesky_ridge_lambda,
-            )
-            for ell in range(len(layer_packs))
-        ]
-        mlps: List[torch.Tensor] = []
-        with torch.no_grad():
-            for ell in range(len(layer_packs)):
-                h = post_ln_eval.t_h[ell]
-                s_n, t_n, d = h.shape
-                r_s = l_params[ell]["r"].to(device)
-                b_s = l_params[ell]["b1"].to(device)
-                w_s = l_params[ell]["w"].to(device)
-                c_s = l_params[ell]["b2"].to(device)
-                m_out = F.linear(quick_gelu(F.linear(h.reshape(s_n * t_n, d), r_s, b_s)), w_s.T, c_s)
-                mlps.append(m_out.to(dtype=torch.float16).cpu())
-        parent_cache[ind["id"]] = (l_params, mlps)
-        return parent_cache[ind["id"]]
-
-    # Step 2: Surrogate-Assisted MOEA/D + GGA + LNS-Sphere-OT Evolutionary Search
+    # Step 2: Capacity-Reallocation MOEA/D Evolutionary Search (single Block mutation + exact Cholesky 96D surrogate)
     t_ec = time.time()
     rng_ec = np.random.default_rng(fus.seed + 40020)
     ec_history = []
     total_screened = 0
+    n_l = len(layer_packs)
 
     for gen in range(1, fus.evolution_generations + 1):
         tg = time.time()
         cands: List[Dict[str, Any]] = []
-        op_counts = {"random_feasible": 0, "sphere_guided": 0, "lns_sphere_ot": 0}
-        for inc in {x["id"]: x for x in incumbents}.values():
-            _ensure_parent_cache(inc)
+        f0_cur = [ec_archive[i] for i in non_dominated_sort_min_nd([x["val_loss_400"] for x in ec_archive])[0]]
+        parent_source_counts = {"moead_incumbent": 0, "pareto_archive": 0}
+        realloc_hist: Dict[str, int] = {}
 
         for ci in range(fus.candidates_per_generation):
             m_idx = (gen * fus.candidates_per_generation + ci) % len(dirs_9)
-            lam_vec = dirs_9[m_idx][1]
-            p1 = incumbents[m_idx]
-            u_op = rng_ec.random()
-            if u_op < 0.20:
-                op_kind = "random_feasible"
-            elif u_op < 0.60:
-                op_kind = "sphere_guided"
+            lam_dir = dirs_9[m_idx][1]
+            if f0_cur and rng_ec.random() < 0.20:
+                p1 = f0_cur[int(rng_ec.integers(0, len(f0_cur)))]
+                parent_source_counts["pareto_archive"] += 1
             else:
-                op_kind = "lns_sphere_ot"
-            op_counts[op_kind] += 1
+                p1 = incumbents[m_idx]
+                parent_source_counts["moead_incumbent"] += 1
 
-            use_gga = op_kind == "sphere_guided" and rng_ec.random() < 0.5
-            p2 = None
-            if use_gga:
-                mp = [j for j in neighbors_9[m_idx] if j != m_idx]
-                p2 = incumbents[int(rng_ec.choice(mp))] if mp else None
+            # Choose ONE single Block & apply atomic 2-step Capacity Reallocation
+            ell = int(rng_ec.integers(0, n_l))
+            n_realloc = int(rng_ec.choice(fus.reclaim_slots_choices))
+            realloc_hist[str(n_realloc)] = realloc_hist.get(str(n_realloc), 0) + 1
 
-            n_l = len(layer_packs)
-            if p2 is not None and p2["id"] != p1["id"]:
-                take_p2 = rng_ec.random(n_l) < 0.5
-                if not take_p2.any():
-                    take_p2[int(rng_ec.integers(0, n_l))] = True
-                if take_p2.all():
-                    take_p2[int(rng_ec.integers(0, n_l))] = False
-                plans = [(p2 if take_p2[e] else p1)["plans"][e] for e in range(n_l)]
-                scache = [(p2 if take_p2[e] else p1)["surr_cache"][e] for e in range(n_l)]
-                p1_lp, p1_mlps = _ensure_parent_cache(p1)
-                p2_lp, p2_mlps = _ensure_parent_cache(p2)
-                base_lps = [p2_lp[e] if take_p2[e] else p1_lp[e] for e in range(n_l)]
-                base_mlps = [p2_mlps[e] if take_p2[e] else p1_mlps[e] for e in range(n_l)]
-                origin_str = "gga_sphere_guided"
-            else:
-                plans = list(p1["plans"])
-                scache = list(p1["surr_cache"])
-                base_lps, base_mlps = _ensure_parent_cache(p1)
-                origin_str = op_kind
+            ni, nv, mut_stats = reallocate_layer_capacity_plan(
+                p1["plans"][ell],
+                layer_packs[ell],
+                k_student=fus.student_width,
+                n_reallocations=n_realloc,
+                sphere_temp_tau=fus.sphere_temp_tau,
+                sphere_explore_eps=fus.sphere_explore_eps,
+                rng=rng_ec,
+            )
 
-            n_mut = int(rng_ec.integers(2, 5))
-            mut_layers = sorted(rng_ec.choice(n_l, size=n_mut, replace=False).tolist())
-            d_sz = int(rng_ec.choice([128, 256, 384]))
-            lam_eff = lam_vec * (0.85 + 0.30 * rng_ec.random(len(lam_vec)))
-            lam_eff = lam_eff / lam_eff.sum()
+            plans = list(p1["plans"])
+            plans[ell] = (ni, nv)
 
-            mutated_ok = []
-            for ell in mut_layers:
-                ni, nv, aff = mutate_layer_transport_plan(
-                    op_kind,
-                    plans[ell],
-                    layer_packs[ell],
-                    student_dicts[ell],
-                    knn_12[ell],
-                    lam_eff,
-                    d_sz,
-                    rng_ec,
-                    device,
-                )
-                plans[ell] = (ni, nv)
-                if aff:
-                    scache[ell] = evaluate_fast_local_slot_surrogate(
-                        ell,
-                        base_lps[ell],
-                        base_mlps[ell].to(device),
-                        layer_packs[ell],
-                        student_dicts[ell],
-                        ni,
-                        nv,
-                        aff,
-                        lam_eff,
-                        post_ln_eval,
-                        device,
-                    )
-                    mutated_ok.append(int(ell))
+            # Exact single-block RW rebuild Build(P) (dynamic group medoids + 3072x3072 Cholesky)
+            # & exact post-LN layer error; the other 11 unmodified layers reuse valid cached features.
+            params_ell = calib_cache.solve_trust_region_cholesky_parameters(
+                ell,
+                layer_packs[ell],
+                student_dicts[ell],
+                ni,
+                nv,
+                None,
+                cos_power=fus.read_gate_cos_power,
+                eta=fus.trust_region_eta,
+                ridge_lambda=fus.cholesky_ridge_lambda,
+                use_dynamic_group_medoids=True,
+            )
+            scache = list(p1["surr_cache"])
+            scache[ell] = post_ln_eval.layer_error(ell, params_ell)
             feat = np.asarray([x for tup in scache for x in tup], dtype=np.float64)
-            pred_400 = ridge.predict(feat, lam_eff)
-            pred_g = tchebycheff_scalarize(normalize_loss_vector(pred_400, ref_scale), lam_vec, ideal)
-            par_g = tchebycheff_scalarize(normalize_loss_vector(p1["val_loss_400"], ref_scale), lam_vec, ideal)
+
+            pred_400 = ridge.predict(feat)
+            pred_g = tchebycheff_scalarize(normalize_loss_vector(pred_400, ref_scale), lam_dir, ideal)
+            par_g = tchebycheff_scalarize(normalize_loss_vector(p1["val_loss_400"], ref_scale), lam_dir, ideal)
             cands.append({
                 "id": f"G{gen}_C{ci:03d}",
-                "origin": origin_str,
+                "origin": "capacity_reallocation",
                 "target_dir": m_idx,
-                "lam_vec": lam_eff,
+                "parent_id": p1["id"],
                 "plans": plans,
                 "surr_feat": feat,
                 "surr_cache": scache,
@@ -1384,8 +1354,10 @@ def run_evolution_and_distillation(
                 "pred_g": pred_g,
                 "parent_g": par_g,
                 "pred_improve": par_g - pred_g,
-                "destroy_size": d_sz,
-                "mutated_blocks": mutated_ok,
+                "mutated_block": ell,
+                "n_reallocations": int(mut_stats["reallocations_done"]),
+                "atoms_moved": int(mut_stats["atoms_moved_total"]),
+                "max_slot_load_ratio": float(mut_stats["max_slot_load_ratio"]),
                 "real_evaluated": False,
             })
 
@@ -1413,8 +1385,9 @@ def run_evolution_and_distillation(
                 if len(chosen) >= n_real_gen:
                     break
         print(
-            f"[stage4-ec gen {gen}/{fus.evolution_generations}] screened {len(cands)} ({op_counts}) "
-            f"in {time.time() - tg:.1f}s -> real {q_steps}-step eval: {[c['id'] for c in chosen]}",
+            f"[stage4-ec gen {gen}/{fus.evolution_generations}] screened {len(cands)} "
+            f"(parents={parent_source_counts}, reallocs={realloc_hist}) in {time.time() - tg:.1f}s "
+            f"-> real {q_steps}-step eval: {[c['id'] for c in chosen]}",
             flush=True,
         )
 
@@ -1434,9 +1407,12 @@ def run_evolution_and_distillation(
             gen_recs.append({
                 "id": ch["id"],
                 "origin": ch["origin"],
+                "parent_id": ch["parent_id"],
                 "target_dir": ch["target_dir"],
-                "destroy_size": ch["destroy_size"],
-                "mutated_blocks": ch["mutated_blocks"],
+                "mutated_block": ch["mutated_block"],
+                "n_reallocations": ch["n_reallocations"],
+                "atoms_moved": ch["atoms_moved"],
+                "max_slot_load_ratio": ch["max_slot_load_ratio"],
                 "replaced_dirs": replaced,
                 "pred_400_mean": round(float(np.mean(ch["surr_pred_400"])), 6),
                 "real_400_mean": round(float(np.mean(ch["val_loss_400"])), 6),
@@ -1447,8 +1423,8 @@ def run_evolution_and_distillation(
                 "q400_pure_s": ch["q400_pure_s"],
             })
             print(
-                f"  [MOEA/D update] {ch['id']} ({ch['origin']}) replaced={replaced} "
-                f"mean_L={np.mean(ch['val_loss_400']):.4f} (pred={np.mean(ch['surr_pred_400']):.4f})",
+                f"  [MOEA/D update] {ch['id']} (B{ch['mutated_block'] + 1:02d}, realloc={ch['n_reallocations']}, "
+                f"replaced={replaced}) mean_L={np.mean(ch['val_loss_400']):.4f} (pred={np.mean(ch['surr_pred_400']):.4f})",
                 flush=True,
             )
 
@@ -1457,27 +1433,23 @@ def run_evolution_and_distillation(
         ec_history.append({
             "generation": gen,
             "screened": len(cands),
-            "op_counts": op_counts,
+            "parent_source_counts": parent_source_counts,
+            "realloc_hist": realloc_hist,
             "surrogate_loo": loo_g,
             "real_evaluated": gen_recs,
             "ideal_point": [round(float(x), 6) for x in ideal],
             "pareto_front_ids": [ec_archive[i]["id"] for i in f0_idx],
         })
         print(
-            f"[surrogate gen {gen}] n={loo_g['n']} LOO MAE={loo_g.get('loo_mae')} "
+            f"[surrogate gen {gen}] n={loo_g['n']} dim={loo_g.get('feat_dim')} LOO MAE={loo_g.get('loo_mae')} "
             f"meanL_rho={loo_g.get('loo_mean_loss_spearman')} pt_rho={loo_g.get('loo_per_task_spearman_mean')}",
             flush=True,
         )
         _prune_dominated_ckpts(ec_archive, incumbents, {"S00_Bal"})
-        alive_inc = {x["id"] for x in incumbents}
-        for pk in list(parent_cache.keys()):
-            if pk not in alive_inc:
-                del parent_cache[pk]
         del cands
         _release_host_memory()
 
     ec_search_s = time.time() - t_ec
-    parent_cache.clear()
     del calib_cache, post_ln_eval
     _release_host_memory()
 
@@ -1628,7 +1600,6 @@ def run_evolution_and_distillation(
         return {
             "id": ind["id"],
             "origin": ind["origin"],
-            "lam_vec": [round(float(v), 5) for v in ind["lam_vec"]],
             "real_evaluated": True,
             "val_0": ind["val_0"],
             "val_400": ind["val_400"],
@@ -1735,6 +1706,7 @@ def run_stage4_selftest() -> Dict[str, Any]:
         "z": z_L.cpu(),
         "masses": np.tile(mu[None, :], (n_e, 1)),
     }
+    m_canon = canonical_primitive_masses(lp_syn)
     orig_slots = (np.arange(n_l) % k_s).astype(np.int64)
     sd_fastpam = select_student_medoids_fastpam(lp_syn, orig_slots, k_student=k_s, max_swaps=16, cand_pool=128, device=dev)
     assert len(sd_fastpam["medoid_ids"]) == k_s
@@ -1742,19 +1714,72 @@ def run_stage4_selftest() -> Dict[str, Any]:
     med_ids = sd_fastpam["medoid_ids"]
     z_S0 = F.normalize(z_L[torch.from_numpy(med_ids).to(dev)] + 0.05 * torch.randn(k_s, 64, device=dev), dim=-1)
     sd_fastpam["z_student_meas"] = z_S0.cpu()
-    idx, val, st = solve_capacity_balanced_sinkhorn_ot(z_L, z_S0, mu, med_ids, tau_cap=2.0, eps=0.015, top_m=4, device=dev)
+    idx, val, st = solve_capacity_balanced_sinkhorn_ot(z_L, z_S0, m_canon, med_ids, tau_cap=2.0, eps=0.015, top_m=4, device=dev)
     assert st["empty_slots"] == 0, f"Empty slots: {st['empty_slots']}"
     assert st["max_row_sum_err"] < 1e-4, f"Row sum err: {st['max_row_sum_err']}"
 
-    # 2. Trust-Region Joint Cholesky closed-form parameter solve determinism
-    cp_syn = {"env": np.repeat(np.arange(n_e), 2), "layers": [{"h": torch.randn(16, 8, d_m)}]}
+    # 2. Exact dynamic group medoid parity vs brute-force O(|A_j|^2) weighted spherical distance
+    dyn_med = compute_dynamic_group_medoids(lp_syn["z"], idx, val, m_canon, k_s)
+    z_u_np = F.normalize(lp_syn["z"].float(), dim=-1).numpy().astype(np.float64)
+    for j in range(k_s):
+        atoms_j, weights_j = [], []
+        for c in range(idx.shape[1]):
+            rows = np.flatnonzero((idx[:, c] == j) & (val[:, c] > 0.0))
+            for i_r in rows.tolist():
+                atoms_j.append(i_r)
+                weights_j.append(m_canon[i_r] * float(val[i_r, c]))
+        za = z_u_np[atoms_j]
+        wa = np.asarray(weights_j, dtype=np.float64)
+        dmat = 1.0 - np.clip(za @ za.T, -1.0, 1.0)
+        objs = dmat @ wa
+        order = np.lexsort((np.asarray(atoms_j), -wa, objs))
+        assert int(dyn_med[j]) == int(atoms_j[order[0]]), f"Dynamic medoid mismatch at slot {j}"
+
+    # 3. Capacity-Reallocation mutation constraints (1-move & 8-move) + read-gate reference tracking
+    rng_mut = np.random.default_rng(7)
+    idx_m1, val_m1, st_m1 = reallocate_layer_capacity_plan(
+        (idx, val), lp_syn, k_student=k_s, n_reallocations=1, sphere_temp_tau=0.02, sphere_explore_eps=0.20, rng=rng_mut
+    )
+    idx_m8, val_m8, st_m8 = reallocate_layer_capacity_plan(
+        (idx, val), lp_syn, k_student=k_s, n_reallocations=8, sphere_temp_tau=0.02, sphere_explore_eps=0.20, rng=rng_mut
+    )
+    for st_chk in (st_m1, st_m8):
+        assert st_chk["empty_slots"] == 0, f"Empty slots after reallocation: {st_chk}"
+        assert st_chk["max_mass_err"] < 1e-6, f"Mass conservation error: {st_chk}"
+        assert st_chk["max_row_nnz"] <= 4, f"Row sparsity exceeded: {st_chk}"
+    # Verify reassigned slot's synthesized read gate shifts cleanly with dynamic group medoids
+    r_before, _b_before = compute_sign_consistent_read_gates(lp_syn, sd_fastpam, idx, val, None, use_dynamic_group_medoids=True, device=dev)
+    r_after, _b_after = compute_sign_consistent_read_gates(lp_syn, sd_fastpam, idx_m8, val_m8, None, use_dynamic_group_medoids=True, device=dev)
+    max_r_shift = float((r_after - r_before).abs().max().item())
+    assert max_r_shift > 1e-4, f"Expected dynamic read gates to change after capacity reallocation, got {max_r_shift}"
+
+    # 4. Trust-Region Joint Cholesky determinism + single-block exact surrogate cache parity
+    cp_syn = {
+        "env": np.repeat(np.arange(n_e), 2),
+        "layers": [
+            {
+                "h": torch.randn(16, 8, d_m),
+                "full": torch.randn(16, 8, d_m),
+                "ln_weight": torch.ones(d_m),
+                "ln_bias": torch.zeros(d_m),
+                "ln_eps": 1e-5,
+            }
+        ],
+    }
     cc = CalibrationTargetCache([lp_syn], cp_syn, dev)
-    p1 = cc.solve_trust_region_cholesky_parameters(0, lp_syn, sd_fastpam, idx, val, [1.0 / 8] * 8)
-    p2 = cc.solve_trust_region_cholesky_parameters(0, lp_syn, sd_fastpam, idx, val, [1.0 / 8] * 8)
+    p1 = cc.solve_trust_region_cholesky_parameters(0, lp_syn, sd_fastpam, idx, val, None, use_dynamic_group_medoids=True)
+    p2 = cc.solve_trust_region_cholesky_parameters(0, lp_syn, sd_fastpam, idx, val, None, use_dynamic_group_medoids=True)
     det_diff = float(max((p1[k] - p2[k]).abs().max().item() for k in ("r", "b1", "w", "b2")))
     assert det_diff < 1e-5, f"Cholesky init non-deterministic: {det_diff}"
 
-    # 3. ConcatMultiTaskDistillationTrainer bit-exact 0->4 + restore + 4->8 == uninterrupted 0->8
+    ev = LayerwisePostLNErrorEvaluator([lp_syn], cp_syn, dev)
+    p_mut = cc.solve_trust_region_cholesky_parameters(0, lp_syn, sd_fastpam, idx_m8, val_m8, None, use_dynamic_group_medoids=True)
+    err_single = ev.layer_error(0, p_mut)
+    feat_full, _sc_full = ev.feature_vector([p_mut])
+    surr_parity = float(np.max(np.abs(np.asarray(err_single) - feat_full)))
+    assert surr_parity < 1e-6, f"Single-block surrogate cache mismatch: {surr_parity}"
+
+    # 5. ConcatMultiTaskDistillationTrainer bit-exact 0->4 + restore + 4->8 == uninterrupted 0->8
     class _Out:
         def __init__(self, x: torch.Tensor) -> None:
             self.pooler_output = x
@@ -1806,27 +1831,27 @@ def run_stage4_selftest() -> Dict[str, Any]:
     cont_diff = float(max((a - b).abs().max().item() for a, b in zip(m_full.parameters(), m_cont.parameters())))
     assert cont_diff < 1e-6, f"Continuation parity error: {cont_diff}"
 
-    # 4. 24 diverse preferences & 104D OnlineRidgeDistillationSurrogate Leave-One-Out CV
-    prefs = build_diverse_preference_vectors_24(TASKS_8, seed=4042)
-    assert len(prefs) == 24 and all(abs(float(v.sum()) - 1.0) < 1e-9 for _n, v in prefs)
+    # 6. Pure 96D OnlineRidgeDistillationSurrogate Leave-One-Out CV
     rig = OnlineRidgeDistillationSurrogate(n_e=8)
     syn_arch = [
-        {"surr_feat": np.random.default_rng(i).random(96), "lam_vec": prefs[i][1], "val_loss_400": np.random.default_rng(100 + i).random(8)}
+        {"surr_feat": np.random.default_rng(i).random(96), "val_loss_400": np.random.default_rng(100 + i).random(8)}
         for i in range(12)
     ]
     loo = rig.fit_and_loo_log(syn_arch)
-    assert "loo_mae" in loo
+    assert loo.get("feat_dim") == 96 and "loo_mae" in loo
 
     res = {
         "status": "PASS",
         "device": str(dev),
         "fastpam_medoids": len(med_ids),
         "sinkhorn_empty_slots": st["empty_slots"],
-        "sinkhorn_max_load_ratio": st["max_slot_load_ratio"],
-        "alpha_row_sum_err": st["max_row_sum_err"],
+        "dynamic_medoid_brute_force_parity": "EXACT",
+        "realloc_1_and_8_max_mass_err": max(st_m1["max_mass_err"], st_m8["max_mass_err"]),
+        "realloc_dynamic_read_gate_shift": round(max_r_shift, 6),
         "cholesky_determinism_diff": det_diff,
+        "single_block_surrogate_parity": surr_parity,
         "distill_continuation_diff": cont_diff,
-        "prefs_24_and_104d_ridge_loo": "PASS",
+        "ridge_96d_loo": "PASS",
     }
     print(json.dumps(res, indent=2, ensure_ascii=False), flush=True)
     return res

@@ -292,13 +292,16 @@ class TransportEvolutionDistillConfig:
     cholesky_ridge_lambda: float = 1e-3
     calib_images_per_task: int = 16
 
-    # 4. Online 104D Ridge surrogate-assisted MOEA/D + GGA + LNS-OT evolutionary search
+    # 4. Online 96D Ridge surrogate-assisted Capacity-Reallocation MOEA/D evolutionary search
     num_preference_seeds: int = 24
     initial_evaluated_seeds: int = 20
     evolution_generations: int = 4
     candidates_per_generation: int = 500
     evaluated_offspring_per_generation: int = 3
     surrogate_ridge_lambda: float = 10.0
+    sphere_explore_eps: float = 0.20
+    sphere_temp_tau: float = 0.02
+    reclaim_slots_choices: Tuple[int, ...] = (1, 8, 16, 32, 64)
     max_evolved_representatives: int = 6
     max_ot_representatives: int = 4
 

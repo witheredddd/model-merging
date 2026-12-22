@@ -555,6 +555,139 @@ def prepare_projected_student_dictionary(
 
 # --- 4. Capacity-Balanced Log-Domain Spherical Sinkhorn OT & Support Floor ---
 
+def canonical_primitive_masses(layer_pack: Dict[str, Any]) -> np.ndarray:
+    """Fixed positive teacher primitive masses `m_{l,i} > 0` summing to `1.0` across layer `l`.
+
+    Every EC individual's transport matrix is `P_{l,ij} = m_{l,i} * alpha_tilde_{l,ij}` so row sums
+    satisfy exact mass conservation `sum_j P_{l,ij} = m_{l,i}` independent of any task preference.
+    """
+    m = np.maximum(layer_pack["masses"].astype(np.float64).mean(axis=0), 1e-12)
+    return m / m.sum()
+
+
+def canonicalize_and_verify_transport_plan(
+    alpha_idx: np.ndarray,
+    alpha_val: np.ndarray,
+    m_l: np.ndarray,
+    k_student: int,
+    *,
+    max_nnz: int = 4,
+    mass_tol: float = 1e-5,
+) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """Coalesces duplicate active slot indices, sorts columns descending, renormalizes rows, and
+    verifies all four transport-matrix constraints:
+      1. Mass conservation : `sum_j P_{l,ij} == m_{l,i}`
+      2. Non-negativity    : `P_{l,ij} >= 0`
+      3. Non-empty slots   : `sum_i P_{l,ij} > 0` for all `j in [0, K)`
+      4. Row sparsity      : `||P_{l,i:}||_0 <= max_nnz` (`4`)
+    """
+    n_l, top_m = alpha_idx.shape
+    if top_m > max_nnz:
+        raise ValueError(f"Transport row width {top_m} exceeds sparsity limit max_nnz={max_nnz}")
+    idx = alpha_idx.astype(np.int32, copy=True)
+    val = np.maximum(alpha_val.astype(np.float32, copy=True), 0.0)
+    m_arr = np.asarray(m_l, dtype=np.float64)
+    if m_arr.shape[0] != n_l:
+        raise ValueError(f"Mass length {m_arr.shape[0]} != N_l={n_l}")
+
+    # Coalesce duplicate active slot entries within each row
+    for c1 in range(top_m):
+        for c2 in range(c1 + 1, top_m):
+            dup = (val[:, c1] > 0.0) & (val[:, c2] > 0.0) & (idx[:, c1] == idx[:, c2])
+            if np.any(dup):
+                val[dup, c1] += val[dup, c2]
+                val[dup, c2] = 0.0
+
+    # Zero-out indices on empty entries cleanly & sort descending by weight per row
+    val[val <= 0.0] = 0.0
+    bad = val.sum(axis=1) <= 1e-12
+    if np.any(bad):
+        raise AssertionError(f"Transport plan has {int(bad.sum())} zero-mass rows!")
+
+    order = np.argsort(-val, axis=1, kind="mergesort")
+    rows_ar = np.arange(n_l)[:, None]
+    idx = idx[rows_ar, order]
+    val = val[rows_ar, order]
+    idx[val <= 0.0] = 0
+
+    rs = val.sum(axis=1, keepdims=True)
+    val = (val / np.maximum(rs, 1e-12)).astype(np.float32)
+
+    # Verify all 4 mathematical constraints explicitly
+    if float(val.min()) < 0.0:
+        raise AssertionError(f"Negative transport mass found: min={float(val.min())}")
+    row_mass_err = np.abs(m_arr * (val.sum(axis=1).astype(np.float64) - 1.0))
+    max_mass_err = float(row_mass_err.max())
+    if max_mass_err >= mass_tol:
+        raise AssertionError(f"Mass conservation violated: max_mass_err={max_mass_err:.3e}")
+
+    nnz_per_row = (val > 0.0).sum(axis=1)
+    max_row_nnz = int(nnz_per_row.max())
+    if max_row_nnz > max_nnz:
+        raise AssertionError(f"Row sparsity violated: max_nnz={max_row_nnz} > {max_nnz}")
+
+    slot_mass = np.zeros(k_student, dtype=np.float64)
+    slot_cnt = np.zeros(k_student, dtype=np.int64)
+    for c in range(top_m):
+        pos = val[:, c] > 0.0
+        np.add.at(slot_mass, idx[pos, c], m_arr[pos] * val[pos, c].astype(np.float64))
+        np.add.at(slot_cnt, idx[pos, c], 1)
+
+    empty_slots = int((slot_cnt == 0).sum())
+    if empty_slots > 0 or bool((slot_mass <= 0.0).any()):
+        raise AssertionError(f"Non-empty slot constraint violated: empty_slots={empty_slots}")
+
+    max_load = float(slot_mass.max() * k_student)
+    ps = np.maximum(slot_mass / max(float(slot_mass.sum()), 1e-30), 1e-30)
+    norm_ent = float(-(ps * np.log(ps)).sum() / math.log(max(k_student, 2)))
+    return idx, val, {
+        "empty_slots": empty_slots,
+        "max_mass_err": max_mass_err,
+        "max_row_nnz": max_row_nnz,
+        "max_slot_load_ratio": round(max_load, 3),
+        "slot_mass_norm_entropy": round(norm_ent, 5),
+        "min_slot_count": int(slot_cnt.min()),
+        "max_slot_count": int(slot_cnt.max()),
+        "max_row_sum_err": float(np.max(np.abs(val.sum(axis=1) - 1.0))),
+    }
+
+
+def compute_dynamic_group_medoids(
+    z_L: torch.Tensor,          # [N_l, 64]
+    alpha_idx: np.ndarray,      # [N_l, top_m] int32
+    alpha_val: np.ndarray,      # [N_l, top_m] float32
+    m_l: np.ndarray,            # [N_l] float64
+    k_student: int,
+) -> np.ndarray:
+    """Exact weighted spherical group medoid for every active student slot `j in [0, K)`:
+
+        i_j^* = argmin_{i: P_{ij} > 0} sum_{k: P_{kj} > 0} P_{kj} * (1 - <z_i^L, z_k^L>)
+              = argmin_{i: P_{ij} > 0} (M_j - <z_i^L, sum_{k} P_{kj} z_k^L>)
+
+    Computed exactly in float64 with deterministic tie-breaking `(obj, -P_{ij}, atom_id)`.
+    """
+    z_u = F.normalize(z_L.detach().float(), dim=-1).cpu().numpy().astype(np.float64)
+    n_l, top_m = alpha_idx.shape
+    m_arr = np.asarray(m_l, dtype=np.float64)
+    p_mat = m_arr[:, None] * np.maximum(alpha_val.astype(np.float64), 0.0)
+    pos = p_mat > 0.0
+    atom_ids = np.broadcast_to(np.arange(n_l, dtype=np.int64)[:, None], (n_l, top_m))[pos]
+    slot_ids = alpha_idx.astype(np.int64)[pos]
+    p_flat = p_mat[pos]
+
+    slot_mass = np.zeros(k_student, dtype=np.float64)
+    zeta = np.zeros((k_student, z_u.shape[1]), dtype=np.float64)
+    np.add.at(slot_mass, slot_ids, p_flat)
+    np.add.at(zeta, slot_ids, p_flat[:, None] * z_u[atom_ids])
+
+    obj = slot_mass[slot_ids] - np.einsum("ed,ed->e", z_u[atom_ids], zeta[slot_ids])
+    order = np.lexsort((atom_ids, -p_flat, obj, slot_ids))
+    uniq_slots, first_ix = np.unique(slot_ids[order], return_index=True)
+    if len(uniq_slots) != k_student:
+        raise AssertionError(f"Dynamic medoids found {len(uniq_slots)}/{k_student} non-empty slots!")
+    return atom_ids[order[first_ix]].astype(np.int64)
+
+
 def enforce_sparse_transport_support_floor(
     alpha_idx: np.ndarray,   # [N_l, top_m] int32
     alpha_val: np.ndarray,   # [N_l, top_m] float32
@@ -616,29 +749,10 @@ def enforce_sparse_transport_support_floor(
         for m in range(top_m):
             np.add.at(slot_cnt_cur, idx[val[:, m] > 0, m], 1)
 
-    slot_mass_f = np.zeros(k_student, dtype=np.float64)
-    slot_cnt = np.zeros(k_student, dtype=np.int64)
-    for m in range(top_m):
-        pos = val[:, m] > 0
-        np.add.at(slot_mass_f, idx[pos, m], mu[pos] * val[pos, m])
-        np.add.at(slot_cnt, idx[pos, m], 1)
-
-    max_load = float(slot_mass_f.max() * k_student)
-    ps = np.maximum(slot_mass_f, 1e-30)
-    norm_ent = float(-(ps * np.log(ps)).sum() / math.log(max(k_student, 2)))
-    max_row_err = float(np.max(np.abs(val.sum(axis=1) - 1.0)))
-    empty_after = int((slot_cnt == 0).sum())
-    assert max_row_err < 1e-4, f"Row-sum invariant failed: {max_row_err}"
-    assert empty_after == 0, f"Empty slots remained after floor: {empty_after}"
-
-    return idx, val, {
-        "empty_before_floor": empty_before,
-        "floored_medoids": floored,
-        "empty_slots": empty_after,
-        "max_slot_load_ratio": round(max_load, 3),
-        "slot_mass_norm_entropy": round(norm_ent, 5),
-        "max_row_sum_err": float(max_row_err),
-    }
+    idx_c, val_c, stats = canonicalize_and_verify_transport_plan(idx, val, mu, k_student, max_nnz=top_m)
+    stats["empty_before_floor"] = empty_before
+    stats["floored_medoids"] = floored
+    return idx_c, val_c, stats
 
 
 @torch.no_grad()
@@ -742,35 +856,49 @@ def compute_sign_consistent_read_gates(
     student_dict: Dict[str, Any],
     alpha_idx: np.ndarray,
     alpha_val: np.ndarray,
-    lam_vec: Sequence[float],
+    lam_vec: Optional[Sequence[float]] = None,
     *,
     slot_subset: Optional[List[int]] = None,
     prev_r: Optional[torch.Tensor] = None,
     prev_b: Optional[torch.Tensor] = None,
     cos_power: float = 4.0,
+    use_dynamic_group_medoids: bool = True,
     device: torch.device,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Transport-weighted sign-consistent read gate synthesis:
-        `omega_{ij} = q_{ij} * max(0, cos(r_i, r_{s_j}^0))^4 + 1e-6 * 1[i == s_j]`
-    rescaled to preserve weighted mean read-vector L2 norm (gating sharpness).
+        `omega_{ij} = P_{ij} * max(0, cos(r_i, r_{i_j^*}^L))^4 + 1e-6 * 1[i == i_j^*]`
+    where `i_j^*` is the dynamic weighted spherical medoid of slot `j`'s CURRENT incoming teacher
+    primitives (`use_dynamic_group_medoids=True`), falling back to the initial `D^{S,0}` medoid only
+    if explicitly disabled. Rescaled to preserve weighted mean read-vector L2 norm.
     """
     k_s = int(student_dict["k_student"])
     n_l, _top_m = alpha_idx.shape
-    lam = np.asarray(lam_vec, dtype=np.float64)
-    lam = lam / max(float(lam.sum()), 1e-12)
-    mu = np.maximum((lam[:, None] * layer_pack["masses"].astype(np.float64)).sum(axis=0), 0.0)
-    ms = float(mu.sum())
-    mu_t = torch.from_numpy((mu / ms if ms > 0 else np.full(n_l, 1.0 / n_l)).astype(np.float32)).to(device)
+    if lam_vec is None:
+        mu = canonical_primitive_masses(layer_pack)
+    else:
+        lam = np.asarray(lam_vec, dtype=np.float64)
+        lam = lam / max(float(lam.sum()), 1e-12)
+        mu = np.maximum((lam[:, None] * layer_pack["masses"].astype(np.float64)).sum(axis=0), 0.0)
+        ms = float(mu.sum())
+        mu = (mu / ms) if ms > 0 else np.full(n_l, 1.0 / n_l, dtype=np.float64)
+    mu_t = torch.from_numpy(mu.astype(np.float32)).to(device)
 
     r_L = layer_pack["r"].to(device=device, dtype=torch.float32)
     b_L = layer_pack["b"].to(device=device, dtype=torch.float32)
     r_L_norm = r_L.norm(dim=-1).clamp_min(1e-8)
     r_L_unit = r_L / r_L_norm[:, None]
 
-    r0 = student_dict["r0"].to(device=device, dtype=torch.float32)
-    b0 = student_dict["b0"].to(device=device, dtype=torch.float32)
-    r0_unit = F.normalize(r0, dim=-1)
-    med_t = torch.from_numpy(student_dict["medoid_ids"].astype(np.int64)).to(device)
+    if use_dynamic_group_medoids:
+        ref_med_np = compute_dynamic_group_medoids(layer_pack["z"], alpha_idx, alpha_val, mu, k_s)
+        med_t = torch.from_numpy(ref_med_np).to(device)
+        r_ref = r_L[med_t]
+        b_ref = b_L[med_t]
+        r_ref_unit = r_L_unit[med_t]
+    else:
+        med_t = torch.from_numpy(student_dict["medoid_ids"].astype(np.int64)).to(device)
+        r_ref = student_dict["r0"].to(device=device, dtype=torch.float32)
+        b_ref = student_dict["b0"].to(device=device, dtype=torch.float32)
+        r_ref_unit = F.normalize(r_ref, dim=-1)
 
     idx_t = torch.from_numpy(alpha_idx.astype(np.int64)).to(device)
     val_t = torch.from_numpy(alpha_val.astype(np.float32)).to(device)
@@ -790,7 +918,7 @@ def compute_sign_consistent_read_gates(
         keep = sub_mask[slot_ids]
         atom_ids, slot_ids, q_flat = atom_ids[keep], slot_ids[keep], q_flat[keep]
 
-    cos_ij = (r_L_unit[atom_ids] * r0_unit[slot_ids]).sum(dim=-1).clamp_min(0.0)
+    cos_ij = (r_L_unit[atom_ids] * r_ref_unit[slot_ids]).sum(dim=-1).clamp_min(0.0)
     om_ij = q_flat * cos_ij.pow(cos_power)
 
     d = r_L.shape[1]
@@ -805,15 +933,15 @@ def compute_sign_consistent_read_gates(
     w_den.index_add_(0, slot_ids, om_ij)
 
     eps_med = 1e-6
-    r_num += eps_med * r0
+    r_num += eps_med * r_ref
     n_num += eps_med * r_L_norm[med_t]
-    b_num += eps_med * b0
+    b_num += eps_med * b_ref
     w_den += eps_med
 
     r_avg = r_num / w_den[:, None]
     target_norm = n_num / w_den
     r_avg_norm = r_avg.norm(dim=-1, keepdim=True)
-    r_final = torch.where(r_avg_norm > 1e-8, r_avg * (target_norm[:, None] / r_avg_norm.clamp_min(1e-8)), r0)
+    r_final = torch.where(r_avg_norm > 1e-8, r_avg * (target_norm[:, None] / r_avg_norm.clamp_min(1e-8)), r_ref)
     b_final = b_num / w_den
 
     if slot_subset is not None and sub_t is not None and prev_r is not None and prev_b is not None:
@@ -889,11 +1017,14 @@ class CalibrationTargetCache:
         if device.type == "cuda":
             torch.cuda.empty_cache()
 
-    def token_weights(self, lam_vec: Sequence[float]) -> torch.Tensor:
-        """Blended preference token weights `lam_tilde = 0.5 * (1/E) + 0.5 * lam` summing to `1.0`."""
-        lam = np.asarray(lam_vec, dtype=np.float64)
-        lam = lam / max(float(lam.sum()), 1e-12)
-        lam_tilde = 0.5 * (1.0 / self.n_e) + 0.5 * lam
+    def token_weights(self, lam_vec: Optional[Sequence[float]] = None) -> torch.Tensor:
+        """Token weights: uniform `1/E` when `lam_vec is None`, else `0.5 * (1/E) + 0.5 * lam`."""
+        if lam_vec is None:
+            lam_tilde = np.full(self.n_e, 1.0 / self.n_e, dtype=np.float64)
+        else:
+            lam = np.asarray(lam_vec, dtype=np.float64)
+            lam = lam / max(float(lam.sum()), 1e-12)
+            lam_tilde = 0.5 * (1.0 / self.n_e) + 0.5 * lam
         sw_row = np.zeros(self.s_n, dtype=np.float64)
         for e in range(self.n_e):
             em = self.calib_env == e
@@ -911,15 +1042,16 @@ class CalibrationTargetCache:
         student_dict: Dict[str, Any],
         alpha_idx: np.ndarray,
         alpha_val: np.ndarray,
-        lam_vec: Sequence[float],
+        lam_vec: Optional[Sequence[float]] = None,
         *,
         cos_power: float = 4.0,
         eta: float = 0.15,
         ridge_lambda: float = 1e-3,
         dead_gate_tol: float = 1e-8,
+        use_dynamic_group_medoids: bool = True,
     ) -> Dict[str, torch.Tensor]:
-        """对任意传输方案 `(alpha_idx, alpha_val, lam_vec)` 执行统一的确定性闭式学生 RW 参数重建：
-          Step A: 符号一致传输加权合成读门控 `(r_S, b_S)` 并固定校准门控矩阵 `G_S in R^{25216 x 3072}`；
+        """对任意传输方案 `(alpha_idx, alpha_val)` 执行统一的确定性闭式学生 RW 参数重建 `Build(P)`：
+          Step A: 基于当前分组加权球面 medoid `i_j^*` 合成符号一致读门控 `(r_S, b_S)`，固定 `G_S in R^{25216 x 3072}`；
           Step B: 按槽位对角投影构造局部 OT 写先验 `W_loc in R^{3072 x 768}`（保障低频槽位不偏离传输语义）；
           Step C: 组装带信赖域锚定（`eta=0.15`）与岭正则（`ridge_lambda=1e-3`）的 `3072 x 3072` 对称正定正规方程，
                   使用 FP64 Cholesky 闭式一次性解出消除跨槽位共激活串扰的全局最优写矩阵 `W^*`。
@@ -928,7 +1060,14 @@ class CalibrationTargetCache:
         k_s = int(student_dict["k_student"])
         # Step A: 合成符号一致读方向与偏置 (r_S, b_S)，计算固定门控激活矩阵 G_S
         r_s_cpu, b_s_cpu = compute_sign_consistent_read_gates(
-            layer_pack, student_dict, alpha_idx, alpha_val, lam_vec, cos_power=cos_power, device=dev
+            layer_pack,
+            student_dict,
+            alpha_idx,
+            alpha_val,
+            lam_vec,
+            cos_power=cos_power,
+            use_dynamic_group_medoids=use_dynamic_group_medoids,
+            device=dev,
         )
         r_s = r_s_cpu.to(dev)
         b_s = b_s_cpu.to(dev)

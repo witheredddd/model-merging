@@ -58,23 +58,28 @@ Stage 4 是主线融合的核心阶段，内部严格按五步串联：
 #### 4.3 容量均衡对数域球面 Sinkhorn OT 与稀疏支撑保底
 给定任务偏好向量 $\lambda \in \Delta^7$，构造源原语质量分布 $\mu_\ell(\lambda)$，在球面代价 $C_{ij} = 1 - \langle z_{\ell,i}^L, z_{\ell,j}^{S,0} \rangle$ 上求解容量均衡对数域 Sinkhorn 最优传输（$\tau_{\mathrm{cap}} = 2.0, \varepsilon = 0.015, \rho = \frac{\tau_{\mathrm{cap}}}{\tau_{\mathrm{cap}} + \varepsilon}$），按行提取 `top_m = 4` 稀疏归一化分配 $\tilde{\alpha}_{ij}$（满足 $\sum_j \tilde{\alpha}_{ij} = 1$），并施加 **保护单例槽位的 Medoid 自支撑下界（`floor = 0.25`）**，确保全部 12 层 **`empty_slots == 0`**、最大槽位负载从 `47.04x` 降至 `14.82x`、全程 **`0% param_ref`**。
 
-#### 4.4 符号一致读门控与 `3072×3072` 信赖域联合 Cholesky 闭式解（关键机制）
-对**任意**传输方案 $(P, \lambda)$（无论来自初始 OT 种子还是进化子代），统一执行确定性闭式参数重建：
-1. **符号一致传输加权读门控**：以 $\omega_{ij} = q_{ij} \max(0, \cos(r_i, r_{s_j}^0))^4 + 10^{-6}\mathbb{I}[i = s_j]$ 聚合读方向与偏置 $(r_j, b_j)$，并重标定保持加权平均读范数（门控锐度），从而在 `128 × 197 = 25,216` 个跨任务校准 Token 上固定门控激活矩阵 $G_S \in \mathbb{R}^{25216 \times 3072}$。
+#### 4.4 动态分组 Medoid 符号一致读门控与 `3072×3072` 信赖域联合 Cholesky 闭式解（$\operatorname{Build}(P)$）
+对**任意**稀疏运输矩阵 $P = (P_1, \dots, P_{12})$（**仅依赖 $P$ 本身，不包含任务偏好变量 $\lambda$**），统一执行确定性闭式参数重建：
+1. **动态分组加权球面 Medoid 与符号一致读门控**：不再固定使用最初小字典的旧 Medoid 作为读向量参考，而是对每个学生槽位 $j$ 从其**当前**接收的教师功能集合中精确求解加权球面 Medoid：
+   $$i_j^* = \arg\min_{i : P_{ij} > 0} \sum_{k : P_{kj} > 0} P_{kj}\, d_{\mathbb{S}}(z_i^L, z_k^L), \qquad d_{\mathbb{S}}(z_i^L, z_k^L) = 1 - \langle z_i^L, z_k^L \rangle$$
+   随后以 $\omega_{ij} = P_{ij} \max(0, \cos(r_i, r_{i_j^*}^L))^4 + 10^{-6}\mathbb{I}[i = i_j^*]$ 聚合读方向与偏置 $(r_j, b_j)$ 并保持加权平均读范数，保证一旦 EC 把原语重新分配给新功能，其读门控参考立即同步切换。在 `128 × 197 = 25,216` 个跨任务校准 Token 上固定门控激活矩阵 $G_S \in \mathbb{R}^{25216 \times 3072}$。
 2. **为什么写矩阵必须采用 `3072×3072` 信赖域联合 Cholesky 闭式解？**
-   - **消除跨槽位共激活串扰（Co-activation Crosstalk）**：学生整层输出是全部 $3,072$ 个槽位的求和 $\hat{Y}_\ell = G_S W + \mathbf{1} c_\ell^\top$。球面上相邻的学生槽位在同一批图像 Token 上高频共激活（Gram 矩阵 $G_S^\top D_\lambda G_S$ 存在显著非对角项 $\mathbb{E}[g_j g_{j'}] \neq 0$）。若仅按对角近似独立合成每个槽位的写向量 $W_{\mathrm{loc}}$，多个共激活槽位会把同一份教师信号重复累加写出，经 12 层级联后导致严重幅值爆炸（0 步验证准确率仅 **`~41.04%`**）。引入联合 Cholesky 消除跨槽位串扰后，**0 步未经任何梯度更新即跃升至 `83.35%`**（20 步达 `86.18%`）。
-   - **信赖域锚定防止稀疏槽位过拟合**：固定 $G_S$ 后，联合拟合教师目标 $Y_\ell^*$ 与锚定局部 OT 写先验 $W_{\mathrm{loc}}$ 构成严格凸二次规划（$\eta = 0.15, \lambda_{\mathrm{ridge}} = 10^{-3}$）：
-     $$\min_{W} \left\| D_\lambda^{1/2}(G_S W - Y_\ell^*) \right\|_F^2 + \eta \left\| \operatorname{diag}(G_S^\top D_\lambda G_S)^{1/2}(W - W_{\mathrm{loc}}) \right\|_F^2 + \lambda_{\mathrm{ridge}} \|W\|_F^2$$
-     正规方程为：
-     $$\bigl(G_S^\top D_\lambda G_S + \eta \operatorname{diag}(G_S^\top D_\lambda G_S) + \lambda_{\mathrm{ridge}} I\bigr) W^* = G_S^\top D_\lambda Y_\ell^* + \eta \operatorname{diag}(G_S^\top D_\lambda G_S) W_{\mathrm{loc}}$$
-     高频共激活槽位由全局非对角 Gram 项自动协调写向量分工，低频稀疏槽位平滑退回局部 OT 先验 $W_{\mathrm{loc}}$；左端为严格对称正定的 $3072 \times 3072$ 矩阵，一次 FP64 Cholesky 分解即可在百毫秒级同时精确解出全部 $768$ 列。
-   - **进化搜索中的零噪声确定性解码器**：进化变异作用于离散传输方案 $(P, \lambda)$（基因型）。筛选每代 `500` 个候选时使用毫秒级局部对角增量更新，而所有进入真实评估的个体统一通过该闭式 Cholesky 方程一对一还原为唯一最优初始学生网络（表现型），彻底消除 SGD 初始化噪声，保证种子与子代公平对比。
+   - **消除跨槽位共激活串扰（Co-activation Crosstalk）**：学生整层输出是全部 $3,072$ 个槽位的求和 $\hat{Y}_\ell = G_S W + \mathbf{1} c_\ell^\top$。球面上相邻的学生槽位在同一批图像 Token 上高频共激活（Gram 矩阵 $G_S^\top D G_S$ 存在显著非对角项 $\mathbb{E}[g_j g_{j'}] \neq 0$）。若仅按对角近似独立合成每个槽位的写向量 $W_{\mathrm{loc}}$，多个共激活槽位会把同一份教师信号重复累加写出，经 12 层级联后导致严重幅值爆炸（0 步验证准确率仅 **`~41.04%`**）。引入联合 Cholesky 消除跨槽位串扰后，**0 步未经任何梯度更新即跃升至 `83.35%`**（20 步达 `86.18%`）。
+   - **信赖域锚定防止稀疏槽位过拟合**：固定 $G_S$ 后，联合拟合教师目标 $Y_\ell^*$ 与锚定局部 OT 写先验 $W_{\mathrm{loc}}$ 构成严格凸二次规划（$\eta = 0.15, \lambda_{\mathrm{ridge}} = 10^{-3}$，校准权重 $D$ 均匀取 `1/8`）：
+     $$\min_{W} \left\| D^{1/2}(G_S W - Y_\ell^*) \right\|_F^2 + \eta \left\| \operatorname{diag}(G_S^\top D G_S)^{1/2}(W - W_{\mathrm{loc}}) \right\|_F^2 + \lambda_{\mathrm{ridge}} \|W\|_F^2$$
+     正规方程左端为严格对称正定的 $3072 \times 3072$ 矩阵，一次 FP64 Cholesky 分解即可在百毫秒级同时精确解出全部 $768$ 列，彻底消除随机初始化噪声。
 
-#### 4.5 104D 在线 Ridge 代理辅助 `400` 步进化搜索与 `1,000` 步无缝续训蒸馏
-- **初始种群**：构建 24 个多样化任务偏好方向的球面 OT 种子，通过最远点采样选出 `20` 个代表种子跑满 `400` 步真实多任务特征蒸馏（拼接微批 `8 × 8 = 64`，`lr_peak = 1.2e-5`）。
-- **在线 Ridge 代理（`104D -> 8D`）**：以 `12 层 × 8 任务 = 96D` LayerNorm 后相对重建误差拼接 `8D` 任务偏好向量预测 400 步各任务验证损失，每代输出精确留一法（LOO）`MAE` 与 Spearman $\rho$（`n=32` 时实测 `LOO Spearman ρ = 0.9131`）；代理预测**仅用于候选初筛，绝不进入真实 Pareto 档案**。
-- **三算子球面进化（4 代 × 500 候选 = 2,000 个筛选个体）**：`20%` 球面近邻随机重分配、`40%` 失真引导余弦重加权（含 50% GGA 跨父代整层分组交叉）、`40%` LNS 大邻域局部球面 Sinkhorn 重传输；每代选出 Top-3 不同 MOEA/D 方向优胜子代执行完整 Cholesky 闭式重建与 400 步真实蒸馏（累计 `32` 个真实个体）。
-- **无缝续训与官方 `90,133` 张测试集终评**：选出最多 `6` 个进化 Pareto 代表解与 `4` 个对称纯 OT 对照代表解，加载各自的 `step 400` 权重与 AdamW 动量状态**比特级无缝续训至 `1,000` 步**，最后一次性在官方 `90,133` 张 `test_ds` 上评测学生准确率与教师→学生 KL 散度，并生成 4 面板 Pareto 分析图与秩一致性审计报告。
+#### 4.5 容量重分配进化搜索（Capacity-Reallocation EC）与单层精确 `96D -> 8D` Ridge 代理
+- **搜索空间与约束**：每个 EC 个体**严格只包含 12 层稀疏运输矩阵** $P_\ell \in \mathbb{R}_+^{N_\ell \times 3072}$（$P_{\ell,ij} = m_{\ell,i}\,\tilde{\alpha}_{\ell,ij}$，其中 $m_{\ell,i} > 0$ 为固定教师原语功能质量），满足：
+  $$\sum_{j=1}^{K} P_{\ell,ij} = m_{\ell,i},\qquad P_{\ell,ij} \ge 0,\qquad \sum_i P_{\ell,ij} > 0,\qquad \|P_{\ell,i:}\|_0 \le 4$$
+  不强制不同学生槽位接收相同质量，允许 EC 自由搜索功能间的容量分配；**不包含跨层交叉，不包含任务偏好变量 $\lambda$**。
+- **核心两步容量重分配变异算子（每次仅修改 1 个 Block）**：
+  1. **回收学生原语 $v$**：将原属于 $v$ 的每个教师原语 $i$ 按 $\varepsilon$-探索球面概率重新分配到 $k_i \neq v$：
+     $$p(j \mid i) = (1 - \varepsilon)\frac{\exp(-C_{ij}/\tau)}{\sum_{k \in \mathcal{J}_i} \exp(-C_{ik}/\tau)} + \frac{\varepsilon}{|\mathcal{J}_i|}, \qquad C_{ij} = 1 - \langle z_i^L, z_j^S \rangle$$
+     （默认 $\varepsilon = 0.20,\ \tau = 0.02$），执行 $P'_{i,k_i} = P_{i,k_i} + P_{iv},\ P'_{iv} = 0$，使 $v$ 空闲。
+  2. **重利用 $v$ 拆分重负载原语 $u \neq v$**：按承载总质量比例选出拥有至少 2 个教师原语的 $u$，在其接收集合中采出非空真子集 $I$，完整转移给 $v$（$P''_{iu} = 0,\ P''_{iv} = P'_{iu},\ i \in I$），并立即更新 $u, v$ 及受影响槽位的动态球面 Medoid $z_S$。
+- **单层精确 Cholesky 代理评估（`96D -> 8D`）**：每次仅变异一个 Block $\ell$，在固定教师校准状态下直接用 `Build(P)` 重新求解该层全部 RW 参数与精确 LayerNorm 后相对误差，其余 11 层直接复用父代合法缓存。在线 Ridge 代理（仅输入 **`96D`** 层误差，不含 $\lambda$）负责筛选候选，**不直接进入真实 Pareto 档案**。
+- **统一蒸馏与真实八目标选择**：所有候选与代表解统一使用均匀 8 任务损失 $\mathcal{L}_{\mathrm{KD}} = \frac{1}{8}\sum_{e=1}^8 \mathcal{L}_e$ 训练 `400` 步（$\theta_q(P) = \operatorname{KD}_q(\operatorname{Build}(P))$），真实 8 维适应度为 $F(P) = (\mathcal{L}_1^{\mathrm{val}}, \dots, \mathcal{L}_8^{\mathrm{val}})$。沿用 9 方向 MOEA/D 与真实非支配 Pareto 档案，代表解继承自身 `step 400` 权重与 AdamW 状态无缝续训至 `1,000` 步。
 
 ## 三、语义化代码目录映射
 
@@ -89,11 +94,13 @@ Stage 4 是主线融合的核心阶段，内部严格按五步串联：
 | `stage2_shared_dictionary/progressive_merging.py` | Stage 2：八专家特征缓存构建、1-to-1 主配对零步直复用归并引擎与二分保真回退 |
 | `stage3_spherical_space/functional_set_encoder.py` | Stage 3：`DirectFunctionEncoder`（$\Delta=0 \Rightarrow z=0$）注意力集合编码器与双向关系功能距离 |
 | `stage3_spherical_space/spherical_space_builder.py` | Stage 3：低显存 12 层隐藏状态采集、活跃原语筛查、40 Epoch 球面空间训练与 $\mathbb{S}^{63}$ 坐标导出 |
-| `stage4_transport_evolution_distill/student_dict_and_transport.py` | Stage 4 前半段：球面 FastPAM `3,072` 初始小字典、冻结编码器逐层局部投影、容量均衡对数域 Sinkhorn OT、符号一致读门控与 **`3072×3072` 信赖域联合 Cholesky 闭式解** |
-| `stage4_transport_evolution_distill/evolution_and_distillation.py` | Stage 4 后半段：24 偏好种子、`104D` 在线 Ridge 代理、MOEA/D+GGA+LNS 进化搜索、400 步蒸馏与 `400 -> 1,000` 步无缝续训 |
+| `stage4_transport_evolution_distill/student_dict_and_transport.py` | Stage 4 前半段：FastPAM `3,072` 初始小字典、冻结投影、容量均衡 Sinkhorn OT、固定质量校验、**动态分组球面 Medoid $i_j^*$** 与 **`3072×3072` 信赖域联合 Cholesky 闭式解** |
+| `stage4_transport_evolution_distill/evolution_and_distillation.py` | Stage 4 后半段：24 初始 OT 种子、**两步容量重分配变异算子**（$\varepsilon$-探索球面概率）、单层精确 Cholesky `96D -> 8D` 在线 Ridge 代理、MOEA/D 400 步统一蒸馏与 `1,000` 步续训 |
 | `stage4_transport_evolution_distill/evaluation_and_pareto_analysis.py` | Stage 4 终评与分析：官方 `90,133` 张 `test_ds` 单次评测、4 面板 Pareto 图绘制与中间步秩一致性审计 |
 
-## 四、官方 `90,133` 张 `test_ds` 实测摘要
+## 四、基线实测摘要（`results/`，升级前 `v2` 对照基准）
+
+> 以下结果来自本次“容量重分配变异 + 动态分组 Medoid”升级前的 `Sphere-OT-v2` 基线 run；新版容量重分配 EC 算子已通过结构与数学契约实现，**尚未在 RTX 4090 上重新实测**。
 
 基于基线 8 专家（均值 `92.05%`）与 `0% param_ref` 纯球面流程的终评结果（完整 8 任务单模型对比表与图见 [`README.md`](./README.md#4-实测结果官方未触碰-90133-张-test_ds学生准确率) 及 [`results/`](./results/)）：
 
